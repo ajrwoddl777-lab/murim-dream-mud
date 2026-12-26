@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v8.1 - 실시간 공방·수싸움·타격감</title>
-  <link rel="stylesheet" href="./style.css" />
+  <title>무림의 꿈 v8.2 - 시차 공방·자동무공·귀환·20체 광역</title>
+  <link rel="stylesheet" href="./style.css?v=8.2" />
 </head>
 <body>
 <div class="app">
@@ -15,7 +15,7 @@
       <span id="hdr-realm">삼류(三流)</span>
       <span id="hdr-silver">은량 180냥</span>
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
-      <span class="badge-ver">v8.1</span>
+      <span class="badge-ver">v8.2</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -40,7 +40,10 @@
         <div class="bar-wrap"><span class="bar-label">기혈</span><div class="bar"><div class="bar-fill hp-fill" id="bar-hp"></div></div><span id="txt-hp">110/110</span></div>
         <div class="bar-wrap"><span class="bar-label">내공</span><div class="bar"><div class="bar-fill mp-fill" id="bar-mp"></div></div><span id="txt-mp">70/70</span></div>
         <div class="bar-wrap"><span class="bar-label">수련치</span><div class="bar"><div class="bar-fill exp-fill" id="bar-exp"></div></div><span id="txt-exp">0/260</span></div>
-        <div class="sub-stats" id="txt-equip">전투력: 공 4 · 방 2 · 회피 8% · 보험 0회</div>
+        <div class="sub-stats">
+          <span id="txt-equip">전투력: 공 4 · 방 2 · 회피 8% · 보험 0회</span>
+          <span class="auto-box">자동무공: <select id="auto-skill-select"></select></span>
+        </div>
         <div class="sub-stats" id="txt-quest">돌파 퀘스트 확인 중...</div>
       </div>
       <div class="map-box">
@@ -53,20 +56,21 @@
 
     <div class="quick-bar">
       <button data-cmd="북">북</button><button data-cmd="남">남</button><button data-cmd="동">동</button><button data-cmd="서">서</button>
-      <button data-cmd="봐">봐</button><button data-cmd="비교">비교</button>
+      <button data-cmd="귀환" class="btn-home">🏠귀환</button>
+      <button data-cmd="봐">봐</button><button data-cmd="공격">⚔️공격</button>
       <button data-cmd="차단" class="btn-warn">⚡차단</button>
       <button data-cmd="호신" class="btn-guard">🛡️호신</button>
       <button data-cmd="도망">도망</button>
       <button data-cmd="쉬어">쉬어</button><button data-cmd="일어나">일어나</button>
-      <button data-cmd="시전 삼재">삼재</button><button data-cmd="시전 매화">매화</button>
-      <button data-cmd="시전 천마">천마</button><button data-cmd="시전 운기">운기</button>
-      <button data-cmd="시전 진기 전체">광역진기</button>
+      <button data-cmd="시전 매화">매화</button><button data-cmd="시전 천마">천마</button>
+      <button data-cmd="시전 운기">운기</button><button data-cmd="시전 진기 전체">광역진기</button>
+      <button data-cmd="시전 독고 전체">독고20체</button>
       <button data-cmd="약">금창약</button><button data-cmd="백초">백초</button>
       <button data-cmd="돌파">돌파</button><button data-cmd="/비급 개방">비급개방</button>
     </div>
 
     <form class="input-bar" id="cmd-form">
-      <input id="cmd-input" type="text" autocomplete="off" placeholder="시전 매화, ⚡차단(필살기 끊기), 🛡️호신(피해감소), 도망, 입어 철검" />
+      <input id="cmd-input" type="text" autocomplete="off" placeholder="귀환, 자동무공 매화, 시전 만천화우, ⚡차단, 🛡️호신, 입어 천겁신검" />
       <button type="submit">전송</button>
     </form>
   </section>
@@ -74,8 +78,8 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (명령어, 무공, 규칙, 지도)" />
-        <button class="on" data-gcat="skills">무공 대사전</button>
+        <input id="guide-q" type="search" placeholder="안내서 검색 (16종 무공, 명령어, 만마혈전터)" />
+        <button class="on" data-gcat="skills">무공 대사전 (16종)</button>
         <button data-gcat="commands">명령어 사전</button>
         <button data-gcat="events">규칙·이벤트</button>
         <button data-gcat="maps">ASCII 지도</button>
@@ -85,9 +89,8 @@
   </section>
 </div>
 
-<script src="./data_world.js?v=8.1"></script>
-<script src="./data_items.js?v=8.1"></script>
-<script src="./engine.js?v=8.1"></script>
-```[cite: 16]
+<script src="./data_world.js?v=8.2"></script>
+<script src="./data_items.js?v=8.2"></script>
+<script src="./engine.js?v=8.2"></script>
 </body>
 </html>
