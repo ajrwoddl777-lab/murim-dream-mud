@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 - 강호안내서·전투로그 통합판</title>
+  <title>무림의 꿈 - 강도·의성어·초식·광역 통합판 (v7.0)</title>
   <style>
     :root {
       --bg:#0d1117; --panel:#161b22; --panel-2:#1f2630; --border:#30363d;
       --text:#d1d5db; --muted:#8b949e; --gold:#fbbf24; --green:#34d399;
-      --red:#f87171; --cyan:#38bdf8; --purple:#c084fc;
+      --red:#f87171; --cyan:#38bdf8; --purple:#c084fc; --orange:#fb923c;
     }
     * { box-sizing:border-box; }
     html, body {
@@ -16,14 +16,14 @@
       font-family:ui-monospace,"Cascadia Mono","Malgun Gothic",monospace; overflow:hidden;
     }
     .app {
-      display:flex; flex-direction:column; height:100dvh; max-width:1120px; margin:0 auto;
+      display:flex; flex-direction:column; height:100dvh; max-width:1160px; margin:0 auto;
       border-left:1px solid var(--border); border-right:1px solid var(--border);
     }
     header {
       display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
       gap:8px; padding:9px 14px; background:var(--panel); border-bottom:1px solid var(--border); font-size:13px;
     }
-    .header-meta { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .header-meta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
     .badge-gold { color:var(--gold); font-weight:700; }
     .badge-ortho { color:var(--cyan); }
     .badge-evil { color:var(--purple); }
@@ -62,15 +62,16 @@
 
     .log {
       flex:1; overflow-y:auto; padding:12px 14px;
-      font-size:13.5px; line-height:1.56; white-space:pre-wrap; word-break:break-word;
+      font-size:13.5px; line-height:1.6; white-space:pre-wrap; word-break:break-word;
     }
     .line-cmd { color:var(--cyan); margin-top:7px; font-weight:700; }
     .line-combat { color:var(--red); }
+    .line-heavy { color:var(--orange); font-weight:700; }
     .line-miss { color:#9ca3af; }
     .line-heal { color:var(--green); }
-    .line-gold { color:var(--gold); }
+    .line-gold { color:var(--gold); font-weight:700; }
     .line-purple { color:var(--purple); }
-    .line-prompt { color:#93c5fd; font-size:12px; opacity:.9; }
+    .line-prompt { color:#93c5fd; font-size:12px; opacity:.92; }
     .line-muted { color:var(--muted); }
 
     .quick-bar {
@@ -114,7 +115,7 @@
       <span id="hdr-sect" class="line-muted">무문파</span>
       <span id="hdr-realm">삼류(三流)</span>
       <span id="hdr-silver">은량 150냥</span>
-      <span class="badge-ver">v6.1</span>
+      <span class="badge-ver">v7.0</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -151,14 +152,14 @@
     <div class="quick-bar">
       <button data-cmd="북">북</button><button data-cmd="남">남</button><button data-cmd="동">동</button><button data-cmd="서">서</button>
       <button data-cmd="봐">봐</button><button data-cmd="수련">수련</button><button data-cmd="돌파">돌파</button>
-      <button data-cmd="시전 삼재검법">삼재</button><button data-cmd="시전 화산매화검">매화</button>
-      <button data-cmd="시전 천마장풍">천마</button><button data-cmd="시전 운기조식">운기</button>
-      <button data-cmd="시전 태극무극진기">진기</button><button data-cmd="백초">백초</button>
-      <button data-cmd="/비급 개방">비급개방</button>
+      <button data-cmd="시전 삼재">삼재</button><button data-cmd="시전 매화">매화</button>
+      <button data-cmd="시전 천마">천마</button><button data-cmd="시전 운기">운기</button>
+      <button data-cmd="시전 진기">진기</button><button data-cmd="시전 진기 전체">광역진기</button>
+      <button data-cmd="백초">백초</button><button data-cmd="/비급 개방">비급개방</button>
     </div>
 
     <form class="input-bar" id="cmd-form">
-      <input id="cmd-input" type="text" autocomplete="off" placeholder="시전 <무공명>, 북/남/동/서, 무공, 문파 정파/사파, 목록, 구매 백초환, 백초" />
+      <input id="cmd-input" type="text" autocomplete="off" placeholder="시전 매화 [2|전체], 공격 2, 북/남/동/서, 무공, 문파 정파/사파, 목록, 구매 백초환" />
       <button type="submit">전송</button>
     </form>
   </section>
@@ -178,33 +179,27 @@
 </div>
 
 <script>
-const APP_VERSION = "v6.1";
+const APP_VERSION = "v7.0";
 const SAVE_KEY = "murim_dream_20rooms_v6";
 const OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
 
 const GUIDE = {
   skills: [
-    { name:"일지관수", side:"정파/사파", grade:"초급", desc:"검지 손가락에 기를 모아 상대방을 공격하는 기본 지공." },
-    { name:"낙화유수", side:"정파", grade:"중급", desc:"강물에 꽃잎이 흐르듯 부드러움을 추구하는 검법." },
-    { name:"탄지신공", side:"정파", grade:"상급", desc:"광한지와 더불어 소림을 대표하는 지공." },
-    { name:"달마삼검", side:"정파", grade:"고급", desc:"서래법음·대라일망·일주마천으로 이어지는 소림 절기." },
-    { name:"강룡십팔장", side:"정파/사파", grade:"특급", desc:"개방 방주 계승 전설의 신공." },
-    { name:"혈천공", side:"사파", grade:"중급", desc:"내공을 뿜어 핏빛 구름으로 타격하는 악랄한 무공." },
-    { name:"만천화우", side:"사파", grade:"고급", desc:"온 하늘이 암기로 뒤덮이는 사천당가의 초식." },
-    { name:"천마검", side:"사파", grade:"특급", desc:"심검의 극치에 이른 무형 마검." }
+    { name:"삼재검법", side:"무문파", grade:"초식 1~4식", desc:"1성 1식 → 4성 2식 → 7성 3식 → 10성 4식(극의)." },
+    { name:"화산매화검", side:"정파", grade:"매화 1~4식", desc:"검영 연계 무공. 7성 이상부터 다수 적 반광역 타격." },
+    { name:"천마장풍", side:"사파", grade:"장풍 1~4식", desc:"묵중한 파공 무공. 4성 이상 반광역, 10성 전멸급." },
+    { name:"운기조식", side:"공용", grade:"조식 1~4식", desc:"기혈·내공 회복. 성급이 오를수록 소주천·대주천 효과." },
+    { name:"태극무극진기", side:"극의", grade:"진기 1~4식", desc:"음양 진기 방출. 기본 광역 무공(전체 타격 지원)." }
   ],
   commands: [
-    { name:"상태 / 숙련도", usage:"상태, 숙련도", desc:"기혈·내공·은전과 무기 숙련도 확인." },
-    { name:"비교 / 쳐", usage:"[대상] 비교, [대상] 쳐", desc:"상대 실력 견주기 및 교전 개시." },
-    { name:"쉬어 / 일어나", usage:"쉬어, 일어나", desc:"휴식 회복 및 기상 이동." },
-    { name:"줄임말 / 자동물약", usage:"[줄임말] [내용] 줄임말", desc:"반복 명령 단축 및 전투 중 약 자동 복용." },
-    { name:"기억 / 천룡", usage:"[번호] 기억, [번호] 천룡", desc:"비학천룡 거점 이동." }
+    { name:"시전 [초식번호|전체]", usage:"시전 매화 / 시전 매화 2 / 시전 진기 전체", desc:"해금된 초식을 순차 연계하거나 번호·전체 범위를 지정합니다." },
+    { name:"공격 [번호]", usage:"공격 2", desc:"방 안의 2번 적을 삼재검법으로 타격합니다." },
+    { name:"문파 / 목록 / 구매", usage:"문파 정파, 목록, 구매 백초환", desc:"문파 입문 및 회춘당 전당포 약품 구매." }
   ],
   events: [
     { name:"취선노인 (Lv.1~6)", meta:"낙양성", desc:"장의사·정보수집소·고물상 단서를 따라 백사주를 빚는 입문 기연." },
     { name:"지하왕릉 (Lv.30)", meta:"북망산", desc:"석상·장군상 구역에서 돌도끼와 내공약을 노리는 탐험." },
-    { name:"산적소굴 (Lv.55)", meta:"숭산", desc:"현상수배 두목 양철심 토벌 및 기연 방어구 획득." },
-    { name:"표국보험 / 무림별호", meta:"낙양성", desc:"사망 시 물품 보호(입금/조회) 및 별호·개인방 개방." }
+    { name:"산적소굴 (Lv.55)", meta:"숭산", desc:"현상수배 두목 양철심 토벌 및 기연 방어구 획득." }
   ],
   maps: {
     낙양: `               북망산\n                 ↑\n     ◆─◆─◆─◆─◆─◆─◆     ★ 로비광장  ㉬ 표국  ㉠ 객잔\n     │          │          │     ㉤ 무기점    ㉨ 장비점\n서쪽 │          │          │ 동쪽\n 숲←◆─◆─◆─★─◆─◆─◆→숲`,
@@ -219,71 +214,76 @@ function josa(word, pair) {
   if (code < 0xac00 || code > 0xd7a3) return pair[0];
   return (code - 0xac00) % 28 !== 0 ? pair[0] : pair[1];
 }
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-const COMBAT_TEXT = {
-  approach: [
-    "{mob}{j_iga} 땅에 침을 탁 뱉으며 살기를 드러냅니다.",
-    "{mob}{j_iga} 소맷자락을 걷어붙이며 노려봅니다.",
-    "{mob}{j_iga} 붉은 기운을 흘리며 협객의 앞길을 막아섭니다."
-  ],
-  parts: ["미간", "협객의 턱선", "어깨 관절", "단전 앞", "손목", "정강이", "콧마루"],
-  hit: [
-    "당신은 썩소를 날리며 {part}{j_eul} 노려 {skill}{j_eul} 꽂아 넣었습니다! (-{dmg})",
-    "{skill} 검영이 {part}{j_eul} 스치며 둔탁한 파공음을 냅니다! (-{dmg})",
-    "순식간에 파고든 {skill}{j_iga} {part}{j_eul} 강타했습니다! (-{dmg})"
-  ],
-  miss: [
-    "당신이 {part}{j_eul} 겨눴으나 {mob}{j_iga} 반 발짝 물러서며 빗나갔습니다.",
-    "{skill} 기류가 허공을 가르며 바닥의 흙먼지만 일으켰습니다."
-  ],
-  enemyHit: [
-    "{mob}{j_iga} 썩소를 날리며 {part}{j_eul} 공격합니다! HP -{dmg}",
-    "{mob}의 거친 일격이 {part}{j_eul} 명중했습니다! HP -{dmg}"
-  ],
-  enemyMiss: [
-    "{mob}{j_iga} 비웃음을 흘리며 {part}{j_eul} 노렸으나 빗나갔습니다.",
-    "{mob}의 공격이 허공을 갈랐습니다."
-  ],
-  assist: "▲ {mob}{j_iga} 싸움에 끼어들어 함께 덤벼듭니다!"
+function describeIntensity(dmg, maxHp) {
+  const ratio = dmg / Math.max(1, maxHp);
+  if (ratio >= 0.75 || dmg >= 360) return { label:"죽을 만큼", cls:"line-gold" };
+  if (ratio >= 0.45 || dmg >= 190) return { label:"뼈가 부러질 듯", cls:"line-heavy" };
+  if (ratio >= 0.25 || dmg >= 95)  return { label:"강하게", cls:"line-heavy" };
+  if (ratio >= 0.12 || dmg >= 40)  return { label:"아프게", cls:"line-combat" };
+  return { label:"살짝", cls:"line-combat" };
+}
+
+const SOUND_POOL = {
+  sword: ["챙그랑", "쉬이이익", "서걱", "차르륵"],
+  palm:  ["쿵쿵쿵", "퍼엉", "우르릉", "콰당"],
+  qi:    ["음음음", "웅웅웅", "스르르", "화아악"],
+  miss:  ["휙", "헛손질", "사락"]
 };
 
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-function fmtCombat(tpl, ctx) {
-  const part = ctx.part || "", mob = ctx.mob || "", skill = ctx.skill || "";
-  return tpl
-    .replace(/\{mob\}/g, mob)
-    .replace(/\{part\}/g, part)
-    .replace(/\{skill\}/g, skill)
-    .replace(/\{dmg\}/g, String(ctx.dmg ?? 0))
-    .replace(/\{j_iga\}/g, josa(mob, ["이", "가"]))
-    .replace(/\{j_eul\}/g, josa(part, ["을", "를"]));
-}
+const PARTS = ["미간", "어깨 관절", "단전 앞", "손목", "정강이", "콧마루", "옆구리"];
 
 const SKILLS = {
   samjae_sword: {
-    id:"samjae_sword", name:"삼재검법", aliases:["삼재","검법"], type:"attack", align:"none",
-    mpCost:8, basePower:22, powerPerStar:12, cooldownMs:1200,
-    tiers:{ low:"삼재의 기본 초식으로 상대의 빈틈을 찔렀다.", mid:"세 갈래 검기가 얽혀 돌며 방어선을 갈랐다!", peak:"【극의·천지인일】 한 자루 검기가 산하를 가르며 적수를 관통했다!" }
+    id:"samjae_sword", name:"삼재검법", aliases:["삼재","검법"], type:"attack", align:"none", sound:"sword",
+    mpCost:8, cooldownMs:1100, baseAoe:1,
+    forms:[
+      { reqStar:1,  name:"1식·천식(天式)", mp:8,  power:20, aoe:1, text:"검끝을 하늘로 들어 일직선으로 내려꽂으며" },
+      { reqStar:4,  name:"2식·지식(地式)", mp:14, power:38, aoe:1, text:"낮게 깔린 검로로 무릎과 단전 앞을 훑으며" },
+      { reqStar:7,  name:"3식·인식(人式)", mp:22, power:64, aoe:2, text:"상하의 허점을 동시에 노리는 삼재 합일 일격으로" },
+      { reqStar:10, name:"4식·삼재귀원",   mp:34, power:112,aoe:99,text:"【극의】 세 초식이 한 호흡에 겹치며 사방을 가르는 검강으로" }
+    ]
   },
   huashan_plum: {
-    id:"huashan_plum", name:"화산매화검", aliases:["매화","화산"], type:"attack", align:"ortho",
-    mpCost:18, basePower:46, powerPerStar:24, cooldownMs:1800,
-    tiers:{ low:"붉은 매화 꽃잎을 흩뿌리며 검로를 열었다.", mid:"만개한 매화 검영이 소용돌이치며 일제히 쏟아졌다!", peak:"【극의·설중만매】 허공이 매화림으로 변해 적의 기맥을 봉쇄했다!" }
+    id:"huashan_plum", name:"화산매화검", aliases:["매화","화산"], type:"attack", align:"ortho", sound:"sword",
+    mpCost:18, cooldownMs:1600, baseAoe:1,
+    forms:[
+      { reqStar:1,  name:"1식·청풍매영", mp:16, power:42, aoe:1, text:"매화 가지가 스치듯 가벼운 검영 세 줄기로" },
+      { reqStar:4,  name:"2식·만개홍매", mp:26, power:74, aoe:2, text:"붉은 꽃잎이 소용돌이치며 시야를 가르는 연검으로" },
+      { reqStar:7,  name:"3식·낙화비검", mp:38, power:118,aoe:3, text:"흩날리는 검기가 비처럼 쏟아지며" },
+      { reqStar:10, name:"4식·설중만매", mp:54, power:178,aoe:99,text:"【극의】 한겨울 설산에 만개한 매화 검림으로" }
+    ]
   },
   cheonma_palm: {
-    id:"cheonma_palm", name:"천마장풍", aliases:["천마","장풍"], type:"attack", align:"evil",
-    mpCost:24, basePower:62, powerPerStar:30, cooldownMs:2200,
-    tiers:{ low:"묵중한 장풍을 밀어내어 상대의 자세를 무너뜨렸다.", mid:"검은 파공이 울리며 장력이 연달아 작렬했다!", peak:"【극의·마천일장】 천지를 짓누르는 마인이 내려꽂혀 대지가 함몰했다!" }
+    id:"cheonma_palm", name:"천마장풍", aliases:["천마","장풍"], type:"attack", align:"evil", sound:"palm",
+    mpCost:24, cooldownMs:2000, baseAoe:1,
+    forms:[
+      { reqStar:1,  name:"1식·파공장",   mp:22, power:58, aoe:1, text:"묵중한 장풍을 밀어내어" },
+      { reqStar:4,  name:"2식·마천연장", mp:34, power:98, aoe:2, text:"검은 파공을 연달아 터뜨리며" },
+      { reqStar:7,  name:"3식·혈뢰진",   mp:48, power:148,aoe:3, text:"천둥처럼 울리는 마기로" },
+      { reqStar:10, name:"4식·마천일장", mp:68, power:225,aoe:99,text:"【극의】 대지를 함몰시키는 마인의 손바닥으로" }
+    ]
   },
   basic_qigong: {
-    id:"basic_qigong", name:"운기조식", aliases:["운기","내공"], type:"heal", align:"none",
-    mpCost:0, hpGain:30, hpPerStar:18, mpGain:35, mpPerStar:22, cooldownMs:2000,
-    tiers:{ low:"단전에 기운을 모으며 호흡을 가다듬었다.", mid:"경맥을 따라 맑은 기류가 돌며 상처를 아물게 했다!", peak:"【극의·환골탈태】 백회가 열리며 천지의 정기가 기혈과 내공을 채웠다!" }
+    id:"basic_qigong", name:"운기조식", aliases:["운기","내공"], type:"heal", align:"none", sound:"qi",
+    mpCost:0, cooldownMs:1900, baseAoe:0,
+    forms:[
+      { reqStar:1,  name:"1식·단전호흡", mp:0, hp:28, mpGain:34, text:"단전에 기운을 모으며" },
+      { reqStar:4,  name:"2식·소주천",   mp:0, hp:58, mpGain:68, text:"경맥을 따라 맑은 기류를 돌리며" },
+      { reqStar:7,  name:"3식·대주천",   mp:0, hp:105,mpGain:120,text:"전신의 혈도를 일시에 열며" },
+      { reqStar:10, name:"4식·환골탈태", mp:0, hp:180,mpGain:200,text:"【극의】 천지의 정기를 끌어들이며" }
+    ]
   },
   taiji_supreme: {
-    id:"taiji_supreme", name:"태극무극진기", aliases:["진기","무극","태극"], type:"attack", align:"both",
-    mpCost:45, basePower:115, powerPerStar:55, cooldownMs:3600,
-    tiers:{ low:"음양의 기운을 엮어 진기를 방출했다.", mid:"태극의 소용돌이가 적의 내공을 찢으며 폭발했다!", peak:"【극의·무극귀원】 음양이 합일한 궁극의 진기가 모든 인과를 쓸어버렸다!" }
+    id:"taiji_supreme", name:"태극무극진기", aliases:["진기","무극","태극"], type:"attack", align:"both", sound:"qi",
+    mpCost:42, cooldownMs:3100, baseAoe:3,
+    forms:[
+      { reqStar:1,  name:"1식·음양교차", mp:36, power:95, aoe:2, text:"음양의 기운을 엮어" },
+      { reqStar:4,  name:"2식·태극선풍", mp:52, power:152,aoe:3, text:"회오리치는 진기로" },
+      { reqStar:7,  name:"3식·무극폭렬", mp:72, power:220,aoe:99,text:"사방을 뒤덮는 진기 파동으로" },
+      { reqStar:10, name:"4식·무극귀원", mp:96, power:320,aoe:99,text:"【극의】 모든 인과를 쓸어버리는 태극 진기로" }
+    ]
   }
 };
 
@@ -320,39 +320,40 @@ const REALMS = [
 ];
 
 const MONSTERS = {
-  bandit:  { name:"떠돌이 왈패",   hp:70,   atk:10,  exp:45,   silver:25,  isBoss:false, aggressive:false },
-  rogue:   { name:"흑풍채 객잔자", hp:220,  atk:28,  exp:160,  silver:80,  isBoss:false, aggressive:true },
-  venom:   { name:"촉중 독사수",   hp:520,  atk:65,  exp:420,  silver:180, isBoss:false, aggressive:true },
-  swordman:{ name:"검총 수호령",   hp:1100, atk:120, exp:1100, silver:380, isBoss:false, aggressive:false },
-  boss:    { name:"천겁 마존",     hp:2600, atk:240, exp:3200, silver:900, isBoss:true,  aggressive:true }
+  bandit:  { name:"떠돌이 왈패",   hp:70,   atk:10,  exp:45,   silver:25,  isBoss:false, aggressive:false, sound:"palm" },
+  rogue:   { name:"흑풍채 객잔자", hp:220,  atk:28,  exp:160,  silver:80,  isBoss:false, aggressive:true,  sound:"sword" },
+  venom:   { name:"촉중 독사수",   hp:520,  atk:65,  exp:420,  silver:180, isBoss:false, aggressive:true,  sound:"qi" },
+  swordman:{ name:"검총 수호령",   hp:1100, atk:120, exp:1100, silver:380, isBoss:false, aggressive:false, sound:"sword" },
+  shade:   { name:"심연 잔영",     hp:680,  atk:85,  exp:480,  silver:160, isBoss:false, aggressive:true,  sound:"qi" },
+  boss:    { name:"천겁 마존",     hp:2600, atk:240, exp:3200, silver:900, isBoss:true,  aggressive:true,  sound:"palm" }
 };
 
 const ROOMS = {
-  ly_inn:    { region:"luoyang", name:"낙양 객잔",     x:0,  y:0,  safe:true,  exits:{ 북:"ly_market" }, monsters:[], desc:"강호의 첫 기착지. 북쪽으로 저잣거리가 열려 있다." },
-  ly_market: { region:"luoyang", name:"낙양 저잣거리", x:0,  y:-1, safe:false, exits:{ 남:"ly_inn", 동:"ly_dojo", 서:"ly_pawn", 북:"jh_bamboo" }, monsters:["bandit"], desc:"객상과 행인이 뒤섞인 번화가다." },
-  ly_dojo:   { region:"luoyang", name:"청풍 무관",     x:1,  y:-1, safe:true,  exits:{ 서:"ly_market" }, monsters:[], desc:"목검과 수련대가 정돈된 입문 도장이다." },
-  ly_pawn:   { region:"luoyang", name:"회춘당 전당포", x:-1, y:-1, safe:true,  shop:true, exits:{ 동:"ly_market", 서:"sc_entry" }, monsters:[], desc:"약재 냄새가 감도는 상점. (명령: 목록, 구매 <약명>)" },
-  hs_gate:   { region:"huashan", name:"화산 산문",     x:0,  y:0,  safe:true,  exits:{ 동:"jh_ferry", 북:"hs_peak" }, monsters:[], desc:"운무가 감도는 정파의 문루다." },
-  hs_peak:   { region:"huashan", name:"옥녀봉",        x:0,  y:-1, safe:false, exits:{ 남:"hs_gate", 서:"hs_tomb", 북:"hs_hall" }, monsters:["rogue"], desc:"바람이 칼날처럼 스치는 수련 봉우리다." },
-  hs_tomb:   { region:"huashan", name:"검총 석실",     x:-1, y:-1, safe:false, exits:{ 동:"hs_peak" }, monsters:["swordman"], desc:"오래된 명검들이 봉인된 지하 석실이다." },
-  hs_hall:   { region:"huashan", name:"화산 장문전",   x:0,  y:-2, safe:true,  joinSect:"ortho", exits:{ 남:"hs_peak" }, monsters:[], desc:"정파 장문인의 전당. (명령: 문파 정파)" },
-  sc_entry:  { region:"sichuan", name:"촉중 입구",     x:0,  y:0,  safe:false, exits:{ 동:"ly_pawn", 북:"sc_woods" }, monsters:["rogue"], desc:"습기 찬 안개가 자욱한 촉중 협곡이다." },
-  sc_woods:  { region:"sichuan", name:"촉중 독무림",   x:0,  y:-1, safe:false, exits:{ 남:"sc_entry", 동:"sc_manor", 북:"sc_garden" }, monsters:["venom"], desc:"보랏빛 수액이 맺힌 기목들이 빼곡하다." },
-  sc_manor:  { region:"sichuan", name:"당가 별채",     x:1,  y:-1, safe:true,  exits:{ 서:"sc_woods" }, monsters:[], desc:"암기와 해독서가 보관된 세가의 별채다." },
-  sc_garden: { region:"sichuan", name:"비취 약초답",   x:0,  y:-2, safe:false, exits:{ 남:"sc_woods" }, monsters:["venom"], desc:"천년초 기운이 감도는 계단식 약초밭이다." },
-  jh_bamboo: { region:"jianghu", name:"창랑 대나무숲", x:0,  y:0,  safe:false, exits:{ 남:"ly_market", 서:"jh_ferry", 동:"jh_temple", 북:"jh_fort" }, monsters:["bandit"], desc:"대잎 스치는 소리가 검기처럼 울린다." },
-  jh_ferry:  { region:"jianghu", name:"황하 나루",     x:-1, y:0,  safe:true,  exits:{ 동:"jh_bamboo", 서:"hs_gate" }, monsters:[], desc:"나룻배가 오가는 강변 거점." },
-  jh_temple: { region:"jianghu", name:"백년 폐사찰",   x:1,  y:0,  safe:false, exits:{ 서:"jh_bamboo" }, monsters:["rogue"], desc:"금간 불상 뒤에 무림 고수의 흔적이 남았다." },
-  jh_fort:   { region:"jianghu", name:"흑풍채 산채",   x:0,  y:-1, safe:false, exits:{ 남:"jh_bamboo", 북:"ab_cliff" }, monsters:["swordman"], desc:"산적 두목의 요새. 북쪽 끝이 심연 절벽이다." },
-  ab_cliff:  { region:"abyss",   name:"종남 절벽",     x:0,  y:0,  safe:false, exits:{ 남:"jh_fort", 북:"ab_ice" }, monsters:["swordman"], desc:"구름 아래로 강호가 내려다보이는 경계다." },
-  ab_ice:    { region:"abyss",   name:"만년 빙굴",     x:0,  y:-1, safe:false, exits:{ 남:"ab_cliff", 동:"ab_altar" }, monsters:["venom"], desc:"푸른 한기가 내공을 단련시키는 동굴이다." },
-  ab_altar:  { region:"abyss",   name:"무극단 제단",   x:1,  y:-1, safe:false, joinSect:"evil", exits:{ 서:"ab_ice", 북:"ab_trib" }, monsters:["swordman"], desc:"사파 제단. (명령: 문파 사파)" },
-  ab_trib:   { region:"abyss",   name:"천겁대",        x:1,  y:-2, safe:false, exits:{ 남:"ab_altar" }, monsters:["boss"], desc:"천겁 마존이 도사리는 2페이즈 결전지다." }
+  ly_inn:    { region:"luoyang", name:"낙양 객잔",     x:0,  y:0,  safe:true,  exits:{ 북:"ly_market" }, spawns:[], desc:"강호의 첫 기착지. 북쪽으로 저잣거리가 열려 있다." },
+  ly_market: { region:"luoyang", name:"낙양 저잣거리", x:0,  y:-1, safe:false, exits:{ 남:"ly_inn", 동:"ly_dojo", 서:"ly_pawn", 북:"jh_bamboo" }, spawns:["bandit","bandit"], desc:"객상과 행인이 뒤섞인 번화가다." },
+  ly_dojo:   { region:"luoyang", name:"청풍 무관",     x:1,  y:-1, safe:true,  exits:{ 서:"ly_market" }, spawns:[], desc:"목검과 수련대가 정돈된 입문 도장이다." },
+  ly_pawn:   { region:"luoyang", name:"회춘당 전당포", x:-1, y:-1, safe:true,  shop:true, exits:{ 동:"ly_market", 서:"sc_entry" }, spawns:[], desc:"약재 냄새가 감도는 상점. (명령: 목록, 구매 <약명>)" },
+  hs_gate:   { region:"huashan", name:"화산 산문",     x:0,  y:0,  safe:true,  exits:{ 동:"jh_ferry", 북:"hs_peak" }, spawns:[], desc:"운무가 감도는 정파의 문루다." },
+  hs_peak:   { region:"huashan", name:"옥녀봉",        x:0,  y:-1, safe:false, exits:{ 남:"hs_gate", 서:"hs_tomb", 북:"hs_hall" }, spawns:["rogue","rogue","bandit"], desc:"바람이 칼날처럼 스치는 수련 봉우리다." },
+  hs_tomb:   { region:"huashan", name:"검총 석실",     x:-1, y:-1, safe:false, exits:{ 동:"hs_peak" }, spawns:["swordman","rogue"], desc:"오래된 명검들이 봉인된 지하 석실이다." },
+  hs_hall:   { region:"huashan", name:"화산 장문전",   x:0,  y:-2, safe:true,  joinSect:"ortho", exits:{ 남:"hs_peak" }, spawns:[], desc:"정파 장문인의 전당. (명령: 문파 정파)" },
+  sc_entry:  { region:"sichuan", name:"촉중 입구",     x:0,  y:0,  safe:false, exits:{ 동:"ly_pawn", 북:"sc_woods" }, spawns:["rogue","bandit"], desc:"습기 찬 안개가 자욱한 촉중 협곡이다." },
+  sc_woods:  { region:"sichuan", name:"촉중 독무림",   x:0,  y:-1, safe:false, exits:{ 남:"sc_entry", 동:"sc_manor", 북:"sc_garden" }, spawns:["venom","venom","rogue"], desc:"보랏빛 수액이 맺힌 기목들이 빼곡하다." },
+  sc_manor:  { region:"sichuan", name:"당가 별채",     x:1,  y:-1, safe:true,  exits:{ 서:"sc_woods" }, spawns:[], desc:"암기와 해독서가 보관된 세가의 별채다." },
+  sc_garden: { region:"sichuan", name:"비취 약초답",   x:0,  y:-2, safe:false, exits:{ 남:"sc_woods" }, spawns:["venom","venom"], desc:"천년초 기운이 감도는 계단식 약초밭이다." },
+  jh_bamboo: { region:"jianghu", name:"창랑 대나무숲", x:0,  y:0,  safe:false, exits:{ 남:"ly_market", 서:"jh_ferry", 동:"jh_temple", 북:"jh_fort" }, spawns:["bandit","bandit","bandit"], desc:"대잎 스치는 소리가 검기처럼 울린다." },
+  jh_ferry:  { region:"jianghu", name:"황하 나루",     x:-1, y:0,  safe:true,  exits:{ 동:"jh_bamboo", 서:"hs_gate" }, spawns:[], desc:"나룻배가 오가는 강변 거점." },
+  jh_temple: { region:"jianghu", name:"백년 폐사찰",   x:1,  y:0,  safe:false, exits:{ 서:"jh_bamboo" }, spawns:["rogue","rogue"], desc:"금간 불상 뒤에 무림 고수의 흔적이 남았다." },
+  jh_fort:   { region:"jianghu", name:"흑풍채 산채",   x:0,  y:-1, safe:false, exits:{ 남:"jh_bamboo", 북:"ab_cliff" }, spawns:["rogue","rogue","swordman"], desc:"산적 두목의 요새. 북쪽 끝이 심연 절벽이다." },
+  ab_cliff:  { region:"abyss",   name:"종남 절벽",     x:0,  y:0,  safe:false, exits:{ 남:"jh_fort", 북:"ab_ice" }, spawns:["swordman","venom"], desc:"구름 아래로 강호가 내려다보이는 경계다." },
+  ab_ice:    { region:"abyss",   name:"만년 빙굴",     x:0,  y:-1, safe:false, exits:{ 남:"ab_cliff", 동:"ab_altar" }, spawns:["venom","swordman"], desc:"푸른 한기가 내공을 단련시키는 동굴이다." },
+  ab_altar:  { region:"abyss",   name:"무극단 제단",   x:1,  y:-1, safe:false, joinSect:"evil", exits:{ 서:"ab_ice", 북:"ab_trib" }, spawns:["shade","swordman"], desc:"사파 제단. (명령: 문파 사파)" },
+  ab_trib:   { region:"abyss",   name:"천겁대",        x:1,  y:-2, safe:false, exits:{ 남:"ab_altar" }, spawns:["boss","shade","shade"], desc:"천겁 마존과 잔영들이 도사리는 결전지다." }
 };
 
 function defaultSkills() {
   const o = {};
-  for (const id of Object.keys(SKILLS)) o[id] = { star:1, mastery:0 };
+  for (const id of Object.keys(SKILLS)) o[id] = { star:1, mastery:0, formCursor:0 };
   return o;
 }
 function defaultState() {
@@ -370,7 +371,8 @@ function mergeSave(raw) {
     if (p.skills?.[id]) {
       sk[id] = {
         star:Math.max(1, Math.min(10, Number(p.skills[id].star) || 1)),
-        mastery:Math.max(0, Math.min(100, Number(p.skills[id].mastery) || 0))
+        mastery:Math.max(0, Math.min(100, Number(p.skills[id].mastery) || 0)),
+        formCursor:Math.max(0, Number(p.skills[id].formCursor) || 0)
       };
     }
   }
@@ -388,11 +390,7 @@ function mergeSave(raw) {
     sect:SECTS[p.sect] ? p.sect : "none",
     visitedRooms:Array.isArray(p.visitedRooms) && p.visitedRooms.length ? p.visitedRooms.filter((id) => ROOMS[id]) : [roomId],
     visitedEdges:Array.isArray(p.visitedEdges) ? p.visitedEdges.filter((k) => typeof k === "string" && k.includes("--")) : [],
-    bag:{
-      금창약:Math.max(0, Number(p.bag?.금창약) || 0),
-      청심단:Math.max(0, Number(p.bag?.청심단) || 0),
-      백초환:Math.max(0, Number(p.bag?.백초환) || 0)
-    },
+    bag:{ 금창약:Math.max(0, Number(p.bag?.금창약)||0), 청심단:Math.max(0, Number(p.bag?.청심단)||0), 백초환:Math.max(0, Number(p.bag?.백초환)||0) },
     kills:p.kills && typeof p.kills === "object" ? p.kills : {},
     skills:sk
   };
@@ -402,14 +400,36 @@ let state = (() => {
   try { return mergeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || "null")); }
   catch { return defaultState(); }
 })();
-let mobState = {}, cooldowns = {};
-function resetMobs() {
-  mobState = {};
-  for (const [id, r] of Object.entries(ROOMS)) {
-    const mId = r.monsters?.[0];
-    if (mId) mobState[id] = { hp:MONSTERS[mId].hp, phase2:false, turn:0 };
+let roomEnemies = {}, cooldowns = {};
+
+function spawnRoomEnemies(roomId) {
+  const r = ROOMS[roomId];
+  roomEnemies[roomId] = (r.spawns || []).map((mId, idx) => ({
+    slot: idx + 1,
+    mId,
+    hp: MONSTERS[mId].hp,
+    phase2: false,
+    turn: 0,
+    respawnAt: 0
+  }));
+}
+function resetAllEnemies() {
+  for (const id of Object.keys(ROOMS)) spawnRoomEnemies(id);
+}
+function tickRespawns() {
+  const now = Date.now();
+  for (const [id, list] of Object.entries(roomEnemies)) {
+    for (const e of list) {
+      if (e.hp <= 0 && e.respawnAt && now >= e.respawnAt) {
+        e.hp = MONSTERS[e.mId].hp;
+        e.phase2 = false;
+        e.turn = 0;
+        e.respawnAt = 0;
+      }
+    }
   }
 }
+
 function save() { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }
 function log(msg, cls="") {
   const el = document.getElementById("log");
@@ -417,7 +437,7 @@ function log(msg, cls="") {
   if (cls) d.className = cls;
   d.textContent = msg;
   el.appendChild(d);
-  while (el.children.length > 220) el.removeChild(el.firstChild);
+  while (el.children.length > 240) el.removeChild(el.firstChild);
   el.scrollTop = el.scrollHeight;
 }
 function printPrompt() {
@@ -490,18 +510,25 @@ function renderHUD() {
 }
 
 function describeRoom() {
-  const r = ROOMS[state.roomId], mId = r.monsters?.[0], ms = mobState[state.roomId];
+  tickRespawns();
+  const r = ROOMS[state.roomId];
+  const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
   log(`[${REGIONS[r.region].name} · ${r.name}] ${r.desc}`);
   log(`출구: ${Object.keys(r.exits).join(" ")}`, "line-muted");
-  if (mId && ms && ms.hp > 0) {
-    const m = MONSTERS[mId];
-    log(fmtCombat(pick(COMBAT_TEXT.approach), { mob:m.name }), "line-combat");
-    const phase = m.isBoss ? (ms.phase2 ? " · 2페이즈 각성!" : " · 1페이즈") : "";
-    log(`▶ ${m.name}${phase} (기혈 ${ms.hp}/${m.hp})`, m.isBoss ? "line-purple" : "line-combat");
-    if (m.aggressive) {
-      const pre = Math.max(1, Math.round(m.atk * 0.25));
+  if (alive.length) {
+    const first = MONSTERS[alive[0].mId];
+    log(`${first.name}${josa(first.name,["이","가"])} 땅에 침을 탁 뱉으며 살기를 드러냅니다.`, "line-combat");
+    alive.forEach((e) => {
+      const m = MONSTERS[e.mId];
+      const pTag = m.isBoss ? (e.phase2 ? " [2페이즈 각성!]" : " [1페이즈]") : "";
+      log(`  ${e.slot}. ${m.name}${pTag} (기혈 ${e.hp}/${m.hp})`, m.isBoss ? "line-purple" : "line-combat");
+    });
+    const agg = alive.filter((e) => MONSTERS[e.mId].aggressive).slice(0, 2);
+    if (agg.length) {
+      const pre = agg.reduce((acc, e) => acc + Math.max(1, Math.round(MONSTERS[e.mId].atk * 0.2)), 0);
       state.hp = Math.max(1, state.hp - pre);
-      log(`${m.name}${josa(m.name,["이","가"])} 당신을 발견하고 먼저 덤벼듭니다! HP -${pre}`, "line-combat");
+      const names = agg.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ");
+      log(`▲ ${names}이(가) 먼저 덤벼듭니다! (HP -${pre})`, "line-combat");
     }
   }
   printPrompt();
@@ -511,98 +538,149 @@ function findSkill(q) {
   const t = q.trim();
   return Object.values(SKILLS).find((sk) => sk.name === t || sk.aliases.includes(t));
 }
-function getTierInfo(sk, star) {
-  if (star >= 10) return { label:"10성·극의", mult:1.15, msg:sk.tiers.peak, cls:"line-gold" };
-  if (star >= 6)  return { label:`${star}성·고수`, mult:1.05, msg:sk.tiers.mid, cls:"line-combat" };
-  return { label:`${star}성·초식`, mult:1.0, msg:sk.tiers.low, cls:"line-combat" };
+function unlockedForms(sk, star) {
+  return sk.forms.filter((f) => star >= f.reqStar);
 }
 function gainMastery(id, amt) {
-  const st = state.skills[id];
+  const st = state.skills[id], sk = SKILLS[id];
   if (!st || st.star >= 10) return;
+  const prevForms = unlockedForms(sk, st.star).length;
   st.mastery += amt;
   while (st.mastery >= 100 && st.star < 10) {
     st.mastery -= 100; st.star += 1;
-    log(`★ ${SKILLS[id].name} 숙련도가 ${st.star}성에 도달했습니다!`, "line-gold");
+    log(`★ ${sk.name} 숙련도가 ${st.star}성에 도달했습니다!`, "line-gold");
+  }
+  const nowForms = unlockedForms(sk, st.star).length;
+  if (nowForms > prevForms) {
+    const nf = unlockedForms(sk, st.star)[nowForms - 1];
+    log(`✦ 새 초식 해금! ${sk.name} [${nf.name}]을(를) 익혔습니다!`, "line-gold");
   }
 }
 
-function runEnemyTurn(roomId, m) {
-  const ms = mobState[roomId];
-  if (!ms || ms.hp <= 0) return;
-  ms.turn += 1;
-  const part = pick(COMBAT_TEXT.parts);
-
-  if (m.isBoss && !ms.phase2 && ms.hp <= m.hp * 0.5) {
-    ms.phase2 = true;
-    log("⚡ [2페이즈 각성] 천겁 마존의 눈동자가 핏빛으로 물들며 하늘에서 검은 겁뢰가 쏟아집니다!", "line-purple");
-  }
-  if (m.isBoss && ms.phase2 && ms.turn % 3 === 0) {
-    const heal = Math.round(m.hp * 0.08);
-    ms.hp = Math.min(m.hp, ms.hp + heal);
-    log(`천겁 마존 [마기흡수] 발동! 기혈 +${heal} (${ms.hp}/${m.hp})`, "line-purple");
-    return;
-  }
-  if (Math.random() < 0.16) {
-    log(fmtCombat(pick(COMBAT_TEXT.enemyMiss), { mob:m.name, part }), "line-miss");
-    return;
-  }
-  const mult = m.isBoss && ms.phase2 ? 0.72 : 0.4;
-  const dmg = Math.max(1, Math.round(m.atk * mult));
-  state.hp = Math.max(1, state.hp - dmg);
-  log(fmtCombat(pick(COMBAT_TEXT.enemyHit), { mob:m.name, part, dmg }), m.isBoss && ms.phase2 ? "line-purple" : "line-combat");
-
-  if (m.isBoss && ms.phase2 && ms.turn % 2 === 0) {
-    const assistDmg = Math.max(1, Math.round(m.atk * 0.22));
-    state.hp = Math.max(1, state.hp - assistDmg);
-    log(fmtCombat(COMBAT_TEXT.assist, { mob:"심연 잔영" }), "line-purple");
-    log(`심연 잔영의 협공! HP -${assistDmg}`, "line-purple");
+function runEnemyCounter(roomId, aliveBefore) {
+  const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
+  if (!alive.length) return;
+  const attackers = alive.slice(0, 3);
+  attackers.forEach((e, idx) => {
+    const m = MONSTERS[e.mId];
+    e.turn += 1;
+    if (m.isBoss && !e.phase2 && e.hp <= m.hp * 0.5) {
+      e.phase2 = true;
+      log("⚡ [2페이즈 각성] 천겁 마존의 눈동자가 핏빛으로 물들며 하늘에서 검은 겁뢰가 쏟아집니다!", "line-purple");
+    }
+    if (m.isBoss && e.phase2 && e.turn % 3 === 0) {
+      const heal = Math.round(m.hp * 0.08);
+      e.hp = Math.min(m.hp, e.hp + heal);
+      log(`천겁 마존 [마기흡수] ${pick(SOUND_POOL.qi)}! 기혈 +${heal} (${e.hp}/${m.hp})`, "line-purple");
+      return;
+    }
+    const part = pick(PARTS);
+    if (Math.random() < 0.16) {
+      log(`${e.slot}.${m.name}${josa(m.name,["이","가"])} ${part}${josa(part,["을","를"])} 노렸으나 ${pick(SOUND_POOL.miss)} 빗나갔습니다.`, "line-miss");
+      return;
+    }
+    const mult = m.isBoss && e.phase2 ? 0.65 : 0.35;
+    const dmg = Math.max(1, Math.round(m.atk * mult));
+    state.hp = Math.max(1, state.hp - dmg);
+    const inten = describeIntensity(dmg, state.maxHp);
+    const sfx = pick(SOUND_POOL[m.sound] || SOUND_POOL.palm);
+    const tag = idx > 0 ? "▲ 협공! " : "";
+    log(`${tag}${e.slot}.${m.name}${josa(m.name,["이","가"])} ${sfx} ${part}${josa(part,["을","를"])} ${inten.label} 때렸습니다! (HP -${dmg})`, m.isBoss && e.phase2 ? "line-purple" : inten.cls);
+  });
+  if (aliveBefore > 1 && alive.length > 1) {
+    log(`(잔여 적 ${alive.length}명 — 번호 지정: 공격 2 / 광역: 시전 진기 전체)`, "line-muted");
   }
 }
 
-function castSkill(query) {
-  const sk = findSkill(query);
-  if (!sk) return log("무공을 찾지 못했습니다. (삼재검법, 화산매화검, 천마장풍, 운기조식, 태극무극진기)", "line-muted");
+function castSkill(argText) {
+  tickRespawns();
+  const parts = argText.trim().split(/\s+/).filter(Boolean);
+  const sk = findSkill(parts[0] || "");
+  if (!sk) return log("무공을 찾지 못했습니다. (삼재, 매화, 천마, 운기, 진기)", "line-muted");
+
+  const forceAll = parts.includes("전체") || parts.includes("광역");
+  const slotArg = Number(parts.find((p) => /^\d+$/.test(p)));
+
+  const st = state.skills[sk.id];
+  const forms = unlockedForms(sk, st.star);
+  const form = forms[st.formCursor % forms.length] || forms[0];
+  st.formCursor = (st.formCursor + 1) % forms.length;
+
   const now = Date.now(), rem = (cooldowns[sk.id] || 0) - now;
   if (rem > 0) return log(`${sk.name} 조식 중입니다. (${(rem/1000).toFixed(1)}초)`, "line-muted");
-  if (state.mp < sk.mpCost) return log(`내공이 부족합니다. (소모 ${sk.mpCost})`, "line-muted");
+  const mpCost = form.mp ?? sk.mpCost;
+  if (state.mp < mpCost) return log(`내공이 부족합니다. (소모 ${mpCost})`, "line-muted");
 
-  const st = state.skills[sk.id], sect = SECTS[state.sect] || SECTS.none, tier = getTierInfo(sk, st.star);
-  state.mp -= sk.mpCost; cooldowns[sk.id] = now + sk.cooldownMs;
+  const sect = SECTS[state.sect] || SECTS.none;
+  state.mp -= mpCost;
+  cooldowns[sk.id] = now + sk.cooldownMs;
 
   if (sk.type === "heal") {
-    const hpG = Math.round((sk.hpGain + st.star * sk.hpPerStar) * sect.healMult * tier.mult);
-    const mpG = Math.round((sk.mpGain + st.star * sk.mpPerStar) * sect.healMult * tier.mult);
-    state.hp = Math.min(state.maxHp, state.hp + hpG); state.mp = Math.min(state.maxMp, state.mp + mpG);
+    const mult = sect.healMult * (st.star >= 10 ? 1.15 : st.star >= 6 ? 1.05 : 1.0);
+    const hpG = Math.round((form.hp + st.star * 8) * mult);
+    const mpG = Math.round((form.mpGain + st.star * 10) * mult);
+    state.hp = Math.min(state.maxHp, state.hp + hpG);
+    state.mp = Math.min(state.maxMp, state.mp + mpG);
     gainMastery(sk.id, 28);
-    log(`${sk.name}(${tier.label}, 내공 -${sk.mpCost}) ${tier.msg} [기혈 +${hpG}, 내공 +${mpG}]`, st.star>=10?"line-gold":"line-heal");
+    log(`${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL.qi)}! (기혈 +${hpG}, 내공 +${mpG})`, "line-heal");
     return;
   }
 
-  const roomId = state.roomId, r = ROOMS[roomId], mId = r.monsters?.[0], ms = mobState[roomId];
-  if (!mId || !ms || ms.hp <= 0) {
+  const roomId = state.roomId;
+  const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
+  if (!alive.length) {
     gainMastery(sk.id, 12);
-    return log(`허공에 ${sk.name}(${tier.label})을 펼쳤습니다. ${tier.msg}`, "line-muted");
+    return log(`허공에 ${sk.name} [${form.name}]을(를) 펼쳤습니다. ${pick(SOUND_POOL[sk.sound])}`, "line-muted");
   }
-  const m = MONSTERS[mId], part = pick(COMBAT_TEXT.parts);
-  gainMastery(sk.id, 34);
-  if (Math.random() < 0.08) {
-    log(fmtCombat(pick(COMBAT_TEXT.miss), { mob:m.name, part, skill:sk.name }), "line-miss");
-    runEnemyTurn(roomId, m);
-    return;
-  }
-  const alignMult = (sk.align === sect.side || sk.align === "both") ? 1.2 : 1.0;
-  const dmg = Math.round((sk.basePower + st.star * sk.powerPerStar + REALMS[state.realmId].atkBonus) * sect.atkMult * alignMult * tier.mult);
-  ms.hp = Math.max(0, ms.hp - dmg);
-  log(`${sk.name}(${tier.label}, 내공 -${sk.mpCost}) ${tier.msg}`, tier.cls);
-  log(fmtCombat(pick(COMBAT_TEXT.hit), { mob:m.name, part, skill:sk.name, dmg }), tier.cls);
 
-  if (ms.hp === 0) {
-    state.exp += m.exp; state.silver += m.silver; state.kills[mId] = (state.kills[mId] || 0) + 1;
-    log(`${m.name} 격파! 수련치 +${m.exp}, 은량 +${m.silver}냥`, "line-gold");
-    setTimeout(() => { mobState[roomId] = { hp:m.hp, phase2:false, turn:0 }; }, 10000);
+  const aoeLimit = forceAll ? 99 : (form.aoe ?? sk.baseAoe ?? 1);
+  let targets = [];
+  if (forceAll || aoeLimit >= 99) {
+    targets = alive;
   } else {
-    runEnemyTurn(roomId, m);
+    const main = alive.find((e) => e.slot === slotArg) || alive[0];
+    const extras = alive.filter((e) => e.slot !== main.slot).slice(0, Math.max(0, aoeLimit - 1));
+    targets = [main, ...extras];
   }
+
+  const alignMult = (sk.align === sect.side || sk.align === "both") ? 1.2 : 1.0;
+  const tierMult = st.star >= 10 ? 1.15 : st.star >= 6 ? 1.05 : 1.0;
+  const aoePenalty = targets.length > 1 ? 0.82 : 1.0;
+
+  gainMastery(sk.id, 34);
+  if (targets.length > 1) {
+    log(`✦ [범위 ${targets.length}체] ${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL[sk.sound])}!!`, "line-gold");
+  }
+
+  let totalExp = 0, totalSilver = 0;
+  targets.forEach((e) => {
+    const m = MONSTERS[e.mId];
+    const part = pick(PARTS);
+    if (Math.random() < 0.08) {
+      log(`당신이 ${e.slot}.${m.name}의 ${part}${josa(part,["을","를"])} 겨눴으나 ${pick(SOUND_POOL.miss)} 빗나갔습니다.`, "line-miss");
+      return;
+    }
+    const dmg = Math.round((form.power + st.star * 10 + REALMS[state.realmId].atkBonus) * sect.atkMult * alignMult * tierMult * aoePenalty);
+    e.hp = Math.max(0, e.hp - dmg);
+    const inten = describeIntensity(dmg, m.hp);
+    const sfx = pick(SOUND_POOL[sk.sound]);
+    log(`당신이 ${sk.name}(${form.name})으로 ${e.slot}.${m.name}${josa(m.name,["을","를"])} ${inten.label} 때렸습니다! ${sfx} (-${dmg})`, inten.cls);
+
+    if (e.hp === 0) {
+      e.respawnAt = Date.now() + 11000;
+      state.kills[e.mId] = (state.kills[e.mId] || 0) + 1;
+      totalExp += m.exp; totalSilver += m.silver;
+      log(`  └ ${e.slot}.${m.name} 쓰러짐! (수련 +${m.exp}, 은량 +${m.silver}냥)`, "line-gold");
+    }
+  });
+
+  if (totalExp || totalSilver) {
+    state.exp += totalExp;
+    state.silver += totalSilver;
+  }
+
+  const remain = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
+  if (remain.length) runEnemyCounter(roomId, targets.length);
 }
 
 function useMedicine(name) {
@@ -612,7 +690,7 @@ function useMedicine(name) {
   state.bag[name] -= 1;
   state.hp = Math.min(state.maxHp, state.hp + Math.round(item.hp * mult));
   state.mp = Math.min(state.maxMp, state.mp + Math.round(item.mp * mult));
-  log(`${name} 복용! 기혈 +${Math.round(item.hp*mult)}, 내공 +${Math.round(item.mp*mult)}`, "line-heal");
+  log(`${name} 복용! 음음음— 기혈 +${Math.round(item.hp*mult)}, 내공 +${Math.round(item.mp*mult)}`, "line-heal");
 }
 
 function exec(raw) {
@@ -625,8 +703,8 @@ function exec(raw) {
     state.realmId = top.id; state.exp = top.reqExp; state.maxHp = top.maxHp; state.maxMp = top.maxMp;
     state.hp = top.maxHp; state.mp = top.maxMp; state.silver += 3000;
     state.kills = { swordman:1, venom:1, boss:1 };
-    for (const id of Object.keys(SKILLS)) state.skills[id] = { star:10, mastery:100 };
-    log("★ 비급 개방: 자연경 도달, 전 무공 10성 극의, 퀘스트 완료, 은량 +3,000냥!", "line-gold");
+    for (const id of Object.keys(SKILLS)) state.skills[id] = { star:10, mastery:100, formCursor:0 };
+    log("★ 비급 개방: 자연경 도달, 전 무공 10성(4식 극의), 은량 +3,000냥!", "line-gold");
     printPrompt();
   } else if (["북","남","동","서"].includes(cmd)) {
     const r = ROOMS[state.roomId], nextId = r.exits[cmd];
@@ -639,12 +717,17 @@ function exec(raw) {
   } else if (cmd === "봐") { describeRoom(); }
   else if (cmd === "무공") {
     Object.values(SKILLS).forEach((sk) => {
-      const st = state.skills[sk.id], tier = getTierInfo(sk, st.star);
-      log(`- ${sk.name} (${tier.label}, 숙련 ${st.mastery}/100, 내공 ${sk.mpCost})`, "line-gold");
+      const st = state.skills[sk.id];
+      const fNames = unlockedForms(sk, st.star).map((f) => f.name).join(" / ");
+      log(`- ${sk.name} (${st.star}성, 숙련 ${st.mastery}/100) → 해금: ${fNames}`, "line-gold");
     });
     printPrompt();
   } else if (cmd.startsWith("시전 ")) { castSkill(cmd.replace(/^시전\s*/, "")); printPrompt(); }
-  else if (cmd.startsWith("문파 ")) {
+  else if (cmd.startsWith("공격")) {
+    const arg = cmd.replace(/^공격\s*/, "").trim();
+    castSkill(arg ? `삼재검법 ${arg}` : "삼재검법");
+    printPrompt();
+  } else if (cmd.startsWith("문파 ")) {
     const pickSide = cmd.replace(/^문파\s*/, "").trim(), r = ROOMS[state.roomId];
     if (pickSide === "정파") {
       if (r.joinSect !== "ortho") return log("화산 장문전에서만 정파 가입이 가능합니다.", "line-muted");
@@ -672,7 +755,7 @@ function exec(raw) {
   else if (cmd === "수련") {
     const gain = 35 + state.realmId * 30;
     state.exp += gain; state.mp = Math.min(state.maxMp, state.mp + 25);
-    log(`수련치 +${gain} 획득.`, "line-heal"); printPrompt();
+    log(`수련치 +${gain} 획득. 음음음—`, "line-heal"); printPrompt();
   } else if (cmd === "돌파") {
     const next = REALMS[state.realmId + 1];
     if (!next) return log("이미 최고 경지인 자연경(自然境)입니다.", "line-gold");
@@ -685,8 +768,9 @@ function exec(raw) {
     }
     state.realmId = next.id; state.maxHp = next.maxHp; state.maxMp = next.maxMp; state.hp = next.maxHp; state.mp = next.maxMp;
     log(`✦ ${next.name} 경지 돌파 성공!`, "line-gold"); printPrompt();
-  } else if (cmd === "공격") { castSkill("삼재검법"); printPrompt(); }
-  else { log("명령어: 북/남/동/서, 봐, 무공, 시전 <무공명>, 문파 정파/사파, 목록, 구매 <약명>, 약/청심/백초, 수련, 돌파퀘, 돌파", "line-muted"); }
+  } else {
+    log("명령어: 북/남/동/서, 봐, 무공, 시전 <무공> [번호|전체], 공격 [번호], 문파 정파/사파, 목록, 구매 <약명>, 약/청심/백초, 수련, 돌파퀘, 돌파", "line-muted");
+  }
   save(); renderHUD();
 }
 
@@ -738,39 +822,28 @@ document.getElementById("btn-export").onclick = () => {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type:"application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url;
-  a.download = "murim-dream-v6.1-save.json";
-  a.click();
+  a.href = url; a.download = `murim-dream-${APP_VERSION}-save.json`; a.click();
   URL.revokeObjectURL(url);
   log("세이브 JSON을 내보냈습니다.", "line-gold");
 };
-
 document.getElementById("btn-import").onclick = () => document.getElementById("file-input").click();
 document.getElementById("file-input").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = "";
+  const file = e.target.files?.[0]; e.target.value = "";
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    if (!parsed || typeof parsed !== "object" || typeof parsed.realmId !== "number") {
-      throw new Error("invalid schema");
-    }
-    state = mergeSave(parsed);
-    save();
-    renderHUD();
+    if (!parsed || typeof parsed !== "object" || typeof parsed.realmId !== "number") throw new Error("invalid");
+    state = mergeSave(parsed); save(); renderHUD();
     log(`세이브 파일을 불러왔습니다. (${APP_VERSION})`, "line-gold");
     describeRoom();
-  } catch {
-    log("유효하지 않은 세이브 JSON 파일입니다.", "line-combat");
-  }
+  } catch { log("유효하지 않은 세이브 JSON 파일입니다.", "line-combat"); }
 });
-
 document.getElementById("btn-reset").onclick = () => {
-  localStorage.removeItem(SAVE_KEY); state = defaultState(); resetMobs(); cooldowns = {};
+  localStorage.removeItem(SAVE_KEY); state = defaultState(); resetAllEnemies(); cooldowns = {};
   document.getElementById("log").innerHTML = ""; describeRoom(); renderHUD();
 };
 
-resetMobs();
+resetAllEnemies();
 log(`무림의 꿈(${APP_VERSION})에 입장했습니다.`, "line-gold");
 describeRoom();
 renderHUD();
