@@ -10,6 +10,105 @@
   };
   const PARTS = ["미간", "어깨 관절", "단전 앞", "손목", "정강이", "콧마루", "옆구리"];
 
+  // ---------- Web Audio API 합성 효과음 (외부 파일 불필요) ----------
+  let audioCtx = null;
+  let sfxEnabled = true;
+
+  function ensureAudio() {
+    if (!sfxEnabled) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playSfx(type) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === "sword") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.11);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now); osc.stop(now + 0.12);
+    } else if (type === "palm") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      osc.start(now); osc.stop(now + 0.17);
+    } else if (type === "qi") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.18);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      osc.start(now); osc.stop(now + 0.19);
+    } else if (type === "crit") {
+      osc.type = "square";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.22);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+      osc.start(now); osc.stop(now + 0.23);
+    } else if (type === "hit") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(130, now);
+      osc.frequency.exponentialRampToValueAtTime(50, now + 0.14);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now); osc.stop(now + 0.15);
+    } else if (type === "warn") {
+      osc.type = "square";
+      osc.frequency.setValueAtTime(680, now);
+      osc.frequency.setValueAtTime(880, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.start(now); osc.stop(now + 0.2);
+    } else if (type === "heal") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.22);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+      osc.start(now); osc.stop(now + 0.23);
+    } else if (type === "guard") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.14);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now); osc.stop(now + 0.15);
+    }
+  }
+
+  // ---------- 타격감 시각 연출 (흔들림/플래시) ----------
+  function triggerEffect(kind) {
+    const app = document.querySelector(".app");
+    const logEl = document.getElementById("log");
+    if (kind === "shake-light" || kind === "shake-heavy") {
+      app.classList.remove("shake-light", "shake-heavy");
+      void app.offsetWidth;
+      app.classList.add(kind);
+    }
+    if (kind === "flash-red" || kind === "flash-gold") {
+      logEl.classList.remove("flash-red", "flash-gold");
+      void logEl.offsetWidth;
+      logEl.classList.add(kind);
+      setTimeout(() => logEl.classList.remove(kind), 180);
+    }
+  }
+
   function josa(word, pair) {
     if (!word) return "";
     const code = word.charCodeAt(word.length - 1);
@@ -51,7 +150,7 @@
       silver: 180,
       insuranceSilver: 0,
       insuranceCount: 0,
-      fsm: "IDLE", // IDLE | COMBAT | REST
+      fsm: "IDLE",
       equip: { weapon:null, armor:null, helm:null, boots:null, acc:null },
       inventory: { 금창약:3, 청심단:1 },
       kills: {},
@@ -145,6 +244,8 @@
   let roomEnemies = {};
   let cooldowns = {};
   let restTimer = null;
+  let combatTimer = null;
+  let guardUntil = 0;
 
   function rollRoomEnemies(roomId) {
     const r = ROOMS[roomId];
@@ -157,12 +258,12 @@
     const count = rule.min + Math.floor(Math.random() * (cap - rule.min + 1));
     const list = [];
     if (r.spawns.includes("boss")) {
-      list.push({ slot:1, mId:"boss", hp:MONSTERS.boss.hp, phase2:false, turn:0, respawnAt:0 });
+      list.push({ slot:1, mId:"boss", hp:MONSTERS.boss.hp, phase2:false, turn:0, charging:false, respawnAt:0 });
     }
     const nonBossPool = rule.pool.filter((id) => id !== "boss");
     while (list.length < count) {
       const mId = pick(nonBossPool.length ? nonBossPool : r.spawns);
-      list.push({ slot:list.length + 1, mId, hp:MONSTERS[mId].hp, phase2:false, turn:0, respawnAt:0 });
+      list.push({ slot:list.length + 1, mId, hp:MONSTERS[mId].hp, phase2:false, turn:0, charging:false, respawnAt:0 });
     }
     roomEnemies[roomId] = list;
   }
@@ -190,6 +291,7 @@
             e.hp = MONSTERS[nextId].hp;
             e.phase2 = false;
             e.turn = 0;
+            e.charging = false;
             e.respawnAt = 0;
           }
         }
@@ -210,13 +312,38 @@
 
   function printPrompt() {
     const st = calcStats(state);
-    const fsmLabel = state.fsm === "COMBAT" ? "교전중" : state.fsm === "REST" ? "휴식중" : "평상";
-    log(`<${fsmLabel} | 기혈 ${state.hp}/${st.maxHp} · 내공 ${state.mp}/${st.maxMp} · 공 ${st.atk} 방 ${st.def} · 은량 ${state.silver}냥>`, "line-prompt");
+    const guardTag = Date.now() < guardUntil ? " [호신강기]" : "";
+    const fsmLabel = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "REST" ? "휴식중" : "평상";
+    log(`<${fsmLabel}${guardTag} | 기혈 ${state.hp}/${st.maxHp} · 내공 ${state.mp}/${st.maxMp} · 공 ${st.atk} 방 ${st.def} · 은량 ${state.silver}냥>`, "line-prompt");
   }
 
   function stopRest() {
     if (restTimer) { clearInterval(restTimer); restTimer = null; }
     if (state.fsm === "REST") state.fsm = "IDLE";
+  }
+
+  function stopCombatLoop() {
+    if (combatTimer) { clearInterval(combatTimer); combatTimer = null; }
+  }
+
+  function startCombatLoop() {
+    stopRest();
+    state.fsm = "COMBAT";
+    if (combatTimer) return;
+    combatTimer = setInterval(() => {
+      if (state.fsm !== "COMBAT") { stopCombatLoop(); return; }
+      const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
+      if (!alive.length) {
+        state.fsm = "IDLE";
+        stopCombatLoop();
+        log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
+        renderHUD(); save();
+        return;
+      }
+      runAutoExchangeTick();
+      renderHUD();
+      save();
+    }, 1800);
   }
 
   function addItem(name, qty = 1) {
@@ -292,7 +419,7 @@
     document.getElementById("hdr-silver").textContent = `은량 ${state.silver}냥`;
 
     const fsmEl = document.getElementById("hdr-fsm");
-    fsmEl.textContent = state.fsm === "COMBAT" ? "교전중" : state.fsm === "REST" ? "휴식중" : "평상";
+    fsmEl.textContent = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "REST" ? "휴식중" : "평상";
     fsmEl.className = `badge-fsm fsm-${state.fsm}`;
 
     document.getElementById("bar-hp").style.width = `${(state.hp / st.maxHp) * 100}%`;
@@ -311,8 +438,13 @@
 
   function handlePlayerDeath() {
     stopRest();
+    stopCombatLoop();
     state.fsm = "IDLE";
+    guardUntil = 0;
     const st = calcStats(state);
+    playSfx("hit");
+    triggerEffect("shake-heavy");
+    triggerEffect("flash-red");
     log("✖ 기혈이 바닥나 정신을 잃고 쓰러졌습니다!", "line-combat");
 
     if (state.insuranceCount > 0) {
@@ -334,7 +466,7 @@
       state.hp = Math.max(1, Math.round(st.maxHp * 0.3));
       state.mp = Math.round(st.maxMp * 0.3);
       log(`✖ 표국보험이 없어 은량 ${lostSilver}냥${dropped.length ? `과 소지품(${dropped.join(", ")})` : ""}을(를) 잃고 낙양 객잔에서 깨어났습니다.`, "line-combat");
-      log("  (팁: 남쪽 [낙양 표국]에서 '입금 200'으로 보험에 들어 두세요.)", "line-muted");
+      log("  (팁: 남쪽 [낙양 표국]에서 '입금 100'으로 보험에 들어 두세요.)", "line-muted");
     }
     describeRoom(false);
   }
@@ -351,21 +483,18 @@
       alive.forEach((e) => {
         const m = MONSTERS[e.mId];
         const pTag = m.isBoss ? (e.phase2 ? " [2페이즈 각성!]" : " [1페이즈]") : "";
-        log(`  ${e.slot}. ${m.name}${pTag} [권장:${REALMS[m.tier].name}] (기혈 ${e.hp}/${m.hp})`, m.isBoss ? "line-purple" : "line-combat");
+        const cTag = e.charging ? " ⚠️[필살기 응축중!]" : "";
+        log(`  ${e.slot}. ${m.name}${pTag}${cTag} [권장:${REALMS[m.tier].name}] (기혈 ${e.hp}/${m.hp})`, m.isBoss ? "line-purple" : "line-combat");
       });
       const agg = triggerAggro ? alive.filter((e) => MONSTERS[e.mId].aggressive).slice(0, 2) : [];
       if (agg.length) {
-        stopRest();
-        state.fsm = "COMBAT";
-        const st = calcStats(state);
-        const pre = agg.reduce((acc, e) => acc + Math.max(1, Math.round(MONSTERS[e.mId].atk * 0.22 - st.def * 0.15)), 0);
-        state.hp = Math.max(0, state.hp - pre);
         const names = agg.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ");
-        log(`▲ ${names}이(가) 당신을 발견하고 먼저 덤벼듭니다! (HP -${pre})`, "line-combat");
-        if (state.hp <= 0) { handlePlayerDeath(); return; }
+        log(`▲ ${names}이(가) 당신을 발견하고 먼저 덤벼듭니다! 실시간 교전 시작!`, "line-combat");
+        startCombatLoop();
       }
     } else if (state.fsm === "COMBAT") {
       state.fsm = "IDLE";
+      stopCombatLoop();
     }
     printPrompt();
   }
@@ -396,8 +525,7 @@
 
   function calcExpWithPenalty(baseExp, mobTier) {
     const diff = state.realmId - mobTier;
-    let mult = 1.0;
-    let note = "";
+    let mult = 1.0, note = "";
     if (diff >= 3) { mult = 0.15; note = " (경지 차이 감쇠 15%)"; }
     else if (diff === 2) { mult = 0.35; note = " (경지 차이 감쇠 35%)"; }
     else if (diff === 1) { mult = 0.70; note = " (하위 적 70%)"; }
@@ -405,51 +533,183 @@
     return { exp: Math.max(1, Math.round(baseExp * mult)), note };
   }
 
-  function runEnemyCounter(roomId) {
+  function processMobDeath(e, m) {
+    e.respawnAt = Date.now() + 12000;
+    e.charging = false;
+    state.kills[e.mId] = (state.kills[e.mId] || 0) + 1;
+    const { exp, note } = calcExpWithPenalty(m.exp, m.tier);
+    state.exp += exp;
+    state.silver += m.silver;
+    log(`  └ ${e.slot}.${m.name} 쓰러짐! (수련 +${exp}${note}, 은량 +${m.silver}냥)`, "line-gold");
+
+    const looted = [];
+    for (const d of (m.drops || [])) {
+      if (Math.random() < d.chance) {
+        addItem(d.item, 1);
+        looted.push(d.item);
+      }
+    }
+    if (looted.length) log(`  ★ 전리품 획득: ${looted.join(", ")}`, "line-loot");
+  }
+
+  // ---------- 실시간 자동 공방 틱 (1.8초마다 평타 + 적 반격/필살기 예고) ----------
+  function runAutoExchangeTick() {
+    const roomId = state.roomId;
     const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
     if (!alive.length) {
       state.fsm = "IDLE";
+      stopCombatLoop();
       return;
     }
+
     const pStats = calcStats(state);
-    // 동시 반격 상한 3명 (최대 10마리 방에서도 즉사 방지)
-    const attackers = alive.slice(0, 3);
+    const sect = SECTS[state.sect] || SECTS.none;
+
+    // 1. 플레이어 자동 평타
+    const target = alive[0];
+    const tm = MONSTERS[target.mId];
+    const weaponName = state.equip.weapon || "맨손";
+    const isCrit = Math.random() < 0.16;
+    const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * (isCrit ? 1.75 : 1.0)));
+    target.hp = Math.max(0, target.hp - baseAuto);
+    const inten = describeIntensity(baseAuto, tm.hp);
+    const sfxType = state.equip.weapon ? "sword" : "palm";
+    const sfxText = pick(SOUND_POOL[sfxType]);
+
+    if (isCrit) {
+      playSfx("crit");
+      triggerEffect("shake-light");
+      triggerEffect("flash-gold");
+      log(`💥 [치명타!] ${weaponName}으로 ${target.slot}.${tm.name}${josa(tm.name, ["을", "를"])} ${inten.label} 후려쳤습니다! ${sfxText} (-${baseAuto})`, "line-gold");
+    } else {
+      playSfx(sfxType);
+      log(`[자동공방] ${weaponName}으로 ${target.slot}.${tm.name}${josa(tm.name, ["을", "를"])} ${inten.label} 때렸습니다. ${sfxText} (-${baseAuto})`, inten.cls);
+    }
+
+    if (target.hp === 0) {
+      processMobDeath(target, tm);
+    }
+
+    // 2. 살아남은 적 반격 & 필살기 예고/발동
+    const remain = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
+    if (!remain.length) {
+      state.fsm = "IDLE";
+      stopCombatLoop();
+      log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
+      return;
+    }
+
+    const attackers = remain.slice(0, 3);
+    const isGuarding = Date.now() < guardUntil;
+
     for (let idx = 0; idx < attackers.length; idx++) {
       const e = attackers[idx];
       const m = MONSTERS[e.mId];
       e.turn += 1;
+
       if (m.isBoss && !e.phase2 && e.hp <= m.hp * 0.5) {
         e.phase2 = true;
+        playSfx("warn");
+        triggerEffect("shake-heavy");
         log("⚡ [2페이즈 각성] 천겁 마존의 눈동자가 핏빛으로 물들며 하늘에서 검은 겁뢰가 쏟아집니다!", "line-purple");
       }
-      if (m.isBoss && e.phase2 && e.turn % 3 === 0) {
-        const heal = Math.round(m.hp * 0.08);
+
+      if (m.isBoss && e.phase2 && e.turn % 4 === 0 && !e.charging) {
+        const heal = Math.round(m.hp * 0.06);
         e.hp = Math.min(m.hp, e.hp + heal);
         log(`천겁 마존 [마기흡수] ${pick(SOUND_POOL.qi)}! 기혈 +${heal} (${e.hp}/${m.hp})`, "line-purple");
         continue;
       }
-      const part = pick(PARTS);
-      if (Math.random() < pStats.dodge) {
-        log(`${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${part}${josa(part, ["을", "를"])} 노렸으나 ${pick(SOUND_POOL.miss)} 몸을 틀어 피했습니다!`, "line-miss");
+
+      // 필살기 발동 (이전 틱에 예고된 경우)
+      if (e.charging) {
+        e.charging = false;
+        const ultRaw = m.atk * (m.isBoss && e.phase2 ? 1.45 : 1.15);
+        let dmg = Math.max(2, Math.round(ultRaw - pStats.def * 0.4));
+        if (isGuarding) {
+          dmg = Math.max(1, Math.round(dmg * 0.35));
+          playSfx("guard");
+          log(`🛡️ [호신강기 방어!] ${e.slot}.${m.name}의 [${m.ultName}]을(를) 강기로 받아내 피해를 크게 줄였습니다! (HP -${dmg})`, "line-heal");
+        } else {
+          playSfx("crit");
+          triggerEffect("shake-heavy");
+          triggerEffect("flash-red");
+          log(`🔥 [필살기 피격!] ${e.slot}.${m.name}의 [${m.ultName}]이(가) 정면으로 작렬했습니다! 콰당— (HP -${dmg})`, "line-combat");
+        }
+        state.hp = Math.max(0, state.hp - dmg);
+        if (state.hp <= 0) { handlePlayerDeath(); return; }
         continue;
       }
-      const mult = m.isBoss && e.phase2 ? 0.68 : 0.42;
-      const rawDmg = m.atk * mult;
-      const dmg = Math.max(1, Math.round(rawDmg - pStats.def * 0.45));
-      state.hp = Math.max(0, state.hp - dmg);
-      const inten = describeIntensity(dmg, pStats.maxHp);
-      const sfx = pick(SOUND_POOL[m.sound] || SOUND_POOL.palm);
-      const tag = idx > 0 ? "▲ 협공! " : "";
-      log(`${tag}${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${sfx} ${part}${josa(part, ["을", "를"])} ${inten.label} 때렸습니다! (HP -${dmg})`, m.isBoss && e.phase2 ? "line-purple" : inten.cls);
 
-      if (state.hp <= 0) {
-        handlePlayerDeath();
-        return;
+      // 일정 확률로 필살기 예고 (다음 틱에 발동)
+      if (Math.random() < (m.ultChance || 0.15)) {
+        e.charging = true;
+        playSfx("warn");
+        log(`⚠️ [필살기 예고] ${e.slot}.${m.name}${josa(m.name, ["이", "가"])} [${m.ultName}] 기운을 응축합니다! → '차단' 또는 '호신' 입력!`, "line-warn");
+        continue;
       }
+
+      // 일반 반격
+      const part = pick(PARTS);
+      if (Math.random() < pStats.dodge) {
+        log(`${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${part}${josa(part, ["을", "를"])} 노렸으나 ${pick(SOUND_POOL.miss)} 피했습니다!`, "line-miss");
+        continue;
+      }
+      const mult = m.isBoss && e.phase2 ? 0.58 : 0.36;
+      let dmg = Math.max(1, Math.round(m.atk * mult - pStats.def * 0.45));
+      if (isGuarding) dmg = Math.max(1, Math.round(dmg * 0.45));
+      state.hp = Math.max(0, state.hp - dmg);
+      const eInten = describeIntensity(dmg, pStats.maxHp);
+      const eSfx = pick(SOUND_POOL[m.sound] || SOUND_POOL.palm);
+      const tag = idx > 0 ? "▲ 협공! " : "";
+      if (dmg >= pStats.maxHp * 0.18) {
+        playSfx("hit");
+        triggerEffect("flash-red");
+      }
+      log(`${tag}${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${eSfx} ${part}${josa(part, ["을", "를"])} ${eInten.label} 때렸습니다! (HP -${dmg})`, m.isBoss && e.phase2 ? "line-purple" : eInten.cls);
+
+      if (state.hp <= 0) { handlePlayerDeath(); return; }
     }
-    if (alive.length > 1) {
-      log(`(잔여 적 ${alive.length}명 — 번호 지정: 공격 2 / 광역: 시전 진기 전체 / 이탈: 도망)`, "line-muted");
+    printPrompt();
+  }
+
+  // ---------- 차단 (혈도 타격) & 호신 (호신강기) ----------
+  function useInterrupt() {
+    if (state.fsm !== "COMBAT") return log("교전 중에만 '차단'을 사용할 수 있습니다.", "line-muted");
+    const now = Date.now(), rem = (cooldowns.interrupt || 0) - now;
+    if (rem > 0) return log(`차단 재사용 대기 중 (${(rem / 1000).toFixed(1)}초)`, "line-muted");
+    if (state.mp < 10) return log("내공이 부족합니다. (차단 소모 10)", "line-muted");
+
+    const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
+    const charger = alive.find((e) => e.charging);
+    state.mp -= 10;
+    cooldowns.interrupt = now + 4000;
+
+    if (charger) {
+      const m = MONSTERS[charger.mId];
+      const pStats = calcStats(state);
+      charger.charging = false;
+      const bonusDmg = Math.round(35 + pStats.atk * 1.4);
+      charger.hp = Math.max(0, charger.hp - bonusDmg);
+      playSfx("crit");
+      triggerEffect("shake-light");
+      triggerEffect("flash-gold");
+      log(`⚡ [차단 성공!] ${charger.slot}.${m.name}의 혈도를 찔러 [${m.ultName}] 시전을 끊었습니다! (-${bonusDmg})`, "line-gold");
+      if (charger.hp === 0) processMobDeath(charger, m);
+    } else {
+      log("현재 필살기를 모으고 있는 적이 없어 혈도 타격이 빗나갔습니다.", "line-miss");
     }
+  }
+
+  function useGuard() {
+    const now = Date.now(), rem = (cooldowns.guard || 0) - now;
+    if (rem > 0) return log(`호신강기 재사용 대기 중 (${(rem / 1000).toFixed(1)}초)`, "line-muted");
+    if (state.mp < 12) return log("내공이 부족합니다. (호신 소모 12)", "line-muted");
+    state.mp -= 12;
+    cooldowns.guard = now + 5000;
+    guardUntil = now + 4200;
+    playSfx("guard");
+    log("🛡️ [호신강기 전개!] 4초 동안 몸 주위에 무형의 강기가 둘러쳐져 받는 피해가 크게 줄어듭니다!", "line-heal");
   }
 
   function castSkill(argText) {
@@ -459,13 +719,10 @@
     if (!sk) return log("무공을 찾지 못했습니다. '무공' 명령으로 보유 무공을 확인하세요.", "line-muted");
 
     const st = state.skills[sk.id];
-    if (!st || !st.unlocked) {
-      return log(`[${sk.name}]은(는) 아직 익히지 못했습니다. 비급을 얻어 '연독'하세요.`, "line-muted");
-    }
+    if (!st || !st.unlocked) return log(`[${sk.name}]은(는) 아직 익히지 못했습니다. 비급을 얻어 '연독'하세요.`, "line-muted");
 
-    // FSM 제한: 교전 중 운기조식 차단!
     if (sk.type === "heal" && state.fsm === "COMBAT") {
-      return log("✖ 교전 중에는 기맥이 흐트러져 운기조식을 펼칠 수 없습니다! 약을 복용하거나 '도망'하세요.", "line-combat");
+      return log("✖ 실시간 교전 중에는 기맥이 흐트러져 운기조식을 펼칠 수 없습니다! 약을 먹거나 '도망'하세요.", "line-combat");
     }
     if (state.fsm === "REST") {
       return log("앉아 쉬는 중에는 무공을 펼칠 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
@@ -495,6 +752,7 @@
       state.hp = Math.min(pStats.maxHp, state.hp + hpG);
       state.mp = Math.min(pStats.maxMp, state.mp + mpG);
       gainMastery(sk.id, 24);
+      playSfx("heal");
       log(`${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL.qi)}! (기혈 +${hpG}, 내공 +${mpG})`, "line-heal");
       return;
     }
@@ -503,10 +761,12 @@
     const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
     if (!alive.length) {
       gainMastery(sk.id, 10);
+      playSfx(sk.sound);
       return log(`허공에 ${sk.name} [${form.name}]을(를) 펼쳤습니다. ${pick(SOUND_POOL[sk.sound])}`, "line-muted");
     }
 
-    state.fsm = "COMBAT";
+    startCombatLoop();
+
     const aoeLimit = forceAll ? Math.max(form.aoe, 3) : (form.aoe ?? sk.baseAoe ?? 1);
     let targets = [];
     if (aoeLimit >= 99) {
@@ -519,18 +779,26 @@
 
     const alignMult = (sk.align === sect.side || sk.align === "both") ? 1.2 : 1.0;
     const tierMult = st.star >= 10 ? 1.15 : st.star >= 6 ? 1.05 : 1.0;
-    const aoePenalty = targets.length > 1 ? 0.82 : 1.0;
+    const aoePenalty = targets.length > 1 ? 0.84 : 1.0;
 
     gainMastery(sk.id, 28);
+    if (st.star >= 10 || targets.length >= 3) {
+      playSfx("crit");
+      triggerEffect("shake-heavy");
+      triggerEffect("flash-gold");
+    } else {
+      playSfx(sk.sound);
+      triggerEffect("shake-light");
+    }
+
     if (targets.length > 1) {
       log(`✦ [범위 ${targets.length}체] ${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL[sk.sound])}!!`, "line-gold");
     }
 
-    let totalExp = 0, totalSilver = 0;
     targets.forEach((e) => {
       const m = MONSTERS[e.mId];
       const part = pick(PARTS);
-      if (Math.random() < 0.08) {
+      if (Math.random() < 0.06) {
         log(`당신이 ${e.slot}.${m.name}의 ${part}${josa(part, ["을", "를"])} 겨눴으나 ${pick(SOUND_POOL.miss)} 빗나갔습니다.`, "line-miss");
         return;
       }
@@ -540,38 +808,13 @@
       const sfx = pick(SOUND_POOL[sk.sound]);
       log(`당신이 ${sk.name}(${form.name})으로 ${e.slot}.${m.name}${josa(m.name, ["을", "를"])} ${inten.label} 때렸습니다! ${sfx} (-${dmg})`, inten.cls);
 
-      if (e.hp === 0) {
-        e.respawnAt = Date.now() + 12000;
-        state.kills[e.mId] = (state.kills[e.mId] || 0) + 1;
-        const { exp, note } = calcExpWithPenalty(m.exp, m.tier);
-        totalExp += exp;
-        totalSilver += m.silver;
-        log(`  └ ${e.slot}.${m.name} 쓰러짐! (수련 +${exp}${note}, 은량 +${m.silver}냥)`, "line-gold");
-
-        // 드랍 굴림
-        const looted = [];
-        for (const d of (m.drops || [])) {
-          if (Math.random() < d.chance) {
-            addItem(d.item, 1);
-            looted.push(d.item);
-          }
-        }
-        if (looted.length) {
-          log(`  ★ 전리품 획득: ${looted.join(", ")}`, "line-loot");
-        }
-      }
+      if (e.hp === 0) processMobDeath(e, m);
     });
 
-    if (totalExp || totalSilver) {
-      state.exp += totalExp;
-      state.silver += totalSilver;
-    }
-
     const remain = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
-    if (remain.length) {
-      runEnemyCounter(roomId);
-    } else {
+    if (!remain.length) {
       state.fsm = "IDLE";
+      stopCombatLoop();
       log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
     }
   }
@@ -588,6 +831,7 @@
       const hpG = Math.round(it.hp * mult), mpG = Math.round(it.mp * mult);
       state.hp = Math.min(pStats.maxHp, state.hp + hpG);
       state.mp = Math.min(pStats.maxMp, state.mp + mpG);
+      playSfx("heal");
       log(`${name} 복용! 음음음— 기혈 +${hpG}, 내공 +${mpG}`, "line-heal");
     } else if (it.type === "elixir") {
       removeItem(name, 1);
@@ -596,7 +840,8 @@
       const ns = calcStats(state);
       state.hp = Math.min(ns.maxHp, state.hp + (it.permHp || 0));
       state.mp = Math.min(ns.maxMp, state.mp + (it.permMp || 0));
-      log(`★ ${name} 복용! 단전에 영기가 스며들어 최대기혈 +${it.permHp}, 최대내공 +${it.permMp} 영구 상승!`, "line-gold");
+      playSfx("heal");
+      log(`★ ${name} 복용! 최대기혈 +${it.permHp}, 최대내공 +${it.permMp} 영구 상승!`, "line-gold");
     } else if (it.type === "scroll") {
       readScroll(name);
     } else {
@@ -613,10 +858,9 @@
     const sk = SKILLS[it.skillId];
     const st = state.skills[it.skillId];
     removeItem(name, 1);
+    playSfx("heal");
     if (!st.unlocked) {
-      st.unlocked = true;
-      st.star = 1;
-      st.mastery = 0;
+      st.unlocked = true; st.star = 1; st.mastery = 0;
       log(`✦ [${name}]을(를) 연독하여 새 무공 [${sk.name}]을(를) 깨우쳤습니다!`, "line-gold");
     } else {
       log(`✦ [${name}]을(를) 연독하여 [${sk.name}]의 깨달음을 얻었습니다!`, "line-gold");
@@ -628,7 +872,6 @@
     const it = ITEMS[name];
     if (!it || it.type !== "equip") return log(`${name}은(는) 착용할 수 있는 장비가 아닙니다.`, "line-muted");
     if ((state.inventory[name] || 0) <= 0) return log(`${name}${josa(name, ["이", "가"])} 소지품에 없습니다.`, "line-muted");
-
     const prev = state.equip[it.slot];
     removeItem(name, 1);
     if (prev) addItem(prev, 1);
@@ -657,6 +900,7 @@
     const fleeChance = Math.min(0.88, 0.58 + pStats.dodge);
     if (Math.random() < fleeChance) {
       const nextId = r.exits[chosenDir];
+      stopCombatLoop();
       state.fsm = "IDLE";
       state.roomId = nextId;
       if (!state.visitedRooms.includes(nextId)) state.visitedRooms.push(nextId);
@@ -664,17 +908,17 @@
       describeRoom(false);
     } else {
       log(`✖ [${chosenDir}]쪽으로 도망치려 했으나 발이 묶였습니다!`, "line-combat");
-      runEnemyCounter(state.roomId);
     }
   }
 
   function exec(raw) {
     const cmd = raw.trim();
     if (!cmd) return;
+    ensureAudio();
     log(`> ${cmd}`, "line-cmd");
 
     if (cmd === "/비급 개방") {
-      stopRest();
+      stopRest(); stopCombatLoop(); state.fsm = "IDLE";
       const top = REALMS[REALMS.length - 1];
       state.realmId = top.id; state.exp = top.reqExp; state.silver += 5000;
       state.insuranceCount += 5;
@@ -683,7 +927,8 @@
       addItem("천겁신검", 1); addItem("현천보갑", 1); addItem("태극옥패", 1); addItem("백초환", 5);
       const st = calcStats(state);
       state.hp = st.maxHp; state.mp = st.maxMp;
-      log("★ 비급 개방: 자연경 도달, 전 무공(혈천공·강룡십팔장 포함) 10성 극의, 신병/보갑/보험 5회 지급!", "line-gold");
+      playSfx("heal");
+      log("★ 비급 개방: 자연경 도달, 전 무공 10성 극의, 신병/보갑/보험 5회 지급!", "line-gold");
       printPrompt();
     } else if (["북", "남", "동", "서"].includes(cmd)) {
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 바로 이동할 수 없습니다. '도망'을 시도하세요.", "line-combat");
@@ -697,11 +942,17 @@
       describeRoom(true);
     } else if (cmd === "도망" || cmd.startsWith("도망 ")) {
       attemptFlee(cmd.replace(/^도망\s*/, "").trim());
+    } else if (cmd === "차단" || cmd === "혈도") {
+      useInterrupt();
+      printPrompt();
+    } else if (cmd === "호신" || cmd === "호신강기" || cmd === "방어") {
+      useGuard();
+      printPrompt();
     } else if (cmd === "쉬어" || cmd === "쉬") {
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 앉아 쉴 수 없습니다!", "line-combat");
       if (state.fsm === "REST") return log("이미 앉아 쉬고 있습니다. ('일어나'로 기상)", "line-muted");
       state.fsm = "REST";
-      log("자세를 낮추고 앉아 호흡을 가다듬습니다... (3초마다 기혈·내공 회복 / '일어나'로 기상)", "line-heal");
+      log("자세를 낮추고 앉아 호흡을 가다듬습니다... (3초마다 회복 / '일어나'로 기상)", "line-heal");
       restTimer = setInterval(() => {
         if (state.fsm !== "REST") { stopRest(); return; }
         const st = calcStats(state);
@@ -731,14 +982,11 @@
       const m = MONSTERS[target.mId];
       const diff = state.realmId - m.tier;
       const verdict = diff >= 2 ? "손쉽게 제압할 수 있는 상대" : diff >= 0 ? "비등하거나 해볼 만한 상대" : diff === -1 ? "주의가 필요한 강적" : "무모하게 덤비면 목숨이 위태로운 초강적";
-      log(`[실력 비교] ${target.slot}.${m.name} (권장:${REALMS[m.tier].name}, 기혈 ${target.hp}/${m.hp}, 공격 ${m.atk}) → ${verdict}`, "line-gold");
+      log(`[실력 비교] ${target.slot}.${m.name} (권장:${REALMS[m.tier].name}, 기혈 ${target.hp}/${m.hp}, 필살기:${m.ultName}) → ${verdict}`, "line-gold");
     } else if (cmd === "무공") {
       Object.values(SKILLS).forEach((sk) => {
         const st = state.skills[sk.id];
-        if (!st.unlocked) {
-          log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted");
-          return;
-        }
+        if (!st.unlocked) { log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted"); return; }
         const fNames = unlockedForms(sk, st.star).map((f) => f.name).join(" / ");
         log(`- ${sk.name} (${st.star}성, 숙련 ${st.mastery}/100) → 해금: ${fNames}`, "line-gold");
       });
@@ -764,37 +1012,26 @@
         log(`- [${label}] ${name ? `${name} (${ITEMS[name].desc})` : "없음"}`, name ? "line-loot" : "line-muted");
       }
       printPrompt();
-    } else if (cmd.startsWith("입어 ")) {
-      equipItem(cmd.replace(/^입어\s*/, "").trim());
-      printPrompt();
-    } else if (cmd.startsWith("벗어 ")) {
-      unequipItem(cmd.replace(/^벗어\s*/, "").trim());
-      printPrompt();
-    } else if (cmd.startsWith("연독 ")) {
-      readScroll(cmd.replace(/^연독\s*/, "").trim());
-      printPrompt();
-    } else if (cmd.startsWith("먹어 ")) {
-      useItem(cmd.replace(/^먹어\s*/, "").trim());
-      printPrompt();
-    } else if (cmd === "약" || cmd === "금창약") { useItem("금창약"); printPrompt(); }
+    } else if (cmd.startsWith("입어 ")) { equipItem(cmd.replace(/^입어\s*/, "").trim()); printPrompt(); }
+    else if (cmd.startsWith("벗어 ")) { unequipItem(cmd.replace(/^벗어\s*/, "").trim()); printPrompt(); }
+    else if (cmd.startsWith("연독 ")) { readScroll(cmd.replace(/^연독\s*/, "").trim()); printPrompt(); }
+    else if (cmd.startsWith("먹어 ")) { useItem(cmd.replace(/^먹어\s*/, "").trim()); printPrompt(); }
+    else if (cmd === "약" || cmd === "금창약") { useItem("금창약"); printPrompt(); }
     else if (cmd === "청심" || cmd === "청심단") { useItem("청심단"); printPrompt(); }
     else if (cmd === "백초" || cmd === "백초환") { useItem("백초환"); printPrompt(); }
     else if (cmd.startsWith("입금 ")) {
       if (!ROOMS[state.roomId].escort) return log("낙양 표국(객잔 남쪽)에서만 보험 입금이 가능합니다.", "line-muted");
       const amt = Math.floor(Number(cmd.replace(/^입금\s*/, "").trim()));
       const unitCost = 100 + state.realmId * 50;
-      if (!amt || amt < unitCost) return log(`현재 경지(${REALMS[state.realmId].name}) 표국보험 1회 기준액은 ${unitCost}냥입니다. 예: 입금 ${unitCost}`, "line-muted");
+      if (!amt || amt < unitCost) return log(`현재 경지(${REALMS[state.realmId].name}) 1회 기준액은 ${unitCost}냥입니다.`, "line-muted");
       if (state.silver < amt) return log("은량이 부족합니다.", "line-muted");
-      const added = Math.floor(amt / unitCost);
-      const spent = added * unitCost;
-      state.silver -= spent;
-      state.insuranceSilver += spent;
-      state.insuranceCount += added;
-      log(`★ 표국보험에 ${spent}냥을 입금해 보호 횟수 +${added}회 등록했습니다. (총 ${state.insuranceCount}회)`, "line-gold");
+      const added = Math.floor(amt / unitCost), spent = added * unitCost;
+      state.silver -= spent; state.insuranceSilver += spent; state.insuranceCount += added;
+      log(`★ 표국보험 ${spent}냥 입금 완료! 보호 +${added}회 (총 ${state.insuranceCount}회)`, "line-gold");
       printPrompt();
     } else if (cmd === "조회") {
       const unitCost = 100 + state.realmId * 50;
-      log(`[표국보험 조회] 누적 입금액 ${state.insuranceSilver}냥 | 남은 보호 ${state.insuranceCount}회 | 현재 1회 기준액 ${unitCost}냥`, "line-gold");
+      log(`[표국보험 조회] 누적 ${state.insuranceSilver}냥 | 남은 보호 ${state.insuranceCount}회 | 1회 기준액 ${unitCost}냥`, "line-gold");
     } else if (cmd.startsWith("문파 ")) {
       const pickSide = cmd.replace(/^문파\s*/, "").trim(), r = ROOMS[state.roomId];
       if (pickSide === "정파") {
@@ -807,41 +1044,30 @@
       printPrompt();
     } else if (cmd === "목록") {
       if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 목록을 볼 수 있습니다.", "line-muted");
-      SHOP_LIST.forEach((name) => {
-        const it = ITEMS[name];
-        log(`- ${name}: ${it.price}냥 | ${it.desc}`, "line-gold");
-      });
+      SHOP_LIST.forEach((name) => log(`- ${name}: ${ITEMS[name].price}냥 | ${ITEMS[name].desc}`, "line-gold"));
     } else if (cmd.startsWith("구매 ")) {
       if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 구매할 수 있습니다.", "line-muted");
       const name = cmd.replace(/^구매\s*/, "").trim();
-      if (!SHOP_LIST.includes(name)) return log("판매 목록에 없는 물품입니다. ('목록' 확인)", "line-muted");
+      if (!SHOP_LIST.includes(name)) return log("판매 목록에 없는 물품입니다.", "line-muted");
       const it = ITEMS[name];
       if (state.silver < it.price) return log("은량이 부족합니다.", "line-muted");
-      state.silver -= it.price;
-      addItem(name, 1);
-      log(`${name} 1개를 구매했습니다.`, "line-heal");
-      printPrompt();
+      state.silver -= it.price; addItem(name, 1);
+      log(`${name} 1개를 구매했습니다.`, "line-heal"); printPrompt();
     } else if (cmd.startsWith("판매 ")) {
       if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 판매할 수 있습니다.", "line-muted");
-      const name = cmd.replace(/^판매\s*/, "").trim();
-      const it = ITEMS[name];
+      const name = cmd.replace(/^판매\s*/, "").trim(), it = ITEMS[name];
       if (!it || (state.inventory[name] || 0) <= 0) return log("소지품에 해당 물품이 없습니다.", "line-muted");
       const sellPrice = Math.max(5, Math.floor(it.price * 0.5));
-      removeItem(name, 1);
-      state.silver += sellPrice;
-      log(`${name} 1개를 판매해 은량 +${sellPrice}냥을 받았습니다.`, "line-gold");
-      printPrompt();
+      removeItem(name, 1); state.silver += sellPrice;
+      log(`${name} 1개를 판매해 은량 +${sellPrice}냥을 받았습니다.`, "line-gold"); printPrompt();
     } else if (cmd === "돌파퀘") {
       log(getQuestStatus(), "line-gold");
     } else if (cmd === "수련") {
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 수련할 수 없습니다!", "line-combat");
-      if (state.fsm === "REST") return log("쉬는 중에는 수련할 수 없습니다. '일어나' 후 시도하세요.", "line-muted");
-      const st = calcStats(state);
-      const gain = 20 + state.realmId * 18;
-      state.exp += gain;
-      state.mp = Math.min(st.maxMp, state.mp + 20);
-      log(`수련치 +${gain} 획득. 음음음—`, "line-heal");
-      printPrompt();
+      if (state.fsm === "REST") return log("쉬는 중에는 수련할 수 없습니다.", "line-muted");
+      const st = calcStats(state), gain = 20 + state.realmId * 18;
+      state.exp += gain; state.mp = Math.min(st.maxMp, state.mp + 20);
+      log(`수련치 +${gain} 획득. 음음음—`, "line-heal"); printPrompt();
     } else if (cmd === "돌파") {
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 경지 돌파를 시도할 수 없습니다!", "line-combat");
       const next = REALMS[state.realmId + 1];
@@ -856,10 +1082,11 @@
       state.realmId = next.id;
       const st = calcStats(state);
       state.hp = st.maxHp; state.mp = st.maxMp;
+      playSfx("heal"); triggerEffect("flash-gold");
       log(`✦ ${next.name} 경지 돌파 성공! (기혈 ${st.maxHp}, 내공 ${st.maxMp})`, "line-gold");
       printPrompt();
     } else {
-      log("명령어: 북/남/동/서, 봐, 비교 [번호], 시전 <무공> [번호|전체], 공격 [번호], 도망 [방향], 쉬어/일어나, 소지품, 장비, 입어/벗어/연독/먹어, 목록/구매/판매, 입금/조회, 돌파", "line-muted");
+      log("명령어: 북/남/동/서, 봐, 비교, 시전 <무공> [번호|전체], 차단, 호신, 도망, 쉬어/일어나, 소지품, 장비, 입어/벗어/연독/먹어, 목록/구매/판매, 입금/조회, 돌파", "line-muted");
     }
     save();
     renderHUD();
@@ -888,6 +1115,10 @@
   window._murimCast = (name) => { setTab("game"); exec(`시전 ${name}`); };
 
   function setTab(tab) {
+    if (tab === "guide" && state.fsm === "COMBAT") {
+      stopCombatLoop();
+      log("(안내서 열람 중 실시간 공방이 일시 정지되었습니다. 강호 탭으로 돌아오면 '공격'으로 재개하세요.)", "line-muted");
+    }
     document.getElementById("tab-game").classList.toggle("on", tab === "game");
     document.getElementById("tab-guide").classList.toggle("on", tab === "guide");
     document.getElementById("view-game").classList.toggle("on", tab === "game");
@@ -910,6 +1141,13 @@
   document.getElementById("btn-bag").onclick = () => exec("소지품");
   document.getElementById("btn-quest").onclick = () => exec("돌파퀘");
 
+  const sfxBtn = document.getElementById("btn-sfx");
+  sfxBtn.onclick = () => {
+    sfxEnabled = !sfxEnabled;
+    sfxBtn.textContent = sfxEnabled ? "🔊음향" : "🔇음소거";
+    if (sfxEnabled) playSfx("guard");
+  };
+
   document.getElementById("btn-export").onclick = () => {
     const payload = { ...state, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type:"application/json" });
@@ -926,22 +1164,22 @@
     try {
       const parsed = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== "object" || typeof parsed.realmId !== "number") throw new Error("invalid");
-      stopRest();
+      stopRest(); stopCombatLoop();
       state = mergeSave(parsed); save(); renderHUD();
       log(`세이브 파일을 불러왔습니다. (${APP_VERSION})`, "line-gold");
       describeRoom(false);
     } catch { log("유효하지 않은 세이브 JSON 파일입니다.", "line-combat"); }
   });
   document.getElementById("btn-reset").onclick = () => {
-    stopRest();
+    stopRest(); stopCombatLoop();
     localStorage.removeItem(SAVE_KEY);
-    state = defaultState(); resetAllEnemies(); cooldowns = {};
+    state = defaultState(); resetAllEnemies(); cooldowns = {}; guardUntil = 0;
     document.getElementById("log").innerHTML = "";
     describeRoom(false); renderHUD();
   };
 
   resetAllEnemies();
-  log(`무림의 꿈 ${APP_VERSION} (파일 분리형 코어: 전투 FSM · 10마리 스폰 · 장비/비급 드랍 · 표국보험) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (실시간 자동공방 · 필살기 예고/차단/호신 · 타격감/효과음) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();

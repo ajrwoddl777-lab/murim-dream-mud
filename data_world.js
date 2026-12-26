@@ -1,6 +1,6 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v8.0";
+MURIM.APP_VERSION = "v8.1";
 MURIM.SAVE_KEY = "murim_dream_v8";
 MURIM.LEGACY_SAVE_KEY = "murim_dream_20rooms_v6";
 MURIM.OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
@@ -19,7 +19,6 @@ MURIM.REGIONS = {
   abyss:  { name:"명경심연", ox:0,    oy:220,  color:"#f87171" }
 };
 
-// 완만하고 묵직한 경지 성장 곡선 (초보 몹 학살 방지)
 MURIM.REALMS = [
   { id:0, name:"삼류(三流)",     reqExp:0,     maxHp:110,  maxMp:70,   atkBonus:4,   defBonus:2,  quest:null },
   { id:1, name:"이류(二流)",     reqExp:260,   maxHp:200,  maxMp:140,  atkBonus:12,  defBonus:6,  quest:null },
@@ -32,10 +31,10 @@ MURIM.REALMS = [
   { id:8, name:"자연경(自然境)", reqExp:43000, maxHp:5400, maxMp:4700, atkBonus:460, defBonus:160,quest:{ title:"천겁의 경지 증명", killMob:"boss",     silverCost:1500 } }
 ];
 
-// 적정 경지(tier) + 드랍 테이블(drops)
 MURIM.MONSTERS = {
   bandit: {
     name:"떠돌이 왈패", tier:0, hp:75, atk:11, exp:32, silver:22, isBoss:false, aggressive:false, sound:"palm",
+    ultName:"난타 몽둥이질", ultChance:0.12,
     drops:[
       { item:"금창약", chance:0.35 },
       { item:"목검", chance:0.18 },
@@ -45,6 +44,7 @@ MURIM.MONSTERS = {
   },
   wild_dog: {
     name:"들개", tier:0, hp:60, atk:9, exp:26, silver:14, isBoss:false, aggressive:false, sound:"palm",
+    ultName:"목덜미 물어뜯기", ultChance:0.10,
     drops:[
       { item:"금창약", chance:0.25 },
       { item:"모시머리띠", chance:0.14 }
@@ -52,6 +52,7 @@ MURIM.MONSTERS = {
   },
   rogue: {
     name:"흑풍채 객잔자", tier:1, hp:220, atk:28, exp:115, silver:70, isBoss:false, aggressive:true, sound:"sword",
+    ultName:"흑풍 발도참", ultChance:0.18,
     drops:[
       { item:"금창약", chance:0.32 },
       { item:"청심단", chance:0.18 },
@@ -62,6 +63,7 @@ MURIM.MONSTERS = {
   },
   wolf: {
     name:"산늑대", tier:1, hp:185, atk:24, exp:95, silver:48, isBoss:false, aggressive:true, sound:"palm",
+    ultName:"광포한 도약", ultChance:0.15,
     drops:[
       { item:"청심단", chance:0.20 },
       { item:"금강석아대", chance:0.10 }
@@ -69,6 +71,7 @@ MURIM.MONSTERS = {
   },
   venom: {
     name:"촉중 독사수", tier:3, hp:560, atk:68, exp:340, silver:165, isBoss:false, aggressive:true, sound:"qi",
+    ultName:"만독 분사", ultChance:0.22,
     drops:[
       { item:"청심단", chance:0.30 },
       { item:"백초환", chance:0.12 },
@@ -80,6 +83,7 @@ MURIM.MONSTERS = {
   },
   assassin: {
     name:"독침 자객", tier:3, hp:470, atk:76, exp:310, silver:150, isBoss:false, aggressive:true, sound:"sword",
+    ultName:"암영 급소찌르기", ultChance:0.24,
     drops:[
       { item:"호박노리개", chance:0.14 },
       { item:"천마장풍비급", chance:0.08 }
@@ -87,6 +91,7 @@ MURIM.MONSTERS = {
   },
   swordman: {
     name:"검총 수호령", tier:5, hp:1220, atk:128, exp:880, silver:360, isBoss:false, aggressive:false, sound:"sword",
+    ultName:"검강 일섬", ultChance:0.24,
     drops:[
       { item:"백초환", chance:0.28 },
       { item:"화산명검", chance:0.12 },
@@ -97,6 +102,7 @@ MURIM.MONSTERS = {
   },
   shade: {
     name:"심연 잔영", tier:6, hp:880, atk:105, exp:540, silver:220, isBoss:false, aggressive:true, sound:"qi",
+    ultName:"영혼 잠식파", ultChance:0.22,
     drops:[
       { item:"백초환", chance:0.22 },
       { item:"혈마도", chance:0.10 },
@@ -106,6 +112,7 @@ MURIM.MONSTERS = {
   },
   blood_monk: {
     name:"혈마승", tier:6, hp:1380, atk:145, exp:960, silver:410, isBoss:false, aggressive:true, sound:"palm",
+    ultName:"혈마 대수인", ultChance:0.25,
     drops:[
       { item:"음양속고구환단", chance:0.15 },
       { item:"현천보갑", chance:0.09 },
@@ -114,6 +121,7 @@ MURIM.MONSTERS = {
   },
   boss: {
     name:"천겁 마존", tier:8, hp:3000, atk:250, exp:2800, silver:1100, isBoss:true, aggressive:true, sound:"palm",
+    ultName:"천겁 멸세뢰", ultChance:0.32,
     drops:[
       { item:"천겁신검", chance:0.35 },
       { item:"현천보갑", chance:0.30 },
@@ -123,7 +131,6 @@ MURIM.MONSTERS = {
   }
 };
 
-// 권역별 가변 스폰 규칙 (초보존 1~3 → 심연 최대 10마리)
 MURIM.REGION_SPAWN_RULES = {
   luoyang: { min:1, max:3,  pool:["bandit","bandit","wild_dog","rogue"] },
   jianghu: { min:3, max:5,  pool:["bandit","rogue","rogue","wolf","swordman"] },
@@ -132,7 +139,6 @@ MURIM.REGION_SPAWN_RULES = {
   abyss:   { min:6, max:10, pool:["shade","shade","venom","swordman","blood_monk"] }
 };
 
-// 21방 (기존 20방 + 낙양 표국)
 MURIM.ROOMS = {
   ly_inn:    { region:"luoyang", name:"낙양 객잔",     x:0,  y:0,  safe:true,  exits:{ 북:"ly_market", 남:"ly_escort" }, spawns:[], desc:"강호의 첫 기착지. 북쪽으로 저잣거리, 남쪽으로 낙양 표국이 이어진다." },
   ly_escort: { region:"luoyang", name:"낙양 표국",     x:0,  y:1,  safe:true,  escort:true, exits:{ 북:"ly_inn" }, spawns:[], desc:"표두가 은전을 맡아 표국보험을 관리한다. (명령: 입금 <금액>, 조회)" },
@@ -164,19 +170,19 @@ MURIM.GUIDE = {
     { name:"천마장풍", side:"사파", grade:"상급 1~4식", desc:"묵중한 파공 무공. 사파 상성 보너스." },
     { name:"운기조식", side:"공용", grade:"회복 1~4식", desc:"비전투 전용 회복. 교전 중에는 시전 불가!" },
     { name:"태극무극진기", side:"극의", grade:"특급 1~4식", desc:"음양 진기 방출. 다수 적 광역 특화." },
-    { name:"혈천공", side:"사파/비급", grade:"비급 해금", desc:"독사수 드랍 [혈천공비급] 연독 시 습득. 핏빛 구름 광역." },
+    { name:"혈천공", side:"사파/비급", grade:"비급 해금", desc:"독사수 드랍 [혈천공비급] 연독 시 습득." },
     { name:"강룡십팔장", side:"전설/비급", grade:"비급 해금", desc:"혈마승·천겁 마존 드랍 [강룡십팔장비급] 연독 시 습득." }
   ],
   commands: [
-    { name:"전투 / 도망", usage:"시전 <무공> [번호|전체], 공격 [번호], 비교 [번호], 도망 [방향]", desc:"교전 중에는 운기·수련·일반 이동이 막히며 도망으로 이탈합니다." },
-    { name:"휴식 / 회복", usage:"쉬어, 일어나, 먹어 <약품명> (약/청심/백초)", desc:"비전투 시 쉬어/운기조식으로 회복, 교전 중에는 약품 복용." },
+    { name:"실시간 공방 / 차단 / 호신", usage:"공격, 시전 <무공>, 차단, 호신, 도망", desc:"교전 시 1.8초마다 자동 공방이 진행됩니다. 적 필살기 예고 시 [차단]으로 끊거나 [호신]으로 막으세요!" },
+    { name:"휴식 / 회복", usage:"쉬어, 일어나, 먹어 <약품명> (약/청심/백초)", desc:"비전투 시 쉬어/운기조식, 교전 중에는 약품 복용." },
     { name:"장비 / 비급", usage:"소지품, 장비, 입어 <장비>, 벗어 <장비|부위>, 연독 <비급>", desc:"드랍된 무기·갑옷을 착용하고 비급을 읽어 무공을 해금·강화합니다." },
     { name:"표국보험 / 상점", usage:"입금 <금액>, 조회, 목록, 구매 <품명>, 판매 <품명>", desc:"낙양 표국에서 사망 보호 보험 가입, 회춘당에서 거래합니다." }
   ],
   events: [
-    { name:"표국보험 규칙", meta:"낙양 표국", desc:"사망 시 보험 1회가 차감되며 장비·소지품을 온전히 지킵니다. 미가입 시 은량 25%와 미착용 물품 일부를 잃습니다." },
-    { name:"경지 차이 감쇠", meta:"성장 밸런스", desc:"내 경지보다 2단계 이상 낮은 적은 수련 효율이 크게 줄어들어 상위 권역으로 진출해야 합니다." },
-    { name:"천겁대 결전", meta:"명경심연", desc:"천겁 마존은 기혈 50% 이하에서 2페이즈 각성하며, 심연 권역은 최대 10마리까지 출현합니다." }
+    { name:"필살기 예고와 수싸움", meta:"v8.1 실시간 전투", desc:"적이 기운을 모을 때(노란 경고) [차단]을 쓰면 시전을 끊고 추가 피해를 주며, [호신]을 쓰면 4초간 피해가 65% 감소합니다." },
+    { name:"표국보험 규칙", meta:"낙양 표국", desc:"사망 시 보험 1회가 차감되며 장비·소지품을 온전히 지킵니다." },
+    { name:"경지 차이 감쇠", meta:"성장 밸런스", desc:"내 경지보다 2단계 이상 낮은 적은 수련 효율이 줄어들어 상위 권역으로 진출해야 합니다." }
   ],
   maps: {
     낙양: `               북망산\n                 ↑\n     ◆─◆─◆─◆─◆─◆─◆     ★ 로비광장  ㉬ 표국  ㉠ 객잔\n     │          │          │     ㉤ 무기점    ㉨ 장비점\n서쪽 │          │          │ 동쪽\n 숲←◆─◆─◆─★─◆─◆─◆→숲`,
