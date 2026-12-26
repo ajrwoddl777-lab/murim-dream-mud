@@ -47,12 +47,16 @@ button.on { background:var(--gold); color:#0d1117; border-color:var(--gold); fon
 button.btn-warn { border-color:var(--orange); color:var(--orange); font-weight:700; }
 button.btn-guard { border-color:var(--cyan); color:var(--cyan); font-weight:700; }
 button.btn-home { border-color:var(--green); color:var(--green); font-weight:700; }
+button.btn-map {
+  padding:2px 7px; font-size:11px; border-color:#38bdf8; color:#38bdf8; background:#0f2133;
+}
+button.btn-map:hover { background:#193550; color:#fff; }
 
 .view { display:none; flex:1; min-height:0; flex-direction:column; }
 .view.on { display:flex; }
 
 .hud {
-  display:grid; grid-template-columns:1.15fr 1.15fr; gap:10px;
+  display:grid; grid-template-columns:1.1fr 1.2fr; gap:10px;
   padding:9px 14px; background:var(--panel); border-bottom:1px solid var(--border);
 }
 @media (max-width:780px) { .hud { grid-template-columns:1fr; } }
@@ -63,19 +67,27 @@ button.btn-home { border-color:var(--green); color:var(--green); font-weight:700
 .bar-fill { height:100%; transition:width .2s ease; }
 .hp-fill { background:var(--red); } .mp-fill { background:var(--cyan); } .exp-fill { background:var(--green); }
 .sub-stats { color:var(--muted); font-size:11.5px; line-height:1.45; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.auto-box { display:flex; align-items:center; gap:6px; }
-.auto-box select { padding:2px 6px; font-size:11.5px; color:var(--gold); border-color:#4b5563; }
+.auto-box, .nav-box { display:inline-flex; align-items:center; gap:5px; }
+.auto-box select, .nav-box select { padding:2px 6px; font-size:11.5px; color:var(--gold); border-color:#4b5563; max-width:170px; }
+.nav-box select { color:var(--cyan); }
 
 .map-box {
   background:#090d12; border:1px solid var(--border); border-radius:8px;
-  padding:6px; display:flex; flex-direction:column; gap:4px;
+  padding:6px; display:flex; flex-direction:column; gap:4px; min-width:0;
 }
-.map-title { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); padding:0 4px; }
-#minimap { width:100%; height:146px; display:block; }
+.map-title {
+  display:flex; justify-content:space-between; align-items:center; gap:6px;
+  font-size:11px; color:var(--muted); padding:0 4px; flex-wrap:wrap;
+}
+.map-title-right { display:inline-flex; align-items:center; gap:6px; }
+#minimap { width:100%; height:184px; display:block; touch-action:manipulation; }
+@media (max-width:780px) {
+  #minimap { height:164px; }
+}
 
 .log {
   flex:1; overflow-y:auto; padding:12px 14px;
-  font-size:13.5px; line-height:1.6; white-space:pre-wrap; word-break:break-word;
+  font-size:13.5px; line-height:1.58; white-space:pre-wrap; word-break:break-word;
   transition:background-color .15s ease;
 }
 .line-cmd { color:var(--cyan); margin-top:7px; font-weight:700; }
@@ -89,6 +101,13 @@ button.btn-home { border-color:var(--green); color:var(--green); font-weight:700
 .line-purple { color:var(--purple); }
 .line-prompt { color:#93c5fd; font-size:12px; opacity:.92; }
 .line-muted { color:var(--muted); }
+.line-route { color:#7dd3fc; background:rgba(56,189,248,0.09); border-left:3px solid #38bdf8; padding:2px 6px; margin:2px 0; font-size:12.5px; }
+
+/* 20체 광역 개별 1줄 로그 */
+.line-aoe-item { padding-left:6px; font-size:12.7px; line-height:1.46; }
+.line-aoe-kill { color:var(--gold); font-weight:600; }
+.line-aoe-hit { color:var(--orange); }
+.line-aoe-deflect { color:#9ca3af; font-style:italic; }
 
 @keyframes shake-light {
   0%,100% { transform:translate(0,0); }
@@ -111,8 +130,15 @@ button.btn-home { border-color:var(--green); color:var(--green); font-weight:700
 .quick-bar {
   display:flex; gap:5px; overflow-x:auto; padding:6px 12px;
   background:var(--panel); border-top:1px solid var(--border);
+  -webkit-overflow-scrolling:touch;
 }
 .quick-bar button { flex:0 0 auto; }
+.quick-bar button.no-exit {
+  opacity:0.30; filter:grayscale(0.75); border-style:dashed; cursor:not-allowed;
+}
+.quick-bar button.no-exit:hover { border-color:var(--border); color:var(--text); }
+.quick-bar button.has-exit { border-color:#4b6a8a; color:#dbeafe; font-weight:700; }
+
 .input-bar {
   display:flex; gap:8px; padding:8px 12px calc(8px + env(safe-area-inset-bottom));
   background:var(--panel); border-top:1px solid var(--border);
@@ -123,6 +149,7 @@ button.btn-home { border-color:var(--green); color:var(--green); font-weight:700
 }
 .input-bar input:focus { border-color:var(--gold); }
 
+/* 안내서 */
 .guide-wrap { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:14px; }
 .guide-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .guide-toolbar input {
@@ -139,3 +166,35 @@ button.btn-home { border-color:var(--green); color:var(--green); font-weight:700
   background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px;
   font-size:12.5px; line-height:1.45; white-space:pre; overflow-x:auto; color:#e5e7eb;
 }
+
+/* 전체 지도 모달 */
+.map-modal {
+  display:none; position:fixed; inset:0; z-index:60;
+  background:rgba(4,7,12,0.86); backdrop-filter:blur(3px);
+  align-items:center; justify-content:center; padding:12px;
+}
+.map-modal.on { display:flex; }
+.map-modal-card {
+  width:min(980px, 96vw); max-height:85dvh;
+  background:var(--panel); border:1px solid #3f4b5b; border-radius:12px;
+  display:flex; flex-direction:column; overflow:hidden;
+  box-shadow:0 20px 50px rgba(0,0,0,0.65);
+}
+.map-modal-head {
+  display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+  padding:10px 14px; background:var(--panel-2); border-bottom:1px solid var(--border);
+  font-size:13px;
+}
+.map-modal-head b { color:var(--gold); }
+.map-modal-controls { display:inline-flex; gap:5px; align-items:center; }
+.map-modal-body {
+  flex:1; overflow:auto; padding:10px; background:#090d12;
+  -webkit-overflow-scrolling:touch;
+}
+#fullmap { display:block; height:auto; margin:0 auto; touch-action:pan-x pan-y pinch-zoom; }
+.map-modal-foot {
+  padding:7px 14px; background:var(--panel-2); border-top:1px solid var(--border);
+  font-size:11.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between;
+}
+.legend-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.legend-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:3px; vertical-align:middle; }

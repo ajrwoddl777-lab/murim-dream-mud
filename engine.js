@@ -1,6 +1,10 @@
 (function () {
   const M = window.MURIM;
-  const { APP_VERSION, SAVE_KEY, LEGACY_SAVE_KEY, SECTS, REGIONS, REALMS, MONSTERS, REGION_SPAWN_RULES, ROOMS, GUIDE, SKILLS, ITEMS, SHOP_LIST, SLOT_NAMES } = M;
+  const {
+    APP_VERSION, SAVE_KEY, LEGACY_SAVE_KEY, SECTS, REGIONS, REALMS,
+    MONSTERS, REGION_SPAWN_RULES, ROOMS, QUICK_DESTS, GUIDE, SKILLS,
+    ITEMS, SHOP_LIST, SLOT_NAMES
+  } = M;
 
   const SOUND_POOL = {
     sword: ["챙그랑", "쉬이이익", "서걱", "차르륵"],
@@ -9,6 +13,8 @@
     miss:  ["휙", "헛손질", "사락"]
   };
   const PARTS = ["미간", "어깨 관절", "단전 앞", "손목", "정강이", "콧마루", "옆구리"];
+  const DEFLECT_PHRASES = ["신법으로 흘려냈습니다", "검기로 받아넘겼습니다", "호신강기에 막혔습니다"];
+  const DEFLECT_SHORT = ["신법 흘림", "검기 받아넘김", "강기 막힘"];
 
   // ---------- Web Audio API 합성 효과음 ----------
   let audioCtx = null;
@@ -116,6 +122,24 @@
     if (ratio >= 0.25 || dmg >= 95)  return { label:"강하게", cls:"line-heavy" };
     if (ratio >= 0.12 || dmg >= 40)  return { label:"아프게", cls:"line-combat" };
     return { label:"살짝", cls:"line-combat" };
+  }
+
+  // ---------- v8.3 경지·초식 연동 명중/빗나감 판정 (고증형) ----------
+  function calcSkillMissChance(realmId, mobTier, star) {
+    const diff = realmId - mobTier;
+    if (diff >= 2) return 0; // 2단계 이상 하위 적: 필중
+    if (realmId >= 8 && diff >= 1) return 0; // 자연경 + 하위 적: 필중
+    if (diff === 1) {
+      return star >= 10 ? 0 : Math.max(0.005, 0.02 - star * 0.0015);
+    }
+    if (diff === 0) {
+      return star >= 10 ? 0.03 : Math.max(0.03, 0.06 - star * 0.003);
+    }
+    return Math.min(0.15, 0.06 + Math.abs(diff) * 0.03 - star * 0.002);
+  }
+
+  function isHighLevelDuel(realmId, mobTier, m) {
+    return (realmId - mobTier) <= 0 || !!m.isBoss || realmId >= 6;
   }
 
   function defaultSkills() {
@@ -241,8 +265,9 @@
   let cooldowns = {};
   let restTimer = null;
   let guardUntil = 0;
+  let fullMapZoomPct = 100;
 
-  // ---------- 시차 공방 큐 & 세션 관리 (유령 공격 방지) ----------
+  // ---------- 시차 공방 큐 & 세션 관리 ----------
   let combatSessionId = 0;
   let pendingTimeouts = [];
 
@@ -323,7 +348,7 @@
     if (cls) d.className = cls;
     d.textContent = msg;
     el.appendChild(d);
-    while (el.children.length > 280) el.removeChild(el.firstChild);
+    while (el.children.length > 450) el.removeChild(el.firstChild);
     el.scrollTop = el.scrollHeight;
   }
 
@@ -342,6 +367,19 @@
   function stopCombat() {
     clearCombatQueue();
     if (state.fsm === "COMBAT") state.fsm = "IDLE";
+  }
+
+  // 종료 문구 중복 방지용 통합 헬퍼
+  function finishCombatIfCleared(roomId) {
+    const remain = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
+    if (!remain.length) {
+      if (state.fsm === "COMBAT") {
+        stopCombat();
+        log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
+      }
+      return true;
+    }
+    return false;
   }
 
   function startCombat(delayFirstMs = 950) {
@@ -363,42 +401,281 @@
     return true;
   }
 
+  // ---------- v8.3 길찾기(BFS) & 이동 검문 ----------
+  function canLeaveRoom() {
+    if (state.fsm === "COMBAT") {
+      log("✖ 교전 중에는 바로 이동할 수 없습니다. '도망' 또는 '귀환'을 시도하세요.", "line-combat");
+      return false;
+    }
+    if (state.fsm === "REST") {
+      log("쉬는 중에는 이동할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+      return false;
+    }
+    return true;
+  }
+
+  function formatExits(roomId) {
+    const r = ROOMS[roomId];
+    return Object.entries(r.exits).map(([dir, destId]) => `${dir}(${ROOMS[destId].name})`).join(" · ");
+  }
+
+  function findShortestPath(startId, targetId) {
+    if (startId === targetId) return [];
+    const queue = [[startId, []]];
+    const seen = new Set([startId]);
+    while (queue.length) {
+      const [cur, path] = queue.shift();
+      for (const [dir, nxt] of Object.entries(ROOMS[cur].exits)) {
+        if (seen.has(nxt)) continue;
+        const nextPath = [...path, { dir, from: cur, to: nxt }];
+        if (nxt === targetId) return nextPath;
+        seen.add(nxt);
+        queue.push([nxt, nextPath]);
+      }
+    }
+    return null;
+  }
+
+  function resolveRoomQuery(query) {
+    const raw = query.trim();
+    const norm = raw.replace(/\s+/g, "").toLowerCase();
+    if (!norm) return { candidates: [] };
+    if (ROOMS[raw]) return { roomId: raw };
+    const all = Object.entries(ROOMS);
+    const exact = all.find(([, r]) => r.name.replace(/\s+/g, "").toLowerCase() === norm);
+    if (exact) return { roomId: exact[0] };
+    const prefix = all.filter(([, r]) => r.name.replace(/\s+/g, "").toLowerCase().startsWith(norm));
+    if (prefix.length === 1) return { roomId: prefix[0][0] };
+    if (prefix.length > 1) return { candidates: prefix.map(([id, r]) => ({ id, name: r.name })) };
+    const sub = all.filter(([, r]) => r.name.replace(/\s+/g, "").toLowerCase().includes(norm));
+    if (sub.length === 1) return { roomId: sub[0][0] };
+    return { candidates: sub.map(([id, r]) => ({ id, name: r.name })) };
+  }
+
+  function travelToRoom(targetId) {
+    if (!ROOMS[targetId]) return log("존재하지 않는 지역입니다.", "line-muted");
+    if (targetId === state.roomId) {
+      log(`이미 [${ROOMS[targetId].name}]에 있습니다.`, "line-muted");
+      describeRoom(false);
+      return;
+    }
+    if (!canLeaveRoom()) return;
+
+    const steps = findShortestPath(state.roomId, targetId);
+    if (!steps || !steps.length) {
+      return log(`[${ROOMS[targetId].name}]로 이어지는 길을 찾지 못했습니다.`, "line-combat");
+    }
+
+    const startName = ROOMS[state.roomId].name;
+    for (const s of steps) {
+      const key = [s.from, s.to].sort().join("--");
+      if (!state.visitedEdges.includes(key)) state.visitedEdges.push(key);
+      if (!state.visitedRooms.includes(s.to)) state.visitedRooms.push(s.to);
+    }
+    state.roomId = targetId;
+    const routeTxt = `${startName} → ` + steps.map((s) => `(${s.dir}) ${ROOMS[s.to].name}`).join(" → ");
+    log(`🧭 [길찾기 이동 · ${steps.length}칸] ${routeTxt}`, "line-route");
+    describeRoom(true);
+  }
+
+  // ---------- v8.3 확대 로컬 미니맵 & 전체 지도 모달 ----------
   function getWorldPos(id) {
-    const r = ROOMS[id], reg = REGIONS[r.region];
-    return { wx:reg.ox + r.x * 84, wy:reg.oy + r.y * 56 };
+    const r = ROOMS[id];
+    return { wx: r.mx, wy: r.my };
+  }
+
+  function escapeXml(str) {
+    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
   function renderMinimap() {
     const svg = document.getElementById("minimap");
-    const cur = ROOMS[state.roomId], curPos = getWorldPos(state.roomId);
-    const visited = new Set(state.visitedRooms), edges = new Set(state.visitedEdges);
-    const adjUnknown = new Set(Object.values(cur.exits).filter((id) => !visited.has(id)));
+    const cur = ROOMS[state.roomId];
+    const curPos = getWorldPos(state.roomId);
+    const visited = new Set(state.visitedRooms);
+    const edges = new Set(state.visitedEdges);
+
+    // 현재 방 중심 반경(약 1~2칸)으로 크게 확대해 글자 가독성 확보
+    const vw = 460, vh = 270;
+    svg.setAttribute("viewBox", `${-vw / 2} ${-vh / 2} ${vw} ${vh}`);
+
     const parts = [];
-    for (const [, reg] of Object.entries(REGIONS)) {
-      parts.push(`<text x="${reg.ox - curPos.wx}" y="${reg.oy - curPos.wy - 128}" text-anchor="middle" fill="${reg.color}" font-size="11" opacity="0.75">[${reg.name}]</text>`);
-    }
+    const seenEdges = new Set();
+
+    // 1. 연결선 & 현재 방 출구 방향 뱃지
     for (const [id, r] of Object.entries(ROOMS)) {
       const p1 = getWorldPos(id);
-      for (const destId of Object.values(r.exits)) {
+      for (const [dir, destId] of Object.entries(r.exits)) {
         const key = [id, destId].sort().join("--");
-        const isTraveled = edges.has(key), isAdj = id === state.roomId || destId === state.roomId;
-        if (!isTraveled && !isAdj) continue;
-        const p2 = getWorldPos(destId), cross = ROOMS[destId].region !== r.region;
-        parts.push(`<line x1="${p1.wx - curPos.wx}" y1="${p1.wy - curPos.wy}" x2="${p2.wx - curPos.wx}" y2="${p2.wy - curPos.wy}" stroke="${isTraveled ? (cross ? "#fbbf24" : "#38bdf8") : "#30363d"}" stroke-width="${cross ? 2.4 : 1.6}" ${isTraveled ? "" : 'stroke-dasharray="4 4"'} />`);
+        if (seenEdges.has(key)) continue;
+        seenEdges.add(key);
+
+        const p2 = getWorldPos(destId);
+        const x1 = p1.wx - curPos.wx, y1 = p1.wy - curPos.wy;
+        const x2 = p2.wx - curPos.wx, y2 = p2.wy - curPos.wy;
+
+        // 뷰박스 바깥에 완전히 벗어난 선은 생략
+        const pad = 160;
+        if (Math.max(x1, x2) < -vw / 2 - pad || Math.min(x1, x2) > vw / 2 + pad ||
+            Math.max(y1, y2) < -vh / 2 - pad || Math.min(y1, y2) > vh / 2 + pad) continue;
+
+        const isAdj = id === state.roomId || destId === state.roomId;
+        const isTraveled = edges.has(key);
+        const cross = ROOMS[destId].region !== r.region;
+        const stroke = isAdj ? "#fbbf24" : isTraveled ? (cross ? "#f59e0b" : "#38bdf8") : "#475569";
+        const sw = isAdj ? 2.6 : 1.8;
+        parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}" ${isTraveled || isAdj ? "" : 'stroke-dasharray="4 4"'} opacity="${isAdj ? 1 : 0.72}" />`);
+
+        // 현재 방에서 직접 나가는 방향 라벨
+        if (id === state.roomId || destId === state.roomId) {
+          const outDir = id === state.roomId ? dir : M.OPPOSITE_DIR[dir];
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          parts.push(`<g pointer-events="none"><circle cx="${mx}" cy="${my}" r="10" fill="#0d1117" stroke="#fbbf24" stroke-width="1.3" /><text x="${mx}" y="${my + 3.5}" text-anchor="middle" fill="#fde047" font-size="10" font-weight="700">${outDir}</text></g>`);
+        }
       }
     }
+
+    // 2. 방 노드 (인접 방 이름은 미방문이어도 선명히 표시)
+    const adjIds = new Set(Object.values(cur.exits));
     for (const [id, r] of Object.entries(ROOMS)) {
-      const isCur = id === state.roomId, isVis = visited.has(id), isUnk = adjUnknown.has(id);
-      if (!isVis && !isUnk) continue;
-      const p = getWorldPos(id), x = p.wx - curPos.wx, y = p.wy - curPos.wy;
-      parts.push(`<g class="node" data-id="${id}" style="cursor:pointer"><rect x="${x - 36}" y="${y - 14}" width="72" height="28" rx="5" fill="${isCur ? "#1f3a5f" : "#161b22"}" stroke="${isCur ? "#fbbf24" : isVis ? REGIONS[r.region].color : "#484f58"}" stroke-width="${isCur ? 2.4 : 1.4}" ${isUnk ? 'stroke-dasharray="3 3"' : ""} /><text x="${x}" y="${y + 4}" text-anchor="middle" fill="${isCur ? "#fbbf24" : isVis ? "#e6edf3" : "#8b949e"}" font-size="10">${isUnk ? "?" : r.name}</text></g>`);
+      const p = getWorldPos(id);
+      const x = p.wx - curPos.wx, y = p.wy - curPos.wy;
+      if (Math.abs(x) > vw / 2 + 56 || Math.abs(y) > vh / 2 + 26) continue;
+
+      const isCur = id === state.roomId;
+      const isAdj = adjIds.has(id);
+      const isVis = visited.has(id);
+      const regColor = REGIONS[r.region].color;
+      const bw = 108, bh = 36;
+      const fill = isCur ? "#2a2311" : isAdj ? "#162638" : "#121821";
+      const stroke = isCur ? "#fbbf24" : isAdj ? regColor : isVis ? regColor : "#475569";
+      const dash = (!isCur && !isVis && !isAdj) ? 'stroke-dasharray="3 3"' : (!isCur && !isVis && isAdj ? 'stroke-dasharray="5 3"' : "");
+      const opacity = (isCur || isAdj) ? 1 : isVis ? 0.85 : 0.65;
+      const label = r.name;
+      const tag = r.horde ? " ⚔" : r.spawns?.includes("boss") ? " ☠" : r.safe ? " ·안" : "";
+
+      parts.push(
+        `<g class="mini-node" data-id="${id}" opacity="${opacity}" style="cursor:pointer">` +
+        `<rect x="${x - bw / 2}" y="${y - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.6 : isAdj ? 1.8 : 1.3}" ${dash} />` +
+        `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="${isCur ? "#fde047" : isAdj ? "#f1f5f9" : isVis ? "#cbd5e1" : "#94a3b8"}" font-size="11" font-weight="${isCur || isAdj ? "700" : "500"}">${escapeXml(label + tag)}</text>` +
+        `</g>`
+      );
     }
+
     svg.innerHTML = parts.join("");
-    svg.querySelectorAll(".node").forEach((n) => n.addEventListener("click", () => {
+    svg.querySelectorAll(".mini-node").forEach((n) => n.addEventListener("click", () => {
       const destId = n.dataset.id;
-      const entry = Object.entries(cur.exits).find(([, d]) => d === destId);
-      if (entry) exec(entry[0]); else if (destId === state.roomId) exec("봐");
+      if (destId === state.roomId) { exec("봐"); return; }
+      travelToRoom(destId);
+      save(); renderHUD();
     }));
+  }
+
+  function renderFullMap() {
+    const svg = document.getElementById("fullmap");
+    if (!svg) return;
+    const visited = new Set(state.visitedRooms);
+    const edges = new Set(state.visitedEdges);
+    svg.setAttribute("viewBox", "-585 -490 955 865");
+    svg.style.width = `${fullMapZoomPct}%`;
+    svg.style.minWidth = `${Math.round(780 * (fullMapZoomPct / 100))}px`;
+
+    const parts = [];
+    // 권역 라벨 배지
+    for (const [, reg] of Object.entries(REGIONS)) {
+      parts.push(
+        `<g pointer-events="none">` +
+        `<rect x="${reg.labelX - 44}" y="${reg.labelY - 12}" width="88" height="20" rx="10" fill="#0d1117" stroke="${reg.color}" stroke-width="1.2" opacity="0.92" />` +
+        `<text x="${reg.labelX}" y="${reg.labelY + 2}" text-anchor="middle" fill="${reg.color}" font-size="11" font-weight="700">[${escapeXml(reg.name)}]</text>` +
+        `</g>`
+      );
+    }
+
+    // 모든 연결선
+    const seen = new Set();
+    for (const [id, r] of Object.entries(ROOMS)) {
+      for (const [, destId] of Object.entries(r.exits)) {
+        const key = [id, destId].sort().join("--");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const p1 = getWorldPos(id), p2 = getWorldPos(destId);
+        const isTraveled = edges.has(key);
+        const cross = ROOMS[destId].region !== r.region;
+        const stroke = isTraveled ? (cross ? "#fbbf24" : "#38bdf8") : "#475569";
+        parts.push(`<line x1="${p1.wx}" y1="${p1.wy}" x2="${p2.wx}" y2="${p2.wy}" stroke="${stroke}" stroke-width="${isTraveled ? 2.4 : 1.6}" ${isTraveled ? "" : 'stroke-dasharray="5 4"'} />`);
+      }
+    }
+
+    // 22방 전체 노드
+    const bw = 108, bh = 34;
+    for (const [id, r] of Object.entries(ROOMS)) {
+      const p = getWorldPos(id);
+      const isCur = id === state.roomId;
+      const isVis = visited.has(id);
+      const regColor = REGIONS[r.region].color;
+      const fill = isCur ? "#3b2f0b" : isVis ? "#16202e" : "#11161e";
+      const stroke = isCur ? "#fde047" : isVis ? regColor : "#4b5563";
+      const marker = isCur ? "★ " : r.horde ? "⚔ " : r.spawns?.includes("boss") ? "☠ " : r.escort ? "◈ " : r.shop ? "◆ " : r.joinSect ? "⬡ " : "";
+      const txtColor = isCur ? "#fde047" : isVis ? "#f8fafc" : "#cbd5e1";
+
+      parts.push(
+        `<g class="full-node" data-id="${id}" style="cursor:pointer">` +
+        `<rect x="${p.wx - bw / 2}" y="${p.wy - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.8 : 1.5}" ${!isVis && !isCur ? 'stroke-dasharray="4 3"' : ""} />` +
+        `<text x="${p.wx}" y="${p.wy + 4}" text-anchor="middle" fill="${txtColor}" font-size="11" font-weight="${isCur ? "700" : "600"}">${escapeXml(marker + r.name)}</text>` +
+        `</g>`
+      );
+    }
+
+    svg.innerHTML = parts.join("");
+    svg.querySelectorAll(".full-node").forEach((n) => n.addEventListener("click", () => {
+      const destId = n.dataset.id;
+      closeFullMap();
+      travelToRoom(destId);
+      save(); renderHUD();
+    }));
+
+    const footEl = document.getElementById("fullmap-status");
+    if (footEl) footEl.textContent = `현 위치: ${ROOMS[state.roomId].name} · 방문 ${visited.size}/${Object.keys(ROOMS).length}곳 · 배율 ${fullMapZoomPct}%`;
+  }
+
+  function openFullMap() {
+    document.getElementById("map-modal").classList.add("on");
+    renderFullMap();
+  }
+  function closeFullMap() {
+    document.getElementById("map-modal").classList.remove("on");
+  }
+
+  function updateDirButtons() {
+    const exits = ROOMS[state.roomId].exits;
+    for (const dir of ["북", "남", "동", "서"]) {
+      const btn = document.getElementById(`dir-${dir}`);
+      if (!btn) continue;
+      const destId = exits[dir];
+      if (destId) {
+        btn.disabled = false;
+        btn.classList.remove("no-exit");
+        btn.classList.add("has-exit");
+        btn.title = `${dir}: ${ROOMS[destId].name}`;
+      } else {
+        btn.disabled = true;
+        btn.classList.add("no-exit");
+        btn.classList.remove("has-exit");
+        btn.title = `${dir}: 길 없음`;
+      }
+    }
+  }
+
+  function renderQuickDestSelect() {
+    const sel = document.getElementById("quick-dest-select");
+    if (!sel) return;
+    const opts = [`<option value="">목적지 바로가기...</option>`];
+    for (const d of QUICK_DESTS) {
+      const here = d.id === state.roomId ? " [현위치]" : "";
+      opts.push(`<option value="${d.id}">${escapeXml(d.label + here)}</option>`);
+    }
+    sel.innerHTML = opts.join("");
+    sel.value = "";
   }
 
   function renderAutoSkillSelect() {
@@ -452,8 +729,10 @@
     const eqSummary = `공 ${st.atk} · 방 ${st.def} · 회피 ${Math.round(st.dodge * 100)}% · 보험 ${state.insuranceCount}회`;
     document.getElementById("txt-equip").textContent = `전투력: ${eqSummary}`;
     document.getElementById("txt-quest").textContent = getQuestStatus();
-    document.getElementById("txt-coord").textContent = `${REGIONS[r.region].name} (${r.x}, ${r.y})`;
+    document.getElementById("txt-coord").textContent = `${REGIONS[r.region].name} · ${r.name}`;
     renderAutoSkillSelect();
+    renderQuickDestSelect();
+    updateDirButtons();
     renderMinimap();
   }
 
@@ -496,7 +775,7 @@
     const r = ROOMS[state.roomId];
     const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
     log(`[${REGIONS[r.region].name} · ${r.name}] ${r.desc}`);
-    log(`출구: ${Object.keys(r.exits).join(" ")}`, "line-muted");
+    log(`출구: ${formatExits(state.roomId)}`, "line-muted");
     if (alive.length) {
       const first = MONSTERS[alive[0].mId];
       log(`${first.name}${josa(first.name, ["이", "가"])} 살기를 드러내며 앞길을 막아섭니다. (총 ${alive.length}명)`, "line-combat");
@@ -508,7 +787,6 @@
           log(`  ${e.slot}. ${m.name}${pTag}${aggTag} (기혈 ${e.hp}/${m.hp})`, m.isBoss ? "line-purple" : "line-combat");
         });
       } else {
-        // 9~20명 대군일 때는 보기 좋게 압축 출력
         const grouped = {};
         alive.forEach((e) => {
           const n = MONSTERS[e.mId].name;
@@ -523,7 +801,6 @@
         stopRest();
         state.fsm = "COMBAT";
         log(`⚠️ 선공 적(${agg.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ")})이 당신을 발견하고 먼저 달려듭니다!`, "line-warn");
-        // 0.45초 뒤 적 선공 기습 → 이후 자연스럽게 시차 공방 연결
         scheduleCombatStep(450, () => {
           agg.forEach((e, i) => {
             scheduleCombatStep(i * 420, () => {
@@ -575,14 +852,14 @@
     return { exp: Math.max(1, Math.round(baseExp * mult)), note };
   }
 
-  function processMobDeath(e, m, compact = false) {
+  function processMobDeath(e, m, silent = false) {
     e.respawnAt = Date.now() + 14000;
     e.charging = false;
     state.kills[e.mId] = (state.kills[e.mId] || 0) + 1;
     const { exp, note } = calcExpWithPenalty(m.exp, m.tier);
     state.exp += exp;
     state.silver += m.silver;
-    if (!compact) {
+    if (!silent) {
       log(`  └ ${e.slot}.${m.name} 쓰러짐! (수련 +${exp}${note}, 은량 +${m.silver}냥)`, "line-gold");
     }
     const looted = [];
@@ -592,11 +869,13 @@
         looted.push(d.item);
       }
     }
-    if (looted.length) log(`  ★ 전리품 획득: ${looted.join(", ")}`, "line-loot");
-    return { exp, silver: m.silver };
+    if (!silent && looted.length) {
+      log(`  ★ 전리품 획득(${e.slot}.${m.name}): ${looted.join(", ")}`, "line-loot");
+    }
+    return { exp, silver: m.silver, looted };
   }
 
-  // ---------- 개별 적 1명 행동 (시차 출력용) ----------
+  // ---------- 개별 적 1명 행동 ----------
   function executeSingleEnemyAction(e, isAssist, isPreemptive = false) {
     if (e.hp <= 0 || state.fsm !== "COMBAT") return;
     const m = MONSTERS[e.mId];
@@ -669,15 +948,9 @@
   function runStaggeredCombatCycle() {
     if (state.fsm !== "COMBAT") return;
     const roomId = state.roomId;
-    const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
-    if (!alive.length) {
-      stopCombat();
-      log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
-      renderHUD(); save();
-      return;
-    }
+    if (finishCombatIfCleared(roomId)) { renderHUD(); save(); return; }
 
-    // 1단계: 플레이어 자동 행동 (설정된 자동무공 우선, 내공 안전선 25 유지)
+    const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
     const autoId = state.autoSkillId;
     const autoSk = autoId && autoId !== "none" ? SKILLS[autoId] : null;
     const autoSt = autoSk ? state.skills[autoId] : null;
@@ -714,20 +987,15 @@
         playSfx(sfxType);
         log(`[평타] ${weaponName}으로 ${target.slot}.${tm.name}${josa(tm.name, ["을", "를"])} ${inten.label} 때렸습니다. ${sfxText} (-${baseAuto})`, inten.cls);
       }
-      if (target.hp === 0) processMobDeath(target, tm);
+      if (target.hp === 0) processMobDeath(target, tm, false);
     }
 
     renderHUD(); save();
 
-    // 2단계: 살아남은 적 최대 3명이 0.45초 간격으로 자연스럽게 반격
-    const remain = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
-    if (!remain.length) {
-      stopCombat();
-      log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
-      renderHUD(); save();
-      return;
-    }
+    // castSkill() 안에서 이미 종료 메시지를 찍었으면 중복 출력 방지
+    if (finishCombatIfCleared(roomId)) { renderHUD(); save(); return; }
 
+    const remain = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
     const attackers = remain.slice(0, 3);
     attackers.forEach((e, idx) => {
       scheduleCombatStep(480 + idx * 450, () => {
@@ -736,7 +1004,6 @@
       });
     });
 
-    // 3단계: 다음 공방 사이클 예약
     const nextDelay = 480 + attackers.length * 450 + 550;
     scheduleCombatStep(nextDelay, () => {
       if (state.fsm === "COMBAT") {
@@ -765,7 +1032,10 @@
       charger.hp = Math.max(0, charger.hp - bonusDmg);
       playSfx("crit"); triggerEffect("shake-light"); triggerEffect("flash-gold");
       log(`⚡ [차단 성공!] ${charger.slot}.${m.name}의 혈도를 찔러 [${m.ultName}] 시전을 끊었습니다! (-${bonusDmg})`, "line-gold");
-      if (charger.hp === 0) processMobDeath(charger, m);
+      if (charger.hp === 0) {
+        processMobDeath(charger, m, false);
+        finishCombatIfCleared(state.roomId);
+      }
     } else {
       log("현재 필살기를 모으고 있는 적이 없어 혈도 타격이 빗나갔습니다.", "line-miss");
     }
@@ -805,6 +1075,7 @@
     describeRoom(false);
   }
 
+  // ---------- 무공 시전 (v8.3: 고증형 명중/막힘 + 광역 전원 1줄 개별 로그) ----------
   function castSkill(argText, isAuto = false) {
     tickRespawns();
     const parts = argText.trim().split(/\s+/).filter(Boolean);
@@ -890,39 +1161,78 @@
       playSfx(sk.sound); triggerEffect("shake-light");
     }
 
-    const compactMode = targets.length >= 6;
+    // 4체 이상 광역: 전원 간결 1줄 개별 로그 + 하단 집계/전리품 요약 (누락 0명!)
+    const useAoeRowStyle = targets.length >= 4;
     if (targets.length > 1) {
       log(`✦ ${autoTag}[광역 ${targets.length}체] ${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL[sk.sound])}!!`, "line-gold");
     }
 
-    let killCount = 0, sumExp = 0, sumSilver = 0, totalDrain = 0, sampleDmg = 0;
+    let hitCount = 0, deflectCount = 0, killCount = 0;
+    let totalDmg = 0, sumExp = 0, sumSilver = 0, totalDrain = 0;
+    const allLoot = [];
+
     targets.forEach((e) => {
       const m = MONSTERS[e.mId];
       const part = pick(PARTS);
-      if (Math.random() < 0.05) {
-        if (!compactMode) log(`당신이 ${e.slot}.${m.name}의 ${part}${josa(part, ["을", "를"])} 겨눴으나 ${pick(SOUND_POOL.miss)} 빗나갔습니다.`, "line-miss");
+      const missChance = calcSkillMissChance(state.realmId, m.tier, st.star);
+      const duelStyle = isHighLevelDuel(state.realmId, m.tier, m);
+
+      if (Math.random() < missChance) {
+        deflectCount += 1;
+        if (useAoeRowStyle) {
+          const reason = duelStyle ? pick(DEFLECT_SHORT) : "회피";
+          log(`  · ${e.slot}.${m.name} [막힘 · ${reason}]`, "line-aoe-item line-aoe-deflect");
+        } else if (duelStyle) {
+          log(`당신의 ${sk.name} 일격을 ${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${pick(DEFLECT_PHRASES)}!`, "line-miss");
+        } else {
+          log(`당신이 ${e.slot}.${m.name}의 ${part}${josa(part, ["을", "를"])} 겨눴으나 ${pick(SOUND_POOL.miss)} 반 발짝 물러서며 피했습니다.`, "line-miss");
+        }
         return;
       }
+
       const dmg = Math.round((form.power + st.star * 9 + pStats.atk) * sect.atkMult * alignMult * tierMult * aoePenalty);
-      sampleDmg = dmg;
+      hitCount += 1;
+      totalDmg += dmg;
       e.hp = Math.max(0, e.hp - dmg);
       if (sk.type === "drain") totalDrain += Math.round(dmg * (form.drainRate || 0.35));
 
-      if (!compactMode) {
+      if (useAoeRowStyle) {
+        if (e.hp === 0) {
+          const res = processMobDeath(e, m, true);
+          killCount += 1; sumExp += res.exp; sumSilver += res.silver;
+          if (res.looted.length) allLoot.push(...res.looted);
+          const lootTag = res.looted.length ? ` · ${res.looted.join(", ")}` : "";
+          log(`  · ${e.slot}.${m.name} -${dmg} [격파${lootTag}]`, "line-aoe-item line-aoe-kill");
+        } else {
+          log(`  · ${e.slot}.${m.name} -${dmg} (기혈 ${e.hp}/${m.hp})`, "line-aoe-item line-aoe-hit");
+        }
+      } else {
         const inten = describeIntensity(dmg, m.hp);
         const sfx = pick(SOUND_POOL[sk.sound]);
         log(`${autoTag}당신이 ${sk.name}(${form.name})으로 ${e.slot}.${m.name}${josa(m.name, ["을", "를"])} ${inten.label} 때렸습니다! ${sfx} (-${dmg})`, inten.cls);
-      }
-
-      if (e.hp === 0) {
-        const res = processMobDeath(e, m, compactMode);
-        killCount += 1; sumExp += res.exp; sumSilver += res.silver;
+        if (e.hp === 0) {
+          const res = processMobDeath(e, m, false);
+          killCount += 1; sumExp += res.exp; sumSilver += res.silver;
+        }
       }
     });
 
-    if (compactMode) {
-      log(`  ▶ ${targets.length}명 일괄 타격! (평균 -${sampleDmg}) ${killCount ? `— ${killCount}명 격파! (수련 +${sumExp}, 은량 +${sumSilver}냥)` : ""}`, "line-heavy");
+    if (useAoeRowStyle) {
+      const avgDmg = hitCount ? Math.round(totalDmg / hitCount) : 0;
+      const detailParts = [];
+      if (hitCount) detailParts.push(`평균 -${avgDmg}`);
+      if (killCount) detailParts.push(`총 수련 +${sumExp}`, `은량 +${sumSilver}냥`);
+      const detailTxt = detailParts.length ? ` (${detailParts.join(", ")})` : "";
+      log(`  ▶ ${targets.length}체 결과: 명중 ${hitCount} · 막힘/흘림 ${deflectCount} · 격파 ${killCount}${detailTxt}`, "line-heavy");
+
+      if (allLoot.length) {
+        const counts = {};
+        allLoot.forEach((it) => { counts[it] = (counts[it] || 0) + 1; });
+        const summary = Object.entries(counts).map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(", ");
+        log(`  ★ 총 전리품(${allLoot.length}건): ${summary}`, "line-loot");
+      }
     }
+
     if (totalDrain > 0) {
       const hpAdd = Math.min(pStats.maxHp - state.hp, Math.round(totalDrain * 0.6));
       const mpAdd = Math.min(pStats.maxMp - state.mp, Math.round(totalDrain * 0.4));
@@ -930,11 +1240,7 @@
       log(`  ✦ [흡성 흡수] 기혈 +${hpAdd}, 내공 +${mpAdd} 흡수!`, "line-heal");
     }
 
-    const remain = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
-    if (!remain.length) {
-      stopCombat();
-      log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
-    }
+    finishCombatIfCleared(roomId);
   }
 
   function useItem(name) {
@@ -1044,15 +1350,29 @@
       log("★ 비급 개방: 자연경 도달, 전 무공 16종(20체 광역 포함) 10성 극의, 신병/보갑 지급!", "line-gold");
       printPrompt();
     } else if (["북", "남", "동", "서"].includes(cmd)) {
-      if (state.fsm === "COMBAT") return log("✖ 교전 중에는 바로 이동할 수 없습니다. '도망' 또는 '귀환'을 시도하세요.", "line-combat");
-      if (state.fsm === "REST") return log("쉬는 중에는 이동할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+      if (!canLeaveRoom()) return;
       const r = ROOMS[state.roomId], nextId = r.exits[cmd];
-      if (!nextId) return log(`${cmd}쪽으로는 길이 없습니다.`, "line-muted");
+      if (!nextId) {
+        return log(`${cmd}쪽으로는 길이 없습니다. (출구: ${formatExits(state.roomId)})`, "line-muted");
+      }
       const key = [state.roomId, nextId].sort().join("--");
       if (!state.visitedEdges.includes(key)) state.visitedEdges.push(key);
       state.roomId = nextId;
       if (!state.visitedRooms.includes(nextId)) state.visitedRooms.push(nextId);
       describeRoom(true);
+    } else if (cmd === "지도" || cmd === "전체지도" || cmd === "맵") {
+      openFullMap();
+      log("🗺️ 전체 지도를 열었습니다. 가고 싶은 방을 누르면 최단 경로로 이동합니다.", "line-muted");
+    } else if (cmd.startsWith("이동 ") || cmd.startsWith("가 ")) {
+      const q = cmd.replace(/^(이동|가)\s+/, "").trim();
+      const res = resolveRoomQuery(q);
+      if (res.roomId) {
+        travelToRoom(res.roomId);
+      } else if (res.candidates && res.candidates.length) {
+        log(`'${q}'와 일치하는 지역이 여러 곳입니다: ${res.candidates.map((c) => c.name).join(", ")}`, "line-muted");
+      } else {
+        log(`'${q}' 지역을 찾지 못했습니다. '지도' 명령으로 전체 지역명을 확인하세요.`, "line-muted");
+      }
     } else if (cmd === "귀환") {
       useRecall();
     } else if (cmd.startsWith("자동무공")) {
@@ -1208,7 +1528,7 @@
       log(`✦ ${next.name} 경지 돌파 성공! (기혈 ${st.maxHp}, 내공 ${st.maxMp})`, "line-gold");
       printPrompt();
     } else {
-      log("명령어: 북/남/동/서, 귀환, 자동무공 <무공>, 시전 <무공>, 차단, 호신, 도망, 쉬어/일어나, 무공, 장비, 소지품, 입어/벗어/연독", "line-muted");
+      log("명령어: 북/남/동/서, 이동 <장소>, 지도, 귀환, 자동무공 <무공>, 시전 <무공>, 차단, 호신, 도망, 쉬어/일어나, 무공, 장비, 소지품, 입어/벗어/연독", "line-muted");
     }
     save();
     renderHUD();
@@ -1248,6 +1568,7 @@
     if (tab === "guide") renderGuide();
   }
 
+  // ---------- 이벤트 바인딩 ----------
   document.getElementById("tab-game").onclick = () => setTab("game");
   document.getElementById("tab-guide").onclick = () => setTab("guide");
   document.querySelectorAll("[data-gcat]").forEach((b) => b.addEventListener("click", () => {
@@ -1262,6 +1583,36 @@
   document.getElementById("btn-equip").onclick = () => exec("장비");
   document.getElementById("btn-bag").onclick = () => exec("소지품");
   document.getElementById("btn-quest").onclick = () => exec("돌파퀘");
+
+  document.getElementById("btn-fullmap").onclick = openFullMap;
+  document.getElementById("btn-map-close").onclick = closeFullMap;
+  document.getElementById("map-modal").addEventListener("click", (e) => {
+    if (e.target.id === "map-modal") closeFullMap();
+  });
+  document.getElementById("btn-map-out").onclick = () => {
+    fullMapZoomPct = Math.max(70, fullMapZoomPct - 25);
+    renderFullMap();
+  };
+  document.getElementById("btn-map-reset").onclick = () => {
+    fullMapZoomPct = 100;
+    renderFullMap();
+  };
+  document.getElementById("btn-map-in").onclick = () => {
+    fullMapZoomPct = Math.min(220, fullMapZoomPct + 25);
+    renderFullMap();
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeFullMap();
+  });
+
+  document.getElementById("quick-dest-select").addEventListener("change", (e) => {
+    const destId = e.target.value;
+    if (!destId) return;
+    e.target.value = "";
+    ensureAudio();
+    travelToRoom(destId);
+    save(); renderHUD();
+  });
 
   document.getElementById("auto-skill-select").addEventListener("change", (e) => {
     state.autoSkillId = e.target.value;
@@ -1308,7 +1659,7 @@
   };
 
   resetAllEnemies();
-  log(`무림의 꿈 ${APP_VERSION} (시차 공방 · 적 선공 · 자동무공 · 귀환 · 16종 무공 · 20명 만마혈전터) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (확대 미니맵 · 전체지도 · 길찾기 이동 · 20체 개별로그 · 명중 고증화) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();

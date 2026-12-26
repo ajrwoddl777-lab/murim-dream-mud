@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v8.2 - 시차 공방·자동무공·귀환·20체 광역</title>
-  <link rel="stylesheet" href="./style.css?v=8.2" />
+  <title>무림의 꿈 v8.3 - 확대 미니맵·전체지도·길찾기·20체 개별로그</title>
+  <link rel="stylesheet" href="./style.css?v=8.3" />
 </head>
 <body>
 <div class="app">
@@ -15,7 +15,7 @@
       <span id="hdr-realm">삼류(三流)</span>
       <span id="hdr-silver">은량 180냥</span>
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
-      <span class="badge-ver">v8.2</span>
+      <span class="badge-ver">v8.3</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -42,20 +42,32 @@
         <div class="bar-wrap"><span class="bar-label">수련치</span><div class="bar"><div class="bar-fill exp-fill" id="bar-exp"></div></div><span id="txt-exp">0/260</span></div>
         <div class="sub-stats">
           <span id="txt-equip">전투력: 공 4 · 방 2 · 회피 8% · 보험 0회</span>
+        </div>
+        <div class="sub-stats">
           <span class="auto-box">자동무공: <select id="auto-skill-select"></select></span>
+          <span class="nav-box">이동: <select id="quick-dest-select"></select></span>
         </div>
         <div class="sub-stats" id="txt-quest">돌파 퀘스트 확인 중...</div>
       </div>
       <div class="map-box">
-        <div class="map-title"><span>권역 오프셋 미니맵</span><span id="txt-coord">낙양성 (0, 0)</span></div>
-        <svg id="minimap" viewBox="-360 -210 720 420"></svg>
+        <div class="map-title">
+          <span>주변 지도 (방 클릭 이동)</span>
+          <span class="map-title-right">
+            <span id="txt-coord">낙양성 · 낙양 객잔</span>
+            <button id="btn-fullmap" class="btn-map" type="button">🗺️전체지도</button>
+          </span>
+        </div>
+        <svg id="minimap" viewBox="-230 -135 460 270"></svg>
       </div>
     </div>
 
     <main class="log" id="log"></main>
 
     <div class="quick-bar">
-      <button data-cmd="북">북</button><button data-cmd="남">남</button><button data-cmd="동">동</button><button data-cmd="서">서</button>
+      <button id="dir-북" data-cmd="북">북</button>
+      <button id="dir-남" data-cmd="남">남</button>
+      <button id="dir-동" data-cmd="동">동</button>
+      <button id="dir-서" data-cmd="서">서</button>
       <button data-cmd="귀환" class="btn-home">🏠귀환</button>
       <button data-cmd="봐">봐</button><button data-cmd="공격">⚔️공격</button>
       <button data-cmd="차단" class="btn-warn">⚡차단</button>
@@ -70,7 +82,7 @@
     </div>
 
     <form class="input-bar" id="cmd-form">
-      <input id="cmd-input" type="text" autocomplete="off" placeholder="귀환, 자동무공 매화, 시전 만천화우, ⚡차단, 🛡️호신, 입어 천겁신검" />
+      <input id="cmd-input" type="text" autocomplete="off" placeholder="이동 만마혈전터, 지도, 귀환, 자동무공 매화, ⚡차단, 🛡️호신, 시전 독고 전체" />
       <button type="submit">전송</button>
     </form>
   </section>
@@ -78,7 +90,7 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (16종 무공, 명령어, 만마혈전터)" />
+        <input id="guide-q" type="search" placeholder="안내서 검색 (16종 무공, 명령어, 이동, 전체지도)" />
         <button class="on" data-gcat="skills">무공 대사전 (16종)</button>
         <button data-gcat="commands">명령어 사전</button>
         <button data-gcat="events">규칙·이벤트</button>
@@ -89,8 +101,35 @@
   </section>
 </div>
 
-<script src="./data_world.js?v=8.2"></script>
-<script src="./data_items.js?v=8.2"></script>
-<script src="./engine.js?v=8.2"></script>
+<!-- 전체 지도 모달 -->
+<div id="map-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="강호 전체 지도">
+  <div class="map-modal-card">
+    <div class="map-modal-head">
+      <b>🗺️ 강호 전체 지도 (22개 지역 · 방을 눌러 최단 경로로 이동)</b>
+      <div class="map-modal-controls">
+        <button id="btn-map-out" type="button">−</button>
+        <button id="btn-map-reset" type="button">100%</button>
+        <button id="btn-map-in" type="button">+</button>
+        <button id="btn-map-close" type="button">닫기</button>
+      </div>
+    </div>
+    <div class="map-modal-body">
+      <svg id="fullmap" viewBox="-585 -490 955 865"></svg>
+    </div>
+    <div class="map-modal-foot">
+      <div class="legend-row">
+        <span><span class="legend-dot" style="background:#fde047"></span>현 위치(★)</span>
+        <span><span class="legend-dot" style="background:#38bdf8"></span>방문함(실선)</span>
+        <span><span class="legend-dot" style="background:#4b5563"></span>미방문(점선)</span>
+        <span>⚔ 대군(15~20명) · ☠ 보스 · ◆ 상점 · ◈ 표국 · ⬡ 문파</span>
+      </div>
+      <span id="fullmap-status"></span>
+    </div>
+  </div>
+</div>
+
+<script src="./data_world.js?v=8.3"></script>
+<script src="./data_items.js?v=8.3"></script>
+<script src="./engine.js?v=8.3"></script>
 </body>
 </html>
