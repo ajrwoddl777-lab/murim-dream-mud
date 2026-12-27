@@ -428,3 +428,56 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
 .btn-qskill-heal { border-color:#2c6e53; color:#6ee7b7; }
 .btn-qskill-qg { border-color:#0369a1; color:#bae6fd; }
 .btn-qskill-qg.on { background:#0c4a6e; color:#e0f2fe; border-color:#38bdf8; font-weight:700; }
+/* v8.9 가부좌·운기조식 경지 돌파 연출 & 상태 강조 */
+.fsm-BREAKTHROUGH {
+  background:#0e2f33; color:#5eead4; border-color:#14b8a6;
+  animation:pulse-teal 1.05s infinite;
+}
+@keyframes pulse-teal {
+  0%, 100% { box-shadow:0 0 0 0 rgba(45,212,191,0.32); }
+  50% { box-shadow:0 0 9px 2px rgba(251,191,36,0.58); }
+}
+.line-bt {
+  color:#99f6e4; background:rgba(20,184,166,0.09); border-left:3px solid #2dd4bf;
+  padding:3px 8px; margin:2px 0;
+}
+.line-bt-high {
+  color:#fde68a; background:rgba(234,179,8,0.14); border-left:3px solid #f59e0b;
+  padding:3px 8px; margin:2px 0; font-weight:700;
+}
+.line-bt-done {
+  color:#fef08a; background:linear-gradient(90deg, rgba(251,191,36,0.22), rgba(20,184,166,0.10));
+  border-left:4px solid #fbbf24; padding:5px 9px; margin:4px 0; font-weight:700;
+}
+.s-card.is-bt-ready {
+  border-color:#fbbf24; background:#241c08;
+  animation:pulse-amber 1.4s infinite;
+}
+.s-card.is-bt-active {
+  border-color:#2dd4bf; background:#0c2226;
+  animation:pulse-teal 1.1s infinite;
+}
+.bt-fill {
+  background:linear-gradient(90deg, #14b8a6, #fbbf24);
+  transition:width 0.55s ease;
+}
+.btn-bt-ready {
+  border-color:#fbbf24 !important; background:#3b2c0a !important; color:#fef08a !important;
+  font-weight:700; animation:pulse-amber 1.3s infinite;
+}
+.btn-bt-active {
+  border-color:#2dd4bf !important; background:#0e2f33 !important; color:#99f6e4 !important;
+  font-weight:700;
+}
+.quest-line-mini.is-bt-ready {
+  border-color:#fbbf24; background:#261e09; color:#fef08a; font-weight:700;
+}
+.quest-line-mini.is-bt-active {
+  border-color:#2dd4bf; background:#0d2327; color:#99f6e4; font-weight:700;
+}
+#quick-dest-select optgroup {
+  background:#11161d; color:#fbbf24; font-weight:700;
+}
+#quick-dest-select option {
+  background:#090d12; color:#d1d5db; font-weight:400;
+}

@@ -330,6 +330,11 @@
   let lastQgSelSig = "";
   let lastQuickSkillSig = "";
   let autoHuntTimer = null;
+  let btTimers = [];
+  let btSessionId = 0;
+  let btStep = 0;
+  let btTargetRealmId = -1;
+  let btStageText = "";
 
   // ---------- 시차 공방 큐 & 세션 관리 ----------
   let combatSessionId = 0;
@@ -521,7 +526,14 @@
       } else {
         log(`↺ [재출현] ${res.names.join(", ")}이(가) 다시 나타났습니다!`, "line-combat");
       }
-      if (state.fsm !== "COMBAT" && !isOverlayBlockingAggro()) {
+      if (state.fsm === "BREAKTHROUGH") {
+        const aliveNow = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
+        const threat = aliveNow.some((e) => MONSTERS[e.mId].aggressive && !isMobIntimidated(MONSTERS[e.mId], r));
+        if (threat) {
+          clearBreakthrough("⚠️ 주변에 살기가 치솟아 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
+          if (!isOverlayBlockingAggro()) evaluateRoomAggro(state.roomId, "respawn");
+        }
+      } else if (state.fsm !== "COMBAT" && !isOverlayBlockingAggro()) {
         if (state.autoHunt) {
           setTimeout(() => { if (state.autoHunt) { runAutoHuntTick(); renderHUD(); save(); } }, 350);
         } else {
@@ -546,7 +558,7 @@
   function printPrompt() {
     const st = calcStats(state);
     const guardTag = Date.now() < guardUntil ? " [호신강기]" : "";
-    const fsmLabel = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
+    const fsmLabel = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "BREAKTHROUGH" ? "돌파중" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
     log(`<${fsmLabel}${guardTag} | 기혈 ${state.hp}/${st.maxHp} · 내공 ${state.mp}/${st.maxMp} · 공 ${st.atk} 방 ${st.def} · 은량 ${state.silver}냥>`, "line-prompt");
   }
 
@@ -559,6 +571,156 @@
     clearCombatQueue();
     clearAggroGrace();
     if (state.fsm === "COMBAT") state.fsm = "IDLE";
+  }
+
+  // ---------- v8.9 가부좌·운기조식 경지 돌파 상태 머신 ----------
+  function getBreakthroughCheck() {
+    const next = REALMS[state.realmId + 1];
+    if (!next) return { ready:false, maxed:true, next:null, reason:"이미 최고 경지인 자연경(自然境)입니다." };
+    const missExp = Math.max(0, next.reqExp - state.exp);
+    const needMob = next.quest ? next.quest.killMob : null;
+    const mobDone = !needMob || (state.kills[needMob] || 0) >= 1;
+    const needSilver = next.quest ? next.quest.silverCost : 0;
+    const silverDone = state.silver >= needSilver;
+    if (missExp > 0) return { ready:false, maxed:false, next, missExp, mobDone, silverDone, needMob, needSilver, reason:`수련치 ${missExp} 부족 (필요 ${next.reqExp})` };
+    if (!mobDone) return { ready:false, maxed:false, next, missExp, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: ${MONSTERS[needMob].name} 1회 격파 필요.` };
+    if (!silverDone) return { ready:false, maxed:false, next, missExp, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: 은량 ${needSilver}냥 필요.` };
+    return { ready:true, maxed:false, next, missExp:0, mobDone:true, silverDone:true, needMob, needSilver, reason:`${next.name} 돌파 가능!` };
+  }
+
+  function clearBreakthrough(abortMsg = "") {
+    btSessionId += 1;
+    btTimers.forEach((t) => clearTimeout(t));
+    btTimers = [];
+    const wasActive = state.fsm === "BREAKTHROUGH";
+    btStep = 0;
+    btTargetRealmId = -1;
+    btStageText = "";
+    if (wasActive) {
+      state.fsm = "IDLE";
+      if (abortMsg) log(abortMsg, "line-warn");
+    }
+    return wasActive;
+  }
+
+  function makeProgressGauge(step, total = 5) {
+    return `[${"■".repeat(step)}${"□".repeat(Math.max(0, total - step))}] ${Math.round((step / total) * 100)}%`;
+  }
+
+  function startBreakthrough() {
+    if (state.fsm === "BREAKTHROUGH") {
+      return log(`이미 ${REALMS[btTargetRealmId]?.name || "다음 경지"} 돌파 운기 중입니다. ('중단' 또는 '일어나'로 취소)`, "line-muted");
+    }
+    if (state.fsm === "COMBAT") return log("✖ 교전 중에는 경지 돌파를 시도할 수 없습니다!", "line-combat");
+    if (state.fsm === "GRACE") return log("✖ 선공 적들이 주시 중이라 가부좌를 틀 수 없습니다! 안전지역으로 이동하거나 적을 정리하세요.", "line-combat");
+
+    const chk = getBreakthroughCheck();
+    if (!chk.ready) {
+      return log(chk.reason, chk.maxed ? "line-gold" : (chk.missExp > 0 ? "line-muted" : "line-combat"));
+    }
+
+    if (state.autoHunt) stopAutoHunt("경지 돌파 운기를 위해 자동사냥을 멈췄습니다.");
+    if (state.fsm === "REST") stopRest();
+
+    const next = chk.next;
+    const isHighRealm = next.id >= 6; // 현경 / 생사경 / 자연경
+    const room = ROOMS[state.roomId];
+    if (!room?.safe) {
+      log("(참고: 안전지역에서 운기하면 선공 적의 방해 없이 돌파할 수 있습니다.)", "line-muted");
+    }
+
+    state.fsm = "BREAKTHROUGH";
+    btTargetRealmId = next.id;
+    btStep = 1;
+    btStageText = "가부좌 착좌 · 결인";
+    const sid = ++btSessionId;
+    const roomSnap = state.roomId;
+
+    const scheduleBt = (delayMs, fn) => {
+      const t = setTimeout(() => {
+        if (sid !== btSessionId || state.roomId !== roomSnap || state.fsm !== "BREAKTHROUGH") return;
+        fn();
+      }, delayMs);
+      btTimers.push(t);
+    };
+
+    // 1단계 (0ms): 착좌 · 결인
+    playSfx("guard");
+    log(`🧘 [${next.name} 돌파 개시 ${makeProgressGauge(1)}] 두 다리를 가부좌로 틀고 단전 앞에 양손을 포개어 깊은 호흡에 잠깁니다…`, "line-bt");
+    renderHUD(); save();
+
+    // 2단계 (1300ms): 소주천 개시
+    scheduleBt(1300, () => {
+      btStep = 2;
+      btStageText = "소주천 · 진기 순환";
+      playSfx("qi");
+      log(`🌀 [운기 순환 ${makeProgressGauge(2)}] 단전 깊이 응축된 진기가 임맥과 독맥을 따라 부드럽게 회오리치며 흐릅니다… 음음음—`, "line-bt");
+      renderHUD();
+    });
+
+    // 3단계 (2700ms): 경맥·병목 관통 (고경지 심마·천뢰 분기)
+    scheduleBt(2700, () => {
+      btStep = 3;
+      if (isHighRealm) {
+        btStageText = next.id === 8 ? "천겁·심마 극복" : "심마 돌파 · 천기 감응";
+        playSfx("warn");
+        const motif = next.id === 8
+          ? "하늘에서 내려꽂히는 천겁의 기운과 마음속 마지막 심마를 마주한 채 단전의 의지를 벼려 뚫어냅니다!"
+          : "아득한 심마의 속삭임과 거센 탁기가 경맥을 흔들지만, 맑은 영대의 뜻으로 단숨에 베어 넘깁니다!";
+        log(`⚡ [경지 병목 ${makeProgressGauge(3)}] ${motif}`, "line-bt-high");
+      } else {
+        btStageText = "경맥 · 병목 관통";
+        playSfx("qi");
+        log(`✨ [경맥 관통 ${makeProgressGauge(3)}] 꽉 막혀 있던 혈도가 쩌어엉 울리며 열리고, 몸속의 탁기가 맑은 안개처럼 흩어집니다!`, "line-bt");
+      }
+      renderHUD();
+    });
+
+    // 4단계 (4100ms): 환골탈태
+    scheduleBt(4100, () => {
+      btStep = 4;
+      btStageText = "환골탈태 · 기해 확장";
+      playSfx("qi");
+      log(`🌟 [환골탈태 ${makeProgressGauge(4)}] 전신의 뼈마디가 가볍게 울리고 천지영기가 밀려들어 단전의 기해가 한층 넓어집니다!`, "line-bt");
+      renderHUD();
+    });
+
+    // 5단계 (5600ms): 돌파 완성 (은량 차감은 여기서만 수행!)
+    scheduleBt(5600, () => {
+      const finalChk = getBreakthroughCheck();
+      if (!finalChk.ready || finalChk.next.id !== next.id) {
+        clearBreakthrough("⚠️ 조건이 달라져 운기를 멈추었습니다. (은량·수련치 손실 없음)");
+        renderHUD(); save();
+        return;
+      }
+
+      const beforeStats = calcStats(state);
+      const beforeRealm = REALMS[state.realmId].name;
+      if (next.quest && next.quest.silverCost > 0) {
+        state.silver -= next.quest.silverCost;
+      }
+      state.realmId = next.id;
+      const afterStats = calcStats(state);
+      state.hp = afterStats.maxHp;
+      state.mp = afterStats.maxMp;
+      clearBreakthrough("");
+      tryResumeQinggong();
+
+      playSfx("heal");
+      triggerEffect("flash-gold");
+      log(`✦ [경지 돌파 완성 ${makeProgressGauge(5)}] ${beforeRealm} → 【${next.name}】 경지에 올랐습니다!`, "line-bt-done");
+      const costNote = (next.quest && next.quest.silverCost > 0) ? ` · 소모 은량 ${next.quest.silverCost}냥` : "";
+      log(`  └ 기혈 ${beforeStats.maxHp}→${afterStats.maxHp} (+${afterStats.maxHp - beforeStats.maxHp}) · 내공 ${beforeStats.maxMp}→${afterStats.maxMp} (+${afterStats.maxMp - beforeStats.maxMp}) · 공격 ${beforeStats.atk}→${afterStats.atk} (+${afterStats.atk - beforeStats.atk}) · 방어 ${beforeStats.def}→${afterStats.def} (+${afterStats.def - beforeStats.def})${costNote}`, "line-gold");
+
+      const newlyWearable = Object.entries(ITEMS)
+        .filter(([, it]) => it.type === "equip" && it.reqRealm === state.realmId)
+        .map(([k]) => k);
+      if (newlyWearable.length) {
+        log(`  ★ 신규 착용 해금 장비: ${newlyWearable.join(", ")}`, "line-loot");
+      }
+      printPrompt();
+      renderHUD(); save();
+    });
   }
 
   // 종료 문구 중복 방지용 통합 헬퍼
@@ -858,6 +1020,9 @@
     if (!r || r.safe) {
       return log("안전지역에서는 자동사냥을 켤 수 없습니다. 사냥터로 이동한 뒤 다시 시도하세요.", "line-muted");
     }
+    if (state.fsm === "BREAKTHROUGH") {
+      return log("운기 돌파 중에는 자동사냥을 켤 수 없습니다. ('중단'으로 취소)", "line-muted");
+    }
     if (state.autoHunt && autoHuntTimer) {
       return log("이미 자동사냥 중입니다. ('자동사냥 끔'으로 중지)", "line-muted");
     }
@@ -1044,6 +1209,7 @@
   }
 
   function handleTalk(npcQuery) {
+    if (state.fsm === "BREAKTHROUGH") return log("운기 돌파 중에는 대화할 수 없습니다. ('중단'으로 취소)", "line-muted");
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 대화할 수 없습니다! 먼저 교전을 마치거나 '도망'하세요.", "line-combat");
     if (state.fsm === "REST") return log("쉬는 중에는 대화할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
     refreshAggroGraceForInteraction();
@@ -1072,6 +1238,7 @@
   }
 
   function handleDeliver(argText) {
+    if (state.fsm === "BREAKTHROUGH") return log("운기 돌파 중에는 물품을 전달할 수 없습니다. ('중단'으로 취소)", "line-muted");
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 물품을 전달할 수 없습니다!", "line-combat");
     if (state.fsm === "REST") return log("쉬는 중에는 물품을 전달할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
     refreshAggroGraceForInteraction();
@@ -1144,6 +1311,7 @@
   }
 
   function handleSearch() {
+    if (state.fsm === "BREAKTHROUGH") return log("운기 돌파 중에는 탐색할 수 없습니다. ('중단'으로 취소)", "line-muted");
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 주변을 뒤질 수 없습니다! 먼저 적을 정리하세요.", "line-combat");
     if (state.fsm === "REST") return log("쉬는 중에는 탐색할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
     refreshAggroGraceForInteraction();
@@ -1208,6 +1376,7 @@
       log("쉬는 중에는 이동할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
       return false;
     }
+    clearBreakthrough("⚠️ 자리에서 일어나 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
     stopAutoHunt("지역 이동으로 자동사냥을 종료했습니다.");
     clearAggroGrace();
     return true;
@@ -1400,7 +1569,7 @@
         `</g>`
       );
     }
-    return { viewBox: "-610 -700 1010 1250", html: parts.join(""), visitedCount: visited.size };
+    return { viewBox: "-760 -1120 1355 1600", html: parts.join(""), visitedCount: visited.size };
   }
 
   function renderSideMap() {
@@ -1434,7 +1603,7 @@
     const data = buildFullMapSvgContent(false);
     svg.setAttribute("viewBox", data.viewBox);
     svg.style.width = `${fullMapZoomPct}%`;
-    svg.style.minWidth = `${Math.round(800 * (fullMapZoomPct / 100))}px`;
+    svg.style.minWidth = `${Math.round(900 * (fullMapZoomPct / 100))}px`;
     svg.innerHTML = data.html;
     svg.querySelectorAll(".map-node").forEach((n) => n.addEventListener("click", () => {
       const destId = n.dataset.id;
@@ -1448,6 +1617,7 @@
   }
 
   function openFullMap() {
+    clearBreakthrough("⚠️ 전체 지도를 열어 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
     stopAutoHunt("전체 지도 열람으로 자동사냥을 잠시 중단했습니다.");
     clearAggroGrace();
     document.getElementById("map-modal").classList.add("on");
@@ -1506,12 +1676,33 @@
     const qPane = document.getElementById("lpane-quests");
     if (qPane) {
       const qCards = [];
-      qCards.push(
-        `<div class="s-card is-active">` +
-        `<div class="s-card-head"><b>⚔ 경지 돌파</b><span class="q-badge-prog">${escapeXml(REALMS[state.realmId].name)}</span></div>` +
-        `<div class="s-card-desc">${escapeXml(getQuestStatus())}</div>` +
-        `</div>`
-      );
+      const btChk = getBreakthroughCheck();
+      if (state.fsm === "BREAKTHROUGH") {
+        const pct = Math.round((btStep / 5) * 100);
+        qCards.push(
+          `<div class="s-card is-bt-active">` +
+          `<div class="s-card-head"><b>🧘 돌파 운기중</b><span class="q-badge-prog">${pct}%</span></div>` +
+          `<div class="s-card-desc">${escapeXml(REALMS[btTargetRealmId]?.name || "")} · ${escapeXml(btStageText)}</div>` +
+          `<div class="bar bar-sm"><div class="bar-fill bt-fill" style="width:${pct}%"></div></div>` +
+          `<div class="s-card-actions"><button type="button" class="btn-mini" data-btact="중단">운기 중단</button></div>` +
+          `</div>`
+        );
+      } else if (btChk.ready) {
+        qCards.push(
+          `<div class="s-card is-bt-ready">` +
+          `<div class="s-card-head"><b>✦ 돌파 가능!</b><span class="q-badge-prog">${escapeXml(btChk.next.name)}</span></div>` +
+          `<div class="s-card-desc">가부좌·운기조식으로 ${escapeXml(btChk.next.name)}에 오를 수 있습니다.</div>` +
+          `<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-gold" data-btact="돌파">🧘 가부좌 돌파 시작</button></div>` +
+          `</div>`
+        );
+      } else {
+        qCards.push(
+          `<div class="s-card is-active">` +
+          `<div class="s-card-head"><b>⚔ 경지 돌파</b><span class="q-badge-prog">${escapeXml(REALMS[state.realmId].name)}</span></div>` +
+          `<div class="s-card-desc">${escapeXml(getQuestStatus())}</div>` +
+          `</div>`
+        );
+      }
       qCards.push(`<div class="item-group-title">기연 시나리오 (완료 ${doneCnt} · 진행 ${progCnt} · 전체 ${qAll.length})</div>`);
       qAll.forEach((q) => {
         const done = state.flags[q.doneFlag] || state.quests[q.id] === "done";
@@ -1528,6 +1719,7 @@
         );
       });
       qPane.innerHTML = qCards.join("");
+      qPane.querySelectorAll("[data-btact]").forEach((b) => b.addEventListener("click", () => exec(b.dataset.btact)));
     }
 
     // 2. 장비 패널
@@ -1752,10 +1944,20 @@
     const sig = state.roomId;
     if (sig === lastDestSelSig && sel.options.length > 0) return;
     lastDestSelSig = sig;
-    const opts = [`<option value="">목적지 바로가기...</option>`];
+    const groups = new Map();
     for (const d of QUICK_DESTS) {
-      const here = d.id === state.roomId ? " [현위치]" : "";
-      opts.push(`<option value="${d.id}">${escapeXml(d.label + here)}</option>`);
+      const regKey = d.region || ROOMS[d.id]?.region || "luoyang";
+      if (!groups.has(regKey)) groups.set(regKey, []);
+      groups.get(regKey).push(d);
+    }
+    const opts = [`<option value="">목적지 바로가기 (${Object.keys(ROOMS).length}방)...</option>`];
+    for (const [regKey, list] of groups.entries()) {
+      const regName = REGIONS[regKey]?.name || regKey;
+      const itemsHtml = list.map((d) => {
+        const here = d.id === state.roomId ? " [현위치]" : "";
+        return `<option value="${d.id}">${escapeXml(d.label + here)}</option>`;
+      }).join("");
+      opts.push(`<optgroup label="[${escapeXml(regName)}]">${itemsHtml}</optgroup>`);
     }
     sel.innerHTML = opts.join("");
     sel.value = "";
@@ -1872,7 +2074,7 @@
     document.getElementById("hdr-silver").textContent = `은량 ${state.silver}냥`;
 
     const fsmEl = document.getElementById("hdr-fsm");
-    fsmEl.textContent = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
+    fsmEl.textContent = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "BREAKTHROUGH" ? "돌파중" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
     fsmEl.className = `badge-fsm fsm-${state.fsm}`;
 
     // 좌측 상태 바
@@ -1894,7 +2096,26 @@
     document.getElementById("pill-dodge").innerHTML = `회피 <b>${Math.round(st.dodge * 100)}%</b>`;
     document.getElementById("pill-ins").innerHTML = `보험 <b>${state.insuranceCount}회</b>`;
 
-    document.getElementById("txt-quest").textContent = getQuestStatus();
+    const btInfo = getBreakthroughCheck();
+    const qMiniEl = document.getElementById("txt-quest");
+    if (qMiniEl) {
+      if (state.fsm === "BREAKTHROUGH") {
+        qMiniEl.textContent = `🧘 운기중 ${makeProgressGauge(btStep)} · ${btStageText}`;
+        qMiniEl.className = "quest-line-mini is-bt-active";
+      } else if (btInfo.ready) {
+        qMiniEl.textContent = `✦ ${btInfo.next.name} 돌파 가능! ('돌파' 버튼 클릭)`;
+        qMiniEl.className = "quest-line-mini is-bt-ready";
+      } else {
+        qMiniEl.textContent = getQuestStatus();
+        qMiniEl.className = "quest-line-mini";
+      }
+    }
+    const qBtBtn = document.getElementById("qbtn-breakthrough");
+    if (qBtBtn) {
+      qBtBtn.classList.toggle("btn-bt-ready", state.fsm !== "BREAKTHROUGH" && btInfo.ready);
+      qBtBtn.classList.toggle("btn-bt-active", state.fsm === "BREAKTHROUGH");
+      qBtBtn.textContent = state.fsm === "BREAKTHROUGH" ? "🧘돌파중" : btInfo.ready ? "✦돌파!" : "돌파";
+    }
     document.getElementById("txt-coord").textContent = `${REGIONS[r.region].name} · ${r.name}`;
 
     const huntHdr = document.getElementById("hdr-hunt");
@@ -1936,6 +2157,7 @@
   }
 
   function handlePlayerDeath() {
+    clearBreakthrough("");
     stopAutoHunt("쓰러져서 자동사냥이 중단되었습니다.");
     stopRest();
     stopCombat();
@@ -2288,6 +2510,7 @@
       }
       return;
     }
+    clearBreakthrough("⚠️ 귀환을 위해 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
     stopRest();
     clearAggroGrace();
     state.roomId = "ly_inn";
@@ -2309,6 +2532,9 @@
 
     if (sk.type === "heal" && state.fsm === "COMBAT") {
       return log("✖ 교전 중에는 기맥이 흐트러져 운기조식을 펼칠 수 없습니다! 약을 먹거나 '도망'/'귀환'하세요.", "line-combat");
+    }
+    if (state.fsm === "BREAKTHROUGH") {
+      return log("운기 돌파 중에는 무공을 펼칠 수 없습니다! (취소: '중단' 또는 '일어나')", "line-muted");
     }
     if (state.fsm === "REST") {
       return log("앉아 쉬는 중에는 무공을 펼칠 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
@@ -2511,6 +2737,7 @@
     const it = ITEMS[name];
     if (!it || it.type !== "scroll") return log(`${name}은(는) 무공서(비급)가 아닙니다.`, "line-muted");
     if ((state.inventory[name] || 0) <= 0) return log(`${name}${josa(name, ["이", "가"])} 소지품에 없습니다.`, "line-muted");
+    if (state.fsm === "BREAKTHROUGH") return log("✖ 운기 돌파 중에는 비급을 연독할 수 없습니다.", "line-combat");
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 비급을 연독할 수 없습니다.", "line-combat");
 
     const sk = SKILLS[it.skillId], st = state.skills[it.skillId];
@@ -2685,6 +2912,7 @@
     } else if (cmd === "호신" || cmd === "호신강기" || cmd === "방어") {
       useGuard(); printPrompt();
     } else if (cmd === "쉬어" || cmd === "쉬") {
+      if (state.fsm === "BREAKTHROUGH") return log("이미 경지 돌파 운기 중입니다. ('중단'으로 취소)", "line-muted");
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 앉아 쉴 수 없습니다!", "line-combat");
       if (state.fsm === "GRACE") return log("✖ 선공 적들이 주시 중이라 쉴 수 없습니다! 이동하거나 적을 정리하세요.", "line-combat");
       if (state.fsm === "REST") return log("이미 앉아 쉬고 있습니다.", "line-muted");
@@ -2702,9 +2930,27 @@
         tryResumeQinggong();
         renderHUD(); save();
       }, 3000);
+    } else if (cmd === "중단" || cmd === "운기 중단" || cmd === "돌파 중단") {
+      if (state.fsm === "BREAKTHROUGH") {
+        clearBreakthrough("⚠️ 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
+        if (!isOverlayBlockingAggro()) evaluateRoomAggro(state.roomId, "enter");
+      } else if (state.fsm === "REST") {
+        stopRest(); log("휴식을 멈추고 일어섰습니다.", "line-muted");
+      } else if (state.autoHunt) {
+        stopAutoHunt("수동으로 중지했습니다.");
+      } else {
+        log("중단할 운기나 자동사냥이 없습니다.", "line-muted");
+      }
+      printPrompt();
     } else if (cmd === "일어나" || cmd === "일") {
-      if (state.fsm !== "REST") return log("이미 서 있습니다.", "line-muted");
-      stopRest(); log("자리에서 털고 일어섰습니다.", "line-muted"); printPrompt();
+      if (state.fsm === "BREAKTHROUGH") {
+        clearBreakthrough("⚠️ 자리에서 일어나 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
+        if (!isOverlayBlockingAggro()) evaluateRoomAggro(state.roomId, "enter");
+        printPrompt();
+      } else {
+        if (state.fsm !== "REST") return log("이미 서 있습니다.", "line-muted");
+        stopRest(); log("자리에서 털고 일어섰습니다.", "line-muted"); printPrompt();
+      }
     } else if (cmd === "봐") {
       describeRoom(state.fsm !== "COMBAT");
     } else if (cmd === "비교" || cmd.startsWith("비교 ")) {
@@ -2836,30 +3082,16 @@
     } else if (cmd === "임무" || cmd === "퀘스트" || cmd === "돌파퀘") {
       printAllQuests();
     } else if (cmd === "수련") {
+      if (state.fsm === "BREAKTHROUGH") return log("운기 돌파 중입니다. 잠시만 집중하세요.", "line-muted");
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 수련할 수 없습니다!", "line-combat");
       if (state.fsm === "REST") return log("쉬는 중에는 수련할 수 없습니다.", "line-muted");
       const st = calcStats(state), gain = 20 + state.realmId * 18;
       state.exp += gain; state.mp = Math.min(st.maxMp, state.mp + 20);
       log(`수련치 +${gain} 획득. 음음음—`, "line-heal"); printPrompt();
     } else if (cmd === "돌파") {
-      if (state.fsm === "COMBAT") return log("✖ 교전 중에는 경지 돌파를 시도할 수 없습니다!", "line-combat");
-      const next = REALMS[state.realmId + 1];
-      if (!next) return log("이미 최고 경지인 자연경(自然境)입니다.", "line-gold");
-      if (state.exp < next.reqExp) return log(`수련치 ${next.reqExp - state.exp} 부족.`, "line-muted");
-      if (next.quest) {
-        const q = next.quest;
-        if ((state.kills[q.killMob] || 0) < 1) return log(`돌파 퀘스트 미완료: ${MONSTERS[q.killMob].name} 1회 격파 필요.`, "line-combat");
-        if (state.silver < q.silverCost) return log(`돌파 퀘스트 미완료: 은량 ${q.silverCost}냥 필요.`, "line-combat");
-        state.silver -= q.silverCost;
-      }
-      state.realmId = next.id;
-      const st = calcStats(state);
-      state.hp = st.maxHp; state.mp = st.maxMp;
-      playSfx("heal"); triggerEffect("flash-gold");
-      log(`✦ ${next.name} 경지 돌파 성공! (기혈 ${st.maxHp}, 내공 ${st.maxMp})`, "line-gold");
-      printPrompt();
+      startBreakthrough();
     } else {
-      log("명령어: 북/남/동/서, 이동 <장소>, 귀환, 자동사냥 [끔], 자동물약 <비율|끔>, 신법 <이름|끔>, 자동무공 <무공>, 대화/전달/뒤져/임무, 차단/호신/도망, 입어/벗어/연독/중복정리", "line-muted");
+      log("명령어: 북/남/동/서, 이동 <장소>, 귀환, 돌파/중단, 자동사냥 [끔], 자동물약 <비율|끔>, 신법 <이름|끔>, 자동무공 <무공>, 대화/전달/뒤져/임무, 입어/벗어/연독/중복정리", "line-muted");
     }
     save();
     renderHUD();
@@ -2905,6 +3137,7 @@
 
   function setTab(tab) {
     if (tab === "guide") {
+      clearBreakthrough("⚠️ 안내서를 열어 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
       stopAutoHunt("안내서 열람으로 자동사냥을 잠시 중단했습니다.");
       clearAggroGrace();
       if (state.fsm === "COMBAT") {
@@ -3042,14 +3275,14 @@
     try {
       const parsed = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== "object" || typeof parsed.realmId !== "number") throw new Error("invalid");
-      stopAutoHunt(""); stopRest(); stopCombat(); qinggongSuspended = false;
+      clearBreakthrough(""); stopAutoHunt(""); stopRest(); stopCombat(); qinggongSuspended = false;
       state = mergeSave(parsed); save(); renderHUD();
       log(`세이브 파일을 불러왔습니다. (${APP_VERSION})`, "line-gold");
       describeRoom(false);
     } catch { log("유효하지 않은 세이브 JSON 파일입니다.", "line-combat"); }
   });
   document.getElementById("btn-reset").onclick = () => {
-    stopAutoHunt(""); stopRest(); stopCombat(); qinggongSuspended = false;
+    clearBreakthrough(""); stopAutoHunt(""); stopRest(); stopCombat(); qinggongSuspended = false;
     localStorage.removeItem(SAVE_KEY);
     state = defaultState(); resetAllEnemies(); cooldowns = {}; guardUntil = 0;
     document.getElementById("log").innerHTML = "";
@@ -3058,7 +3291,7 @@
 
   resetAllEnemies();
   startRespawnWatcher();
-  log(`무림의 꿈 ${APP_VERSION} (초반 무공 개편 · 자동사냥/자동물약 · 토글형 신법 4종) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (가부좌·운기조식 5단계 돌파 · 45방 단계별 확장 · 권역별 빠른이동) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();

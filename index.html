@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v8.8 - 초반 무공 밸런스·자동사냥·신법 활성화</title>
-  <link rel="stylesheet" href="./style.css?v=8.8" />
+  <title>무림의 꿈 v8.9 - 가부좌·운기 돌파·전 권역 45방 확장</title>
+  <link rel="stylesheet" href="./style.css?v=8.9" />
 </head>
 <body>
 <div class="app">
@@ -17,7 +17,7 @@
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
       <span id="hdr-qg" class="badge-qg" style="display:none">초상비</span>
       <span id="hdr-hunt" class="badge-hunt" style="display:none">자동사냥</span>
-      <span class="badge-ver">v8.8</span>
+      <span class="badge-ver">v8.9</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -112,11 +112,11 @@
           <button data-cmd="쉬어">쉬어</button><button data-cmd="일어나">일어나</button>
           <div id="quick-skills" style="display:contents"></div>
           <button data-cmd="약">금창약</button><button data-cmd="백초">백초</button>
-          <button data-cmd="돌파">돌파</button><button data-cmd="/비급 개방">비급개방</button>
+          <button id="qbtn-breakthrough" data-cmd="돌파">돌파</button><button data-cmd="/비급 개방">비급개방</button>
         </div>
 
         <form class="input-bar" id="cmd-form">
-          <input id="cmd-input" type="text" autocomplete="off" placeholder="자동사냥, 자동물약 40, 신법 초상비, 대화 취선노인, 이동 저잣거리 2" />
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="돌파, 중단, 자동사냥, 신법 초상비, 이동 백년 폐사찰 3, 이동 만년 빙굴 3" />
           <button type="submit">전송</button>
         </form>
       </section>
@@ -150,7 +150,7 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (20종 무공·신법, 기연 10편, 인물, 명령어)" />
+        <input id="guide-q" type="search" placeholder="안내서 검색 (20종 무공·신법, 45개 지역, 가부좌 돌파, 기연 10편)" />
         <button class="on" data-gcat="skills">무공·신법 대사전 (20종)</button>
         <button data-gcat="commands">명령어 사전</button>
         <button data-gcat="npcs">인물·기연 (10편)</button>
@@ -166,7 +166,7 @@
 <div id="map-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="강호 전체 지도">
   <div class="map-modal-card">
     <div class="map-modal-head">
-      <b>🗺️ 강호 전체 지도 (31개 지역 · 방을 눌러 최단 경로로 이동)</b>
+      <b>🗺️ 강호 전체 지도 (45개 지역 · 방을 눌러 최단 경로로 이동)</b>
       <div class="map-modal-controls">
         <button id="btn-map-out" type="button">−</button>
         <button id="btn-map-reset" type="button">100%</button>
@@ -175,7 +175,7 @@
       </div>
     </div>
     <div class="map-modal-body">
-      <svg id="fullmap" viewBox="-610 -700 1010 1250"></svg>
+      <svg id="fullmap" viewBox="-760 -1120 1355 1600"></svg>
     </div>
     <div class="map-modal-foot">
       <div class="legend-row">
@@ -189,9 +189,9 @@
   </div>
 </div>
 
-<script src="./data_world.js?v=8.8"></script>
-<script src="./data_items.js?v=8.8"></script>
-<script src="./data_quests.js?v=8.8"></script>
-<script src="./engine.js?v=8.8"></script>
+<script src="./data_world.js?v=8.9"></script>
+<script src="./data_items.js?v=8.9"></script>
+<script src="./data_quests.js?v=8.9"></script>
+<script src="./engine.js?v=8.9"></script>
 </body>
 </html>
