@@ -207,7 +207,18 @@ MURIM.ITEMS = {
   운기조식비급:     { type:"scroll", price:320,  skillId:"basic_qigong",   masteryGain:140, desc:"연독 시 운기조식 숙련도 +140" },
   태극무극진기비급: { type:"scroll", price:950,  skillId:"taiji_supreme",  masteryGain:150, desc:"연독 시 태극무극진기 숙련도 +150" },
   강룡십팔장비급:   { type:"scroll", price:2200, skillId:"dragon_palm",    masteryGain:150, desc:"연독 시 [강룡십팔장(20체)] 해금 또는 숙련 +150" },
-  독고구검비급:     { type:"scroll", price:2400, skillId:"dokgo_sword",    masteryGain:150, desc:"연독 시 [독고구검(20체)] 해금 또는 숙련 +150" }
+  독고구검비급:     { type:"scroll", price:2400, skillId:"dokgo_sword",    masteryGain:150, desc:"연독 시 [독고구검(20체)] 해금 또는 숙련 +150" },
+
+  // 기연·시나리오 전용 물품 (판매·사망 드랍 보호)
+  백사주:     { type:"quest", price:0, soulbound:true, desc:"백담선생이 빚어 준 맑은 백사주. 취선노인께 전해 드리자." },
+  사슴녹용:   { type:"quest", price:0, soulbound:true, desc:"창랑 대나무숲 수풀에서 찾은 귀한 약재. 백담선생이 찾고 있다." },
+  적송오지:   { type:"quest", price:0, soulbound:true, desc:"취선노인이 건넨 붉은 소나무 껍질 편지. 정보꾼에게 해독을 부탁할 수 있다." },
+  장군명패:   { type:"quest", price:0, soulbound:true, desc:"백년 폐사찰 불상 뒤 장군묘에서 발견한 청동 명패." },
+  왕릉옥쇄:   { type:"quest", price:0, soulbound:true, desc:"검총 석실 지하왕릉 석관 뒤에서 나온 고대 옥쇄." },
+  산채지령:   { type:"quest", price:0, soulbound:true, desc:"흑풍채 산채 양철심 일당이 지니던 암표 지령서." },
+  금화주머니: { type:"quest", price:0, soulbound:true, desc:"봉인된 낙양 표국 은자 주머니. 표두에게 돌려주자." },
+  천년독초:   { type:"quest", price:0, soulbound:true, desc:"비취 약초답에서 채취한 자줏빛 천년독초. 당가장로가 찾는다." },
+  당가해독부: { type:"quest", price:0, soulbound:true, desc:"당가장로가 내어 준 촉중 해독 부적. 독무림 기연의 증표." }
 };
 
 MURIM.SHOP_LIST = ["금창약", "청심단", "백초환", "목검", "철검", "무명도복", "모시머리띠", "경공신발"];

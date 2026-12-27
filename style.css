@@ -198,3 +198,30 @@ button.btn-map:hover { background:#193550; color:#fff; }
 }
 .legend-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
 .legend-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:3px; vertical-align:middle; }
+/* v8.4 시나리오·NPC·기연 인라인 버튼 및 로그 스타일 */
+.line-quest { color:#fde68a; background:rgba(251,191,36,0.08); border-left:3px solid #fbbf24; padding:3px 7px; margin:3px 0; }
+.line-npc { color:#a5f3fc; }
+.line-npc-say { color:#e0f2fe; padding-left:8px; border-left:2px solid #38bdf8; margin:2px 0; }
+.line-clue { color:#d8b4fe; background:rgba(192,132,252,0.08); border-left:3px solid #c084fc; padding:3px 7px; margin:3px 0; }
+.line-qitem { color:#67e8f9; font-weight:700; }
+
+.inline-actions {
+  display:flex; flex-wrap:wrap; gap:6px; margin:5px 0 4px 0; padding:4px 0;
+}
+.inline-actions button {
+  padding:5px 10px; font-size:12px; border-radius:999px;
+  border:1px solid #38bdf8; background:#0f2133; color:#e0f2fe; font-weight:600;
+}
+.inline-actions button:hover { background:#1c3d5e; color:#fff; border-color:#7dd3fc; }
+.inline-actions button.act-give {
+  border-color:#fbbf24; background:#2f2409; color:#fde047;
+}
+.inline-actions button.act-give:hover { background:#45350c; color:#fff; }
+.inline-actions button.act-search {
+  border-color:#c084fc; background:#261336; color:#e9d5ff;
+}
+.inline-actions button.act-search:hover { background:#3a1d54; color:#fff; }
+
+.q-badge-done { color:#34d399; font-weight:700; }
+.q-badge-prog { color:#fbbf24; font-weight:700; }
+.q-badge-idle { color:#8b949e; }

@@ -5,6 +5,11 @@
     MONSTERS, REGION_SPAWN_RULES, ROOMS, QUICK_DESTS, GUIDE, SKILLS,
     ITEMS, SHOP_LIST, SLOT_NAMES
   } = M;
+  const NPCS = M.NPCS || {};
+  const QUESTS = M.QUESTS || {};
+  const SEARCH_SPOTS = M.SEARCH_SPOTS || {};
+  const ROOM_EVENTS = M.ROOM_EVENTS || {};
+  const KILL_TRIGGERS = M.KILL_TRIGGERS || [];
 
   const SOUND_POOL = {
     sword: ["챙그랑", "쉬이이익", "서걱", "차르륵"],
@@ -171,6 +176,9 @@
       equip: { weapon:null, armor:null, helm:null, boots:null, acc:null },
       inventory: { 금창약:3, 청심단:1 },
       kills: {},
+      flags: {},
+      quests: {},
+      searched: {},
       skills: defaultSkills()
     };
   }
@@ -224,6 +232,9 @@
       equip,
       inventory: inv,
       kills: p.kills && typeof p.kills === "object" ? p.kills : {},
+      flags: p.flags && typeof p.flags === "object" ? { ...p.flags } : {},
+      quests: p.quests && typeof p.quests === "object" ? { ...p.quests } : {},
+      searched: p.searched && typeof p.searched === "object" ? { ...p.searched } : {},
       skills: sk
     };
     const stats = calcStats(merged);
@@ -376,6 +387,7 @@
       if (state.fsm === "COMBAT") {
         stopCombat();
         log("✦ 주위의 적을 모두 정리하여 교전이 종료되었습니다.", "line-heal");
+        renderInlineRoomActions(roomId);
       }
       return true;
     }
@@ -400,6 +412,277 @@
     if (state.inventory[name] <= 0) delete state.inventory[name];
     return true;
   }
+
+  // ---------- v8.4 시나리오 · NPC · 기연 퀘스트 엔진 ----------
+  function getRoomNpcs(roomId) {
+    return Object.values(NPCS).filter((n) => n.roomId === roomId);
+  }
+
+  function hasRoomUnsearchedSpot(roomId) {
+    const sp = SEARCH_SPOTS[roomId];
+    return !!(sp && !state.searched[sp.id]);
+  }
+
+  function roomHasDeliverableQuest(roomId) {
+    return getRoomNpcs(roomId).some((npc) =>
+      (npc.deliver || []).some((d) => !state.flags[d.onceFlag] && (state.inventory[d.item] || 0) > 0)
+    );
+  }
+
+  function checkCondition(cond) {
+    if (!cond) return true;
+    if (cond.flag && !state.flags[cond.flag]) return false;
+    if (cond.notFlag && state.flags[cond.notFlag]) return false;
+    if (cond.hasItem && (state.inventory[cond.hasItem] || 0) <= 0) return false;
+    if (cond.minRealm !== undefined && state.realmId < cond.minRealm) return false;
+    if (cond.minKills) {
+      for (const [mobId, need] of Object.entries(cond.minKills)) {
+        if ((state.kills[mobId] || 0) < need) return false;
+      }
+    }
+    return true;
+  }
+
+  function applyReward(rw) {
+    if (!rw) return;
+    const got = [];
+    if (rw.exp) { state.exp += rw.exp; got.push(`수련 +${rw.exp}`); }
+    if (rw.silver) { state.silver += rw.silver; got.push(`은량 +${rw.silver}냥`); }
+    if (rw.insurance) { state.insuranceCount += rw.insurance; got.push(`표국보험 +${rw.insurance}회`); }
+    if (Array.isArray(rw.items)) {
+      rw.items.forEach((it) => {
+        if (ITEMS[it.name]) {
+          addItem(it.name, it.qty || 1);
+          got.push(it.qty > 1 ? `${it.name} ×${it.qty}` : it.name);
+        }
+      });
+    }
+    if (got.length) {
+      playSfx("heal");
+      triggerEffect("flash-gold");
+      log(`★ 보상 획득: ${got.join(", ")}`, "line-gold");
+    }
+  }
+
+  function applyFlagsAndQuest(obj) {
+    if (!obj) return;
+    if (Array.isArray(obj.setFlags)) {
+      obj.setFlags.forEach((fl) => { state.flags[fl] = true; });
+    }
+    if (obj.startQuest && QUESTS[obj.startQuest] && !state.quests[obj.startQuest]) {
+      state.quests[obj.startQuest] = "active";
+      log(`📜 [새 기연 시작] 《${QUESTS[obj.startQuest].title}》 — '임무'에서 진행 현황을 확인하세요.`, "line-quest");
+    }
+    if (obj.completeQuest && QUESTS[obj.completeQuest] && state.quests[obj.completeQuest] !== "done") {
+      state.quests[obj.completeQuest] = "done";
+      log(`🏆 [기연 완료] 《${QUESTS[obj.completeQuest].title}》 완수!`, "line-gold");
+    }
+  }
+
+  function findNpcInRoom(roomId, query) {
+    const list = getRoomNpcs(roomId);
+    if (!list.length) return { npc: null, list };
+    const q = (query || "").trim();
+    if (!q) {
+      return list.length === 1 ? { npc: list[0], list } : { npc: null, list };
+    }
+    const npc = list.find((n) => n.name === q || (n.aliases || []).includes(q) || n.name.includes(q));
+    return { npc: npc || null, list };
+  }
+
+  function renderInlineRoomActions(roomId) {
+    const npcs = getRoomNpcs(roomId);
+    const sp = hasRoomUnsearchedSpot(roomId) ? SEARCH_SPOTS[roomId] : null;
+    if (!npcs.length && !sp) return;
+
+    const logEl = document.getElementById("log");
+    const row = document.createElement("div");
+    row.className = "inline-actions";
+
+    npcs.forEach((npc) => {
+      const bTalk = document.createElement("button");
+      bTalk.type = "button";
+      bTalk.textContent = `💬 대화: ${npc.name}`;
+      bTalk.addEventListener("click", () => exec(`대화 ${npc.name}`));
+      row.appendChild(bTalk);
+
+      (npc.deliver || []).forEach((d) => {
+        if (!state.flags[d.onceFlag] && (state.inventory[d.item] || 0) > 0) {
+          const bGive = document.createElement("button");
+          bGive.type = "button";
+          bGive.className = "act-give";
+          bGive.textContent = `🎁 전달: ${d.item} → ${npc.name}`;
+          bGive.addEventListener("click", () => exec(`전달 ${npc.name} ${d.item}`));
+          row.appendChild(bGive);
+        }
+      });
+    });
+
+    if (sp) {
+      const bSearch = document.createElement("button");
+      bSearch.type = "button";
+      bSearch.className = "act-search";
+      bSearch.textContent = `🔍 뒤져 (${sp.label})`;
+      bSearch.addEventListener("click", () => exec("뒤져"));
+      row.appendChild(bSearch);
+    }
+
+    logEl.appendChild(row);
+    while (logEl.children.length > 450) logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function handleTalk(npcQuery) {
+    if (state.fsm === "COMBAT") return log("✖ 교전 중에는 대화할 수 없습니다! 먼저 교전을 마치거나 '도망'하세요.", "line-combat");
+    if (state.fsm === "REST") return log("쉬는 중에는 대화할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+
+    const { npc, list } = findNpcInRoom(state.roomId, npcQuery);
+    if (!list.length) return log("이곳에는 대화할 인물이 없습니다.", "line-muted");
+    if (!npc) {
+      return log(`대화할 상대를 지정하세요: ${list.map((n) => `대화 ${n.name}`).join(" / ")}`, "line-muted");
+    }
+
+    log(`[${npc.name} · ${npc.role}]`, "line-npc");
+    const branch = (npc.talkBranches || []).find((b) => checkCondition(b.when));
+    if (!branch) {
+      log(`"${npc.name}은(는) 조용히 고개만 끄덕입니다."`, "line-npc-say");
+      return;
+    }
+    (branch.lines || []).forEach((ln) => log(`  "${ln}"`, "line-npc-say"));
+    applyFlagsAndQuest(branch);
+    if (branch.reward) {
+      if (!branch.rewardOnceFlag || !state.flags[branch.rewardOnceFlag]) {
+        if (branch.rewardOnceFlag) state.flags[branch.rewardOnceFlag] = true;
+        applyReward(branch.reward);
+      }
+    }
+    renderInlineRoomActions(state.roomId);
+  }
+
+  function handleDeliver(argText) {
+    if (state.fsm === "COMBAT") return log("✖ 교전 중에는 물품을 전달할 수 없습니다!", "line-combat");
+    if (state.fsm === "REST") return log("쉬는 중에는 물품을 전달할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+
+    const roomNpcs = getRoomNpcs(state.roomId);
+    if (!roomNpcs.length) return log("이곳에는 물품을 전달할 인물이 없습니다.", "line-muted");
+
+    const tokens = argText.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return log("사용법: 전달 <NPC> <물품명> (예: 전달 취선노인 백사주)", "line-muted");
+
+    let npc = null, itemName = "";
+    if (tokens.length === 1) {
+      itemName = tokens[0];
+      npc = roomNpcs.find((n) => (n.deliver || []).some((d) => d.item === itemName));
+      if (!npc) return log(`이곳에서 [${itemName}]을(를) 받는 인물이 없습니다.`, "line-muted");
+    } else {
+      const npcRes = findNpcInRoom(state.roomId, tokens[0]);
+      npc = npcRes.npc;
+      itemName = tokens.slice(1).join(" ");
+    }
+
+    if (!npc) return log(`'${tokens[0]}' 인물을 이곳에서 찾지 못했습니다. (대상: ${roomNpcs.map((n) => n.name).join(", ")})`, "line-muted");
+    if (!ITEMS[itemName]) return log(`'${itemName}'은(는) 알 수 없는 물품입니다.`, "line-muted");
+
+    const rule = (npc.deliver || []).find((d) => d.item === itemName);
+    if (!rule) return log(`[${npc.name}]은(는) [${itemName}]을(를) 필요로 하지 않습니다.`, "line-muted");
+    if (rule.onceFlag && state.flags[rule.onceFlag]) {
+      return log(`이미 [${npc.name}]에게 [${itemName}] 전달을 마쳤습니다.`, "line-muted");
+    }
+    if ((state.inventory[itemName] || 0) <= 0) {
+      return log(`소지품에 [${itemName}]이(가) 없습니다.`, "line-muted");
+    }
+
+    if (rule.consume !== false) removeItem(itemName, 1);
+    if (Array.isArray(rule.consumeExtraItems)) {
+      rule.consumeExtraItems.forEach((ex) => { if ((state.inventory[ex] || 0) > 0) removeItem(ex, 1); });
+    }
+
+    log(`[${npc.name}에게 '${itemName}' 전달]`, "line-npc");
+    (rule.lines || []).forEach((ln) => log(`  "${ln}"`, "line-npc-say"));
+    applyFlagsAndQuest(rule);
+    if (rule.reward) applyReward(rule.reward);
+
+    // 2개 유물 모두 전달 등 조합 완료 보상
+    if (rule.comboComplete && !state.flags[rule.comboComplete.onceFlag]) {
+      const allMet = (rule.comboComplete.needFlags || []).every((fl) => state.flags[fl]);
+      if (allMet) {
+        state.flags[rule.comboComplete.onceFlag] = true;
+        (rule.comboComplete.lines || []).forEach((ln) => log(ln, "line-quest"));
+        if (rule.comboComplete.completeQuest) {
+          state.quests[rule.comboComplete.completeQuest] = "done";
+          log(`🏆 [기연 완료] 《${QUESTS[rule.comboComplete.completeQuest].title}》 완수!`, "line-gold");
+        }
+        if (rule.comboComplete.reward) applyReward(rule.comboComplete.reward);
+      }
+    }
+
+    // 추가 조건 충족 시 후속 보상 (예: 독사수 2회 토벌 선완료)
+    if (rule.afterCheck && !state.flags[rule.afterCheck.onceFlag] && checkCondition(rule.afterCheck)) {
+      state.flags[rule.afterCheck.onceFlag] = true;
+      (rule.afterCheck.lines || []).forEach((ln) => log(ln, "line-quest"));
+      if (rule.afterCheck.completeQuest) {
+        state.quests[rule.afterCheck.completeQuest] = "done";
+        log(`🏆 [기연 완료] 《${QUESTS[rule.afterCheck.completeQuest].title}》 완수!`, "line-gold");
+      }
+      if (rule.afterCheck.reward) applyReward(rule.afterCheck.reward);
+    }
+
+    renderInlineRoomActions(state.roomId);
+  }
+
+  function handleSearch() {
+    if (state.fsm === "COMBAT") return log("✖ 교전 중에는 주변을 뒤질 수 없습니다! 먼저 적을 정리하세요.", "line-combat");
+    if (state.fsm === "REST") return log("쉬는 중에는 탐색할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+
+    const sp = SEARCH_SPOTS[state.roomId];
+    if (!sp) return log("이곳에서는 특별히 숨겨진 흔적이 보이지 않습니다.", "line-muted");
+    if (state.searched[sp.id]) return log(`이미 [${sp.label}] 탐색을 마쳤습니다.`, "line-muted");
+
+    state.searched[sp.id] = true;
+    playSfx("qi");
+    log(`🔍 [${sp.label} 탐색]`, "line-clue");
+    (sp.lines || []).forEach((ln) => log(`  ${ln}`, "line-clue"));
+    applyFlagsAndQuest(sp);
+    if (sp.reward) applyReward(sp.reward);
+    renderInlineRoomActions(state.roomId);
+  }
+
+  function runRoomEnterEvent(roomId) {
+    const ev = ROOM_EVENTS[roomId];
+    if (!ev) return;
+    if (ev.onceFlag && state.flags[ev.onceFlag]) return;
+    if (ev.onceFlag) state.flags[ev.onceFlag] = true;
+    (ev.lines || []).forEach((ln) => log(ln, "line-clue"));
+  }
+
+  function runKillTriggers(roomId, mobId) {
+    KILL_TRIGGERS.forEach((tr) => {
+      if (tr.roomId && tr.roomId !== roomId) return;
+      if (tr.mobId && tr.mobId !== mobId) return;
+      if (tr.onceFlag && state.flags[tr.onceFlag]) return;
+      if (tr.onceFlag) state.flags[tr.onceFlag] = true;
+      (tr.lines || []).forEach((ln) => log(ln, "line-quest"));
+      applyFlagsAndQuest(tr);
+      if (tr.reward) applyReward(tr.reward);
+    });
+  }
+
+  function printAllQuests() {
+    log("═══ 돌파 퀘스트 ═══", "line-gold");
+    log(`  · ${getQuestStatus()}`, "line-gold");
+    log("═══ 기연 시나리오 (5편) ═══", "line-gold");
+    Object.values(QUESTS).forEach((q) => {
+      const done = state.flags[q.doneFlag] || state.quests[q.id] === "done";
+      const started = state.quests[q.id] === "active";
+      const tag = done ? "[완료]" : started ? "[진행중]" : "[미시작]";
+      const cls = done ? "line-heal" : started ? "line-quest" : "line-muted";
+      const hint = typeof q.stepHint === "function" ? q.stepHint(state.flags, state.inventory, state.kills) : q.startHint;
+      log(`  ${tag} 《${q.title}》 (${q.category} · ${q.recommendedRealm})`, cls);
+      log(`      → ${hint}`, "line-muted");
+      if (!done) log(`      보상: ${q.rewardSummary}`, "line-muted");
+    });
+  }
+
 
   // ---------- v8.3 길찾기(BFS) & 이동 검문 ----------
   function canLeaveRoom() {
@@ -552,12 +835,13 @@
       const dash = (!isCur && !isVis && !isAdj) ? 'stroke-dasharray="3 3"' : (!isCur && !isVis && isAdj ? 'stroke-dasharray="5 3"' : "");
       const opacity = (isCur || isAdj) ? 1 : isVis ? 0.85 : 0.65;
       const label = r.name;
+      const qMark = roomHasDeliverableQuest(id) ? "🎁 " : hasRoomUnsearchedSpot(id) ? "🔍 " : "";
       const tag = r.horde ? " ⚔" : r.spawns?.includes("boss") ? " ☠" : r.safe ? " ·안" : "";
 
       parts.push(
         `<g class="mini-node" data-id="${id}" opacity="${opacity}" style="cursor:pointer">` +
         `<rect x="${x - bw / 2}" y="${y - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.6 : isAdj ? 1.8 : 1.3}" ${dash} />` +
-        `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="${isCur ? "#fde047" : isAdj ? "#f1f5f9" : isVis ? "#cbd5e1" : "#94a3b8"}" font-size="11" font-weight="${isCur || isAdj ? "700" : "500"}">${escapeXml(label + tag)}</text>` +
+        `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="${isCur ? "#fde047" : isAdj ? "#f1f5f9" : isVis ? "#cbd5e1" : "#94a3b8"}" font-size="11" font-weight="${isCur || isAdj ? "700" : "500"}">${escapeXml(qMark + label + tag)}</text>` +
         `</g>`
       );
     }
@@ -576,7 +860,7 @@
     if (!svg) return;
     const visited = new Set(state.visitedRooms);
     const edges = new Set(state.visitedEdges);
-    svg.setAttribute("viewBox", "-585 -490 955 865");
+    svg.setAttribute("viewBox", "-595 -495 975 875");
     svg.style.width = `${fullMapZoomPct}%`;
     svg.style.minWidth = `${Math.round(780 * (fullMapZoomPct / 100))}px`;
 
@@ -607,7 +891,7 @@
     }
 
     // 22방 전체 노드
-    const bw = 108, bh = 34;
+    const bw = 118, bh = 34;
     for (const [id, r] of Object.entries(ROOMS)) {
       const p = getWorldPos(id);
       const isCur = id === state.roomId;
@@ -615,7 +899,9 @@
       const regColor = REGIONS[r.region].color;
       const fill = isCur ? "#3b2f0b" : isVis ? "#16202e" : "#11161e";
       const stroke = isCur ? "#fde047" : isVis ? regColor : "#4b5563";
-      const marker = isCur ? "★ " : r.horde ? "⚔ " : r.spawns?.includes("boss") ? "☠ " : r.escort ? "◈ " : r.shop ? "◆ " : r.joinSect ? "⬡ " : "";
+      const hasQ = roomHasDeliverableQuest(id);
+      const hasS = hasRoomUnsearchedSpot(id);
+      const marker = isCur ? "★ " : hasQ ? "🎁 " : hasS ? "🔍 " : r.horde ? "⚔ " : r.spawns?.includes("boss") ? "☠ " : r.escort ? "◈ " : r.shop ? "◆ " : r.joinSect ? "⬡ " : "";
       const txtColor = isCur ? "#fde047" : isVis ? "#f8fafc" : "#cbd5e1";
 
       parts.push(
@@ -756,7 +1042,7 @@
       const lostSilver = Math.floor(state.silver * 0.25);
       state.silver -= lostSilver;
       const dropped = [];
-      const keys = Object.keys(state.inventory);
+      const keys = Object.keys(state.inventory).filter((k) => ITEMS[k]?.type !== "quest" && !ITEMS[k]?.soulbound);
       for (let i = 0; i < Math.min(2, keys.length); i++) {
         const k = pick(keys);
         if (removeItem(k, 1)) dropped.push(k);
@@ -776,6 +1062,14 @@
     const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
     log(`[${REGIONS[r.region].name} · ${r.name}] ${r.desc}`);
     log(`출구: ${formatExits(state.roomId)}`, "line-muted");
+    const roomNpcs = getRoomNpcs(state.roomId);
+    if (roomNpcs.length) {
+      log(`인물: ${roomNpcs.map((n) => `${n.name}(${n.role})`).join(" · ")}`, "line-npc");
+    }
+    if (hasRoomUnsearchedSpot(state.roomId)) {
+      log(`단서: 주변 [${SEARCH_SPOTS[state.roomId].label}]에 수상한 흔적이 보입니다. ('뒤져' 가능)`, "line-clue");
+    }
+    runRoomEnterEvent(state.roomId);
     if (alive.length) {
       const first = MONSTERS[alive[0].mId];
       log(`${first.name}${josa(first.name, ["이", "가"])} 살기를 드러내며 앞길을 막아섭니다. (총 ${alive.length}명)`, "line-combat");
@@ -814,6 +1108,9 @@
       }
     } else if (state.fsm === "COMBAT") {
       stopCombat();
+    }
+    if (state.fsm !== "COMBAT") {
+      renderInlineRoomActions(state.roomId);
     }
     printPrompt();
   }
@@ -872,6 +1169,7 @@
     if (!silent && looted.length) {
       log(`  ★ 전리품 획득(${e.slot}.${m.name}): ${looted.join(", ")}`, "line-loot");
     }
+    runKillTriggers(state.roomId, e.mId);
     return { exp, silver: m.silver, looted };
   }
 
@@ -1096,12 +1394,12 @@
     const slotArg = Number(parts.find((p) => /^\d+$/.test(p)));
     const forms = unlockedForms(sk, st.star);
     const form = forms[st.formCursor % forms.length] || forms[0];
-    st.formCursor = (st.formCursor + 1) % forms.length;
 
     const now = Date.now(), rem = (cooldowns[sk.id] || 0) - now;
     if (rem > 0) { if (!isAuto) log(`${sk.name} 조식 중입니다. (${(rem / 1000).toFixed(1)}초)`, "line-muted"); return; }
     const mpCost = form.mp ?? sk.mpCost;
     if (state.mp < mpCost) { if (!isAuto) log(`내공이 부족합니다. (소모 ${mpCost})`, "line-muted"); return; }
+    st.formCursor = (st.formCursor + 1) % forms.length;
 
     const sect = SECTS[state.sect] || SECTS.none;
     const pStats = calcStats(state);
@@ -1445,7 +1743,12 @@
       if (!entries.length) log("소지품이 비어 있습니다.", "line-muted");
       else {
         log("── 소지품 목록 ──", "line-gold");
-        entries.forEach(([k, v]) => log(`- ${k} × ${v} (${ITEMS[k]?.desc || ""})`, ITEMS[k]?.type === "scroll" ? "line-loot" : ""));
+        entries.forEach(([k, v]) => {
+          const t = ITEMS[k]?.type;
+          const badge = t === "quest" ? "[기연·귀속] " : t === "scroll" ? "[비급] " : "";
+          const cls = t === "quest" ? "line-qitem" : t === "scroll" ? "line-loot" : "";
+          log(`- ${badge}${k} × ${v} (${ITEMS[k]?.desc || ""})`, cls);
+        });
       }
     } else if (cmd === "장비") {
       log("── 착용 장비 ──", "line-gold");
@@ -1499,11 +1802,18 @@
       if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 판매할 수 있습니다.", "line-muted");
       const name = cmd.replace(/^판매\s*/, "").trim(), it = ITEMS[name];
       if (!it || (state.inventory[name] || 0) <= 0) return log("소지품에 해당 물품이 없습니다.", "line-muted");
+      if (it.type === "quest" || it.soulbound) return log(`✖ [${name}]은(는) 기연 임무 물품이라 판매할 수 없습니다.`, "line-combat");
       const sellPrice = Math.max(5, Math.floor(it.price * 0.5));
       removeItem(name, 1); state.silver += sellPrice;
       log(`${name} 1개를 판매해 은량 +${sellPrice}냥을 받았습니다.`, "line-gold"); printPrompt();
-    } else if (cmd === "돌파퀘") {
-      log(getQuestStatus(), "line-gold");
+    } else if (cmd === "대화" || cmd.startsWith("대화 ") || cmd === "말" || cmd.startsWith("말 ") || cmd === "인사" || cmd.startsWith("인사 ")) {
+      handleTalk(cmd.replace(/^(대화|말|인사)\s*/, ""));
+    } else if (cmd === "전달" || cmd.startsWith("전달 ") || cmd === "줘" || cmd.startsWith("줘 ")) {
+      handleDeliver(cmd.replace(/^(전달|줘)\s*/, ""));
+    } else if (cmd === "뒤져" || cmd === "탐색" || cmd === "조사") {
+      handleSearch();
+    } else if (cmd === "임무" || cmd === "퀘스트" || cmd === "돌파퀘") {
+      printAllQuests();
     } else if (cmd === "수련") {
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 수련할 수 없습니다!", "line-combat");
       if (state.fsm === "REST") return log("쉬는 중에는 수련할 수 없습니다.", "line-muted");
@@ -1528,7 +1838,7 @@
       log(`✦ ${next.name} 경지 돌파 성공! (기혈 ${st.maxHp}, 내공 ${st.maxMp})`, "line-gold");
       printPrompt();
     } else {
-      log("명령어: 북/남/동/서, 이동 <장소>, 지도, 귀환, 자동무공 <무공>, 시전 <무공>, 차단, 호신, 도망, 쉬어/일어나, 무공, 장비, 소지품, 입어/벗어/연독", "line-muted");
+      log("명령어: 북/남/동/서, 이동 <장소>, 지도, 귀환, 대화/전달/뒤져/임무, 자동무공 <무공>, 시전 <무공>, 차단, 호신, 도망, 쉬어/일어나, 장비, 소지품, 입어/벗어/연독", "line-muted");
     }
     save();
     renderHUD();
@@ -1544,6 +1854,21 @@
       ).join("");
       return;
     }
+    if (guideCat === "npcs") {
+      const qList = Object.values(QUESTS).filter((x) => !q || (x.title + x.category + x.startHint + x.rewardSummary).toLowerCase().includes(q));
+      const nList = Object.values(NPCS).filter((n) => !q || (n.name + n.role + n.desc + (ROOMS[n.roomId]?.name || "")).toLowerCase().includes(q));
+      const qHtml = `<div class="g-card" style="margin-bottom:10px"><b>기연 시나리오 5편</b></div><div class="guide-grid" style="margin-bottom:14px">` +
+        qList.map((x) => {
+          const done = state.flags[x.doneFlag] || state.quests[x.id] === "done";
+          const stTxt = done ? '<span class="q-badge-done">[완료]</span>' : state.quests[x.id] === "active" ? '<span class="q-badge-prog">[진행중]</span>' : '<span class="q-badge-idle">[미시작]</span>';
+          const hint = typeof x.stepHint === "function" ? x.stepHint(state.flags, state.inventory, state.kills) : x.startHint;
+          return `<div class="g-card"><b>${stTxt} ${escapeXml(x.title)}</b><span class="line-muted">${escapeXml(x.category)} · ${escapeXml(x.recommendedRealm)}</span><div>${escapeXml(hint)}</div><div class="line-muted">보상: ${escapeXml(x.rewardSummary)}</div></div>`;
+        }).join("") + `</div>`;
+      const nHtml = `<div class="g-card" style="margin-bottom:10px"><b>강호 주요 인물 (NPC)</b></div><div class="guide-grid">` +
+        nList.map((n) => `<div class="g-card"><b>${escapeXml(n.name)}</b><span class="line-muted">${escapeXml(n.role)} · 위치: ${escapeXml(ROOMS[n.roomId]?.name || n.roomId)}</span><div>${escapeXml(n.desc)}</div><button onclick="window._murimGo('${n.roomId}')">바로 이동</button></div>`).join("") + `</div>`;
+      body.innerHTML = qHtml + nHtml;
+      return;
+    }
     const list = GUIDE[guideCat].filter((x) => !q || (x.name + x.desc + (x.meta || "") + (x.usage || "")).toLowerCase().includes(q));
     body.innerHTML = `<div class="guide-grid">` + list.map((x) => `
       <div class="g-card">
@@ -1555,6 +1880,7 @@
     `).join("") + `</div>`;
   }
   window._murimCast = (name) => { setTab("game"); exec(`시전 ${name}`); };
+  window._murimGo = (roomId) => { setTab("game"); travelToRoom(roomId); save(); renderHUD(); };
 
   function setTab(tab) {
     if (tab === "guide" && state.fsm === "COMBAT") {
@@ -1582,7 +1908,7 @@
   document.getElementById("btn-skills").onclick = () => exec("무공");
   document.getElementById("btn-equip").onclick = () => exec("장비");
   document.getElementById("btn-bag").onclick = () => exec("소지품");
-  document.getElementById("btn-quest").onclick = () => exec("돌파퀘");
+  document.getElementById("btn-quest").onclick = () => exec("임무");
 
   document.getElementById("btn-fullmap").onclick = openFullMap;
   document.getElementById("btn-map-close").onclick = closeFullMap;
@@ -1659,7 +1985,7 @@
   };
 
   resetAllEnemies();
-  log(`무림의 꿈 ${APP_VERSION} (확대 미니맵 · 전체지도 · 길찾기 이동 · 20체 개별로그 · 명중 고증화) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (기연 시나리오 5편 · NPC 대화/전달/뒤져 · data_quests.js 분리형) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();

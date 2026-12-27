@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v8.3 - 확대 미니맵·전체지도·길찾기·20체 개별로그</title>
-  <link rel="stylesheet" href="./style.css?v=8.3" />
+  <title>무림의 꿈 v8.4 - 기연 시나리오·NPC·전달/뒤져</title>
+  <link rel="stylesheet" href="./style.css?v=8.4" />
 </head>
 <body>
 <div class="app">
@@ -15,7 +15,7 @@
       <span id="hdr-realm">삼류(三流)</span>
       <span id="hdr-silver">은량 180냥</span>
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
-      <span class="badge-ver">v8.3</span>
+      <span class="badge-ver">v8.4</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -26,7 +26,7 @@
       <button id="btn-skills">무공</button>
       <button id="btn-equip">장비</button>
       <button id="btn-bag">소지품</button>
-      <button id="btn-quest">돌파퀘</button>
+      <button id="btn-quest">임무</button>
       <button id="btn-export">JSON저장</button>
       <button id="btn-import">JSON불러오기</button>
       <button id="btn-reset">초기화</button>
@@ -82,7 +82,7 @@
     </div>
 
     <form class="input-bar" id="cmd-form">
-      <input id="cmd-input" type="text" autocomplete="off" placeholder="이동 만마혈전터, 지도, 귀환, 자동무공 매화, ⚡차단, 🛡️호신, 시전 독고 전체" />
+      <input id="cmd-input" type="text" autocomplete="off" placeholder="대화 취선노인, 전달 취선노인 백사주, 뒤져, 임무, 이동 만마혈전터, 지도" />
       <button type="submit">전송</button>
     </form>
   </section>
@@ -93,6 +93,7 @@
         <input id="guide-q" type="search" placeholder="안내서 검색 (16종 무공, 명령어, 이동, 전체지도)" />
         <button class="on" data-gcat="skills">무공 대사전 (16종)</button>
         <button data-gcat="commands">명령어 사전</button>
+        <button data-gcat="npcs">인물·기연</button>
         <button data-gcat="events">규칙·이벤트</button>
         <button data-gcat="maps">ASCII 지도</button>
       </div>
@@ -114,22 +115,23 @@
       </div>
     </div>
     <div class="map-modal-body">
-      <svg id="fullmap" viewBox="-585 -490 955 865"></svg>
+      <svg id="fullmap" viewBox="-595 -495 975 875"></svg>
     </div>
     <div class="map-modal-foot">
       <div class="legend-row">
         <span><span class="legend-dot" style="background:#fde047"></span>현 위치(★)</span>
         <span><span class="legend-dot" style="background:#38bdf8"></span>방문함(실선)</span>
         <span><span class="legend-dot" style="background:#4b5563"></span>미방문(점선)</span>
-        <span>⚔ 대군(15~20명) · ☠ 보스 · ◆ 상점 · ◈ 표국 · ⬡ 문파</span>
+        <span>🎁 전달 · 🔍 탐색 · ⚔ 대군 · ☠ 보스 · ◆ 상점 · ◈ 표국 · ⬡ 문파</span>
       </div>
       <span id="fullmap-status"></span>
     </div>
   </div>
 </div>
 
-<script src="./data_world.js?v=8.3"></script>
-<script src="./data_items.js?v=8.3"></script>
-<script src="./engine.js?v=8.3"></script>
+<script src="./data_world.js?v=8.4"></script>
+<script src="./data_items.js?v=8.4"></script>
+<script src="./data_quests.js?v=8.4"></script>
+<script src="./engine.js?v=8.4"></script>
 </body>
 </html>
