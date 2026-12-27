@@ -2202,10 +2202,11 @@
     if (!sel) return;
     const unlockedList = Object.values(SKILLS).filter((sk) => sk.type !== "heal" && sk.type !== "qinggong" && state.skills[sk.id]?.unlocked);
     const sig = unlockedList.map((sk) => `${sk.id}:${state.skills[sk.id].star}`).join("|");
+    const curVal = state.autoSkillId || "none";
     if (sig !== lastAutoSelSig || sel.options.length === 0) {
       lastAutoSelSig = sig;
       const catNames = M.SKILL_CAT_NAMES || {};
-      const opts = [`<option value="none">평타만 (자동무공 끔)</option>`];
+      const opts = [`<option value="none"${curVal === "none" ? " selected" : ""}>평타만 (자동무공 끔)</option>`];
       for (const catKey of ["sword", "fist", "finger", "qi"]) {
         const list = unlockedList.filter((sk) => (sk.category || "qi") === catKey);
         if (!list.length) continue;
@@ -2213,14 +2214,15 @@
           const st = state.skills[sk.id];
           const curAoe = getCurrentSkillAoe(sk, st.star);
           const aoeInfo = curAoe > 0 ? ` · ${curAoe}체` : "";
-          return `<option value="${sk.id}">${sk.name} (${st.star}성${aoeInfo})</option>`;
+          const selAttr = sk.id === curVal ? " selected" : "";
+          return `<option value="${sk.id}"${selAttr}>${sk.name} (${st.star}성${aoeInfo})</option>`;
         }).join("");
         opts.push(`<optgroup label="[${catNames[catKey] || catKey}]">${inner}</optgroup>`);
       }
       sel.innerHTML = opts.join("");
-    }
-    if (document.activeElement !== sel) {
-      sel.value = state.autoSkillId || "none";
+      sel.value = curVal;
+    } else if (document.activeElement !== sel) {
+      sel.value = curVal;
     }
   }
 
@@ -2230,18 +2232,20 @@
     if (!sel) return;
     const list = Object.values(SKILLS).filter((sk) => sk.type === "qinggong" && state.skills[sk.id]?.unlocked);
     const sig = list.map((sk) => `${sk.id}:${state.skills[sk.id].star}`).join("|");
+    const curVal = state.activeQinggongId || "none";
     if (sig !== lastQgSelSig || sel.options.length === 0) {
       lastQgSelSig = sig;
-      const opts = [`<option value="none">사용 안 함</option>`];
+      const opts = [`<option value="none"${curVal === "none" ? " selected" : ""}>사용 안 함</option>`];
       for (const sk of list) {
         const st = state.skills[sk.id];
         const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
-        opts.push(`<option value="${sk.id}">${sk.name} (${st.star}성 · 회피+${Math.round((f.dodge || 0) * 100)}%)</option>`);
+        const selAttr = sk.id === curVal ? " selected" : "";
+        opts.push(`<option value="${sk.id}"${selAttr}>${sk.name} (${st.star}성 · 회피+${Math.round((f.dodge || 0) * 100)}%)</option>`);
       }
       sel.innerHTML = opts.join("");
-    }
-    if (document.activeElement !== sel) {
-      sel.value = state.activeQinggongId || "none";
+      sel.value = curVal;
+    } else if (document.activeElement !== sel) {
+      sel.value = curVal;
     }
   }
 
@@ -3544,6 +3548,7 @@
   document.getElementById("qinggong-select").addEventListener("change", (e) => {
     ensureAudio();
     toggleQinggongSkill(e.target.value);
+    e.target.blur();
     save(); renderHUD();
   });
   document.getElementById("auto-pot-select").addEventListener("change", (e) => {
@@ -3567,7 +3572,8 @@
     state.autoSkillId = e.target.value;
     const label = state.autoSkillId === "none" ? "평타만" : SKILLS[state.autoSkillId].name;
     log(`★ 자동무공 설정 변경: [${label}]`, "line-gold");
-    save();
+    e.target.blur();
+    save(); renderHUD();
   });
 
   const sfxBtn = document.getElementById("btn-sfx");
