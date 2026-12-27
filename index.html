@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v8.7 - 중복 차단·경지 제한·중복정리·밸런스 정밀 조율</title>
-  <link rel="stylesheet" href="./style.css?v=8.7" />
+  <title>무림의 꿈 v8.8 - 초반 무공 밸런스·자동사냥·신법 활성화</title>
+  <link rel="stylesheet" href="./style.css?v=8.8" />
 </head>
 <body>
 <div class="app">
@@ -15,7 +15,9 @@
       <span id="hdr-realm">삼류(三流)</span>
       <span id="hdr-silver">은량 180냥</span>
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
-      <span class="badge-ver">v8.7</span>
+      <span id="hdr-qg" class="badge-qg" style="display:none">초상비</span>
+      <span id="hdr-hunt" class="badge-hunt" style="display:none">자동사냥</span>
+      <span class="badge-ver">v8.8</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -66,7 +68,16 @@
           </div>
           <div class="select-row">
             <label><span>자동무공</span><select id="auto-skill-select"></select></label>
+            <label><span>신법(경공)</span><select id="qinggong-select"></select></label>
+            <label><span>자동물약</span><select id="auto-pot-select">
+              <option value="0">자동물약 끔</option>
+              <option value="30">기혈 30% 이하</option>
+              <option value="40" selected>기혈 40% 이하</option>
+              <option value="50">기혈 50% 이하</option>
+              <option value="60">기혈 60% 이하</option>
+            </select></label>
             <label><span>빠른이동</span><select id="quick-dest-select"></select></label>
+            <button id="btn-autohunt" type="button" class="btn-autohunt">🤖 자동사냥: OFF</button>
           </div>
           <div class="quest-line-mini" id="txt-quest">돌파 퀘스트 확인 중...</div>
         </div>
@@ -94,19 +105,18 @@
           <button id="dir-서" data-cmd="서">서</button>
           <button data-cmd="귀환" class="btn-home">🏠귀환</button>
           <button data-cmd="봐">봐</button><button data-cmd="공격">⚔️공격</button>
+          <button id="qbtn-autohunt" type="button" class="btn-hunt-mini">🤖자동사냥</button>
           <button data-cmd="차단" class="btn-warn">⚡차단</button>
           <button data-cmd="호신" class="btn-guard">🛡️호신</button>
           <button data-cmd="도망">도망</button>
           <button data-cmd="쉬어">쉬어</button><button data-cmd="일어나">일어나</button>
-          <button data-cmd="시전 매화">매화</button><button data-cmd="시전 천마">천마</button>
-          <button data-cmd="시전 운기">운기</button><button data-cmd="시전 진기 전체">광역진기</button>
-          <button data-cmd="시전 독고 전체">독고20체</button>
+          <div id="quick-skills" style="display:contents"></div>
           <button data-cmd="약">금창약</button><button data-cmd="백초">백초</button>
           <button data-cmd="돌파">돌파</button><button data-cmd="/비급 개방">비급개방</button>
         </div>
 
         <form class="input-bar" id="cmd-form">
-          <input id="cmd-input" type="text" autocomplete="off" placeholder="대화 취선노인, 전달 취선노인 백사주, 뒤져, 임무, 이동 만마혈전터, 지도" />
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="자동사냥, 자동물약 40, 신법 초상비, 대화 취선노인, 이동 저잣거리 2" />
           <button type="submit">전송</button>
         </form>
       </section>
@@ -140,8 +150,8 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (16종 무공, 기연 10편, 인물, 명령어)" />
-        <button class="on" data-gcat="skills">무공 대사전 (16종)</button>
+        <input id="guide-q" type="search" placeholder="안내서 검색 (20종 무공·신법, 기연 10편, 인물, 명령어)" />
+        <button class="on" data-gcat="skills">무공·신법 대사전 (20종)</button>
         <button data-gcat="commands">명령어 사전</button>
         <button data-gcat="npcs">인물·기연 (10편)</button>
         <button data-gcat="events">규칙·이벤트</button>
@@ -179,9 +189,9 @@
   </div>
 </div>
 
-<script src="./data_world.js?v=8.7"></script>
-<script src="./data_items.js?v=8.7"></script>
-<script src="./data_quests.js?v=8.7"></script>
-<script src="./engine.js?v=8.7"></script>
+<script src="./data_world.js?v=8.8"></script>
+<script src="./data_items.js?v=8.8"></script>
+<script src="./data_quests.js?v=8.8"></script>
+<script src="./engine.js?v=8.8"></script>
 </body>
 </html>

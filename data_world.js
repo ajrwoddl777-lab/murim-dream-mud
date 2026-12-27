@@ -1,6 +1,6 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v8.7";
+MURIM.APP_VERSION = "v8.8";
 MURIM.SAVE_KEY = "murim_dream_v8";
 MURIM.LEGACY_SAVE_KEY = "murim_dream_20rooms_v6";
 MURIM.OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
@@ -48,7 +48,7 @@ MURIM.MONSTERS = {
     ultName:"난타 몽둥이질", ultChance:0.12,
     drops:[
       { item:"금창약", chance:0.30 }, { item:"목검", chance:0.08 },
-      { item:"무명도복", chance:0.06 }, { item:"삼재검법비급", chance:0.045 }, { item:"일지관수비급", chance:0.04 }
+      { item:"무명도복", chance:0.06 }, { item:"삼재검법비급", chance:0.045 }, { item:"일지관수비급", chance:0.04 }, { item:"초상비비급", chance:0.04 }
     ]
   },
   brawler: {
@@ -56,7 +56,7 @@ MURIM.MONSTERS = {
     ultName:"주먹 연타", ultChance:0.13,
     drops:[
       { item:"금창약", chance:0.28 }, { item:"무명도복", chance:0.07 },
-      { item:"모시머리띠", chance:0.06 }, { item:"삼재검법비급", chance:0.04 }
+      { item:"모시머리띠", chance:0.06 }, { item:"삼재검법비급", chance:0.04 }, { item:"초상비비급", chance:0.04 }
     ]
   },
   street_thug: {
@@ -71,7 +71,7 @@ MURIM.MONSTERS = {
     name:"야생 멧돼지", tier:1, hp:195, atk:29, exp:62, silver:48, isBoss:false, aggressive:false, sound:"palm",
     ultName:"어금니 돌진", ultChance:0.14,
     drops:[
-      { item:"금창약", chance:0.26 }, { item:"청심단", chance:0.15 }, { item:"금강석아대", chance:0.04 }
+      { item:"금창약", chance:0.26 }, { item:"청심단", chance:0.15 }, { item:"금강석아대", chance:0.04 }, { item:"초상비비급", chance:0.04 }
     ]
   },
   wolf: {
@@ -84,7 +84,7 @@ MURIM.MONSTERS = {
     ultName:"흑풍 발도참", ultChance:0.18,
     drops:[
       { item:"금창약", chance:0.26 }, { item:"청심단", chance:0.16 }, { item:"철검", chance:0.05 },
-      { item:"경공신발", chance:0.04 }, { item:"화산매화검비급", chance:0.035 }, { item:"낙화유수비급", chance:0.035 }
+      { item:"경공신발", chance:0.04 }, { item:"화산매화검비급", chance:0.035 }, { item:"낙화유수비급", chance:0.035 }, { item:"답설무흔비급", chance:0.035 }
     ]
   },
   fort_scout: {
@@ -92,7 +92,7 @@ MURIM.MONSTERS = {
     ultName:"쾌검 견제", ultChance:0.19,
     drops:[
       { item:"청심단", chance:0.24 }, { item:"철검", chance:0.05 },
-      { item:"경공신발", chance:0.045 }, { item:"낙화유수비급", chance:0.04 }
+      { item:"경공신발", chance:0.045 }, { item:"낙화유수비급", chance:0.04 }, { item:"답설무흔비급", chance:0.035 }
     ]
   },
   venom_scout: {
@@ -108,7 +108,7 @@ MURIM.MONSTERS = {
     ultName:"철퇴 내려찍기", ultChance:0.21,
     drops:[
       { item:"청심단", chance:0.24 }, { item:"백초환", chance:0.08 },
-      { item:"철갑포", chance:0.045 }, { item:"천마장풍비급", chance:0.04 }
+      { item:"철갑포", chance:0.045 }, { item:"천마장풍비급", chance:0.04 }, { item:"귀영보비급", chance:0.035 }
     ]
   },
   assassin: {
@@ -116,7 +116,7 @@ MURIM.MONSTERS = {
     ultName:"암영 급소찌르기", ultChance:0.24,
     drops:[
       { item:"청심단", chance:0.22 }, { item:"호박노리개", chance:0.045 },
-      { item:"천마장풍비급", chance:0.04 }, { item:"탄지신공비급", chance:0.035 }
+      { item:"천마장풍비급", chance:0.04 }, { item:"탄지신공비급", chance:0.035 }, { item:"귀영보비급", chance:0.04 }
     ]
   },
   venom: {
@@ -141,7 +141,7 @@ MURIM.MONSTERS = {
     ultName:"검강 일섬", ultChance:0.24,
     drops:[
       { item:"백초환", chance:0.22 }, { item:"화산명검", chance:0.035 }, { item:"청홍갑", chance:0.035 },
-      { item:"달마삼검비급", chance:0.04 }, { item:"운기조식비급", chance:0.04 }
+      { item:"달마삼검비급", chance:0.04 }, { item:"운기조식비급", chance:0.04 }, { item:"답설무흔비급", chance:0.04 }
     ]
   },
   shade: {
@@ -149,7 +149,7 @@ MURIM.MONSTERS = {
     ultName:"영혼 잠식파", ultChance:0.23,
     drops:[
       { item:"백초환", chance:0.20 }, { item:"혈마도", chance:0.03 }, { item:"태극옥패", chance:0.025 },
-      { item:"흡성대법비급", chance:0.035 }, { item:"태극무극진기비급", chance:0.03 }
+      { item:"흡성대법비급", chance:0.035 }, { item:"태극무극진기비급", chance:0.03 }, { item:"능파미보비급", chance:0.025 }
     ]
   },
   blood_monk: {
@@ -157,7 +157,7 @@ MURIM.MONSTERS = {
     ultName:"혈마 대수인", ultChance:0.25,
     drops:[
       { item:"백초환", chance:0.24 }, { item:"음양속고구환단", chance:0.06 },
-      { item:"혈마도", chance:0.03 }, { item:"천마검비급", chance:0.035 }, { item:"강룡십팔장비급", chance:0.03 }
+      { item:"혈마도", chance:0.03 }, { item:"천마검비급", chance:0.035 }, { item:"강룡십팔장비급", chance:0.03 }, { item:"능파미보비급", chance:0.03 }
     ]
   },
   abyss_general: {
@@ -166,7 +166,7 @@ MURIM.MONSTERS = {
     drops:[
       { item:"백초환", chance:0.28 }, { item:"음양속고구환단", chance:0.08 },
       { item:"현천보갑", chance:0.03 }, { item:"태극옥패", chance:0.03 },
-      { item:"천마검비급", chance:0.04 }, { item:"독고구검비급", chance:0.035 }
+      { item:"천마검비급", chance:0.04 }, { item:"독고구검비급", chance:0.035 }, { item:"능파미보비급", chance:0.035 }
     ]
   },
   boss: {
@@ -174,7 +174,7 @@ MURIM.MONSTERS = {
     ultName:"천겁 멸세뢰", ultChance:0.32,
     drops:[
       { item:"천겁신검", chance:0.20 }, { item:"현천보갑", chance:0.18 },
-      { item:"강룡십팔장비급", chance:0.22 }, { item:"독고구검비급", chance:0.20 },
+      { item:"강룡십팔장비급", chance:0.22 }, { item:"독고구검비급", chance:0.20 }, { item:"능파미보비급", chance:0.18 },
       { item:"음양속고구환단", chance:0.45 }
     ]
   }
@@ -277,17 +277,23 @@ MURIM.GUIDE = {
     { name:"태극무극진기", side:"극의", grade:"특급·20체광역", desc:"음양 합일 진기. 10성 시 최대 20명 동시 타격!" },
     { name:"강룡십팔장", side:"전설", grade:"전설·20체광역", desc:"고금 제일의 장법. 최대 20명 동시 타격!" },
     { name:"독고구검", side:"전설", grade:"전설·20체광역", desc:"무초승유초의 극의. 최대 20명 동시 타격!" },
-    { name:"운기조식", side:"공용", grade:"회복 1~4식", desc:"비전투 전용 회복. 교전 중 시전 불가." }
+    { name:"운기조식", side:"공용", grade:"회복 1~4식", desc:"비전투 전용 회복. 교전 중 시전 불가." },
+    { name:"초상비", side:"공용", grade:"입문 신법", desc:"기본 해금 신법. 회피 +8~17%, 도망·귀환·경계유예 상승 (교전 틱당 내공 4~5)." },
+    { name:"답설무흔", side:"정파", grade:"중급 신법", desc:"정파 신법 비급. 회피 +12~22%, 경계유예 +1.5~2.1초 (교전 틱당 내공 6~7)." },
+    { name:"귀영보", side:"사파", grade:"중급 신법", desc:"사파 신법 비급. 회피 +14~24%, 도망 +14~22% (교전 틱당 내공 6~7)." },
+    { name:"능파미보", side:"전설", grade:"극의 신법", desc:"전설 신법 비급. 회피 +18~32%, 경계유예 +2.5초 (교전 틱당 내공 8~9)." }
   ],
   commands: [
     { name:"길찾기 / 즉시 이동", usage:"이동 <장소> | 가 <장소> | 지도", desc:"예: '이동 저잣거리 3', '이동 대나무숲 2', '이동 만마혈전터'. 최단 경로를 계산해 즉시 이동합니다(평상/경계중 가능)." },
-    { name:"자동무공 설정", usage:"자동무공 <무공명> | 자동무공 끔", desc:"실시간 교전 시 지정한 무공이 자동으로 연계 시전됩니다. (내공 25 이하일 땐 자동 평타 전환)" },
+    { name:"자동무공 / 자동사냥 / 자동물약", usage:"자동무공 <무공>, 자동사냥 [끔], 자동물약 <비율|끔>", desc:"자동사냥 시 현재 방에서 교전·운기조식·물약 복용·재출현 재진입을 자동 수행하며, 약품 소진+기혈 25% 이하 시 비상 귀환합니다." },
+    { name:"신법(경공) 운용", usage:"신법 <이름> | 신법 끔", desc:"토글형 신법으로 회피(최대 65%)·도망·비상 귀환·경계유예가 상승하며, 회피/도망 시 숙련도가 오릅니다. 내공 30 이하에선 자동 휴지됩니다." },
     { name:"귀환", usage:"귀환", desc:"낙양 객잔으로 즉시 귀환합니다. (실시간교전 중엔 내공 20 소모, 75% 확률 비상 귀환)" },
     { name:"실시간 공방 / 차단 / 호신", usage:"공격, 시전 <무공>, 차단, 호신, 도망", desc:"경계 유예(3.5초) 중에는 싸우지 않고 이동·대화·뒤져가 가능합니다." },
     { name:"대화 / 전달 / 뒤져 / 임무", usage:"대화 [NPC], 전달 <NPC> <물품>, 뒤져, 임무", desc:"NPC와 대화해 기연을 받고, 요구 물품을 전하거나 숨겨진 장소를 뒤져 단서를 찾으세요." },
     { name:"장비 / 비급 / 중복정리 / 보험", usage:"입어/벗어, 연독, 판매 <품명> [수량|전체], 중복정리", desc:"10성 만렙 비급 연독과 동일 장비 재착용이 차단되며, 회춘당 [중복정리]로 여분 장비·만렙 비급을 일괄 판매합니다." }
   ],
   events: [
+    { name:"v8.8 초반 무공 밸런스 · 자동사냥 · 신법(경공)", meta:"자동물약 · 동적 무공 바", desc:"새 게임은 삼재검법·운기조식·초상비로 시작하며, 매화/천마/진기는 비급·기연으로 해금합니다. 자동사냥(+자동물약 40%·위험 시 비상 귀환), 토글형 신법 4종, 해금 무공 동적 빠른 버튼을 지원합니다." },
     { name:"v8.7 중복 차단 · 경지 제한 · 밸런스 정밀 조율", meta:"T7 심연 마장 · 최소 관통", desc:"10성 만렙 비급 연독과 동일 장비 재착용을 차단하고, 장비 경지 제한(reqRealm)과 전당포 [중복정리] 일괄판매를 추가했습니다. T0~T8 몬스터 수치를 단조 증가로 재조정하고 최소 관통 비율(12~25%)을 적용해 후반 전투 긴장감을 보강했습니다." },
     { name:"v8.6 단계별 사냥터 (31방) & 경계 유예", meta:"리젠 선공 · 흔들림 제거", desc:"저잣거리 1→2→3→4, 창랑 대나무숲 1~4, 촉중 입구 1→협곡 2, 흑풍채 산채 1→내성 2, 종남 절벽 1→설선 2로 난이도가 완만히 오릅니다. 선공몹은 3.5초 경계 유예를 주며, 2단계 이상 낮은 일반 선공몹은 기세에 눌려 덤비지 않습니다. 적 리젠 시 자동 감시·재선공하며 화면 흔들림을 제거했습니다." },
     { name:"v8.5 와이드 3열 UI & 기연 10편 완성", meta:"생동감 광역 로그", desc:"PC 와이드 화면의 양옆 여백을 캐릭터/장비/소지품/임무(좌)와 상시 지도/현장 브리핑(우)으로 채웠으며, 기연 시나리오가 총 10편으로 확장되었습니다." },

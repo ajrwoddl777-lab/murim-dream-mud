@@ -175,6 +175,9 @@
       insuranceSilver: 0,
       insuranceCount: 0,
       autoSkillId: "samjae_sword",
+      activeQinggongId: "chosangbi",
+      autoHunt: false,
+      autoPotionPct: 40,
       fsm: "IDLE",
       equip: { weapon:null, armor:null, helm:null, boots:null, acc:null },
       inventory: { 금창약:3, 청심단:1 },
@@ -214,7 +217,14 @@
     }
     const roomId = ROOMS[p.roomId] ? p.roomId : d.roomId;
     const realmId = Math.max(0, Math.min(REALMS.length - 1, Number(p.realmId) || 0));
-    const autoSkillId = p.autoSkillId === "none" || (SKILLS[p.autoSkillId] && sk[p.autoSkillId]?.unlocked) ? p.autoSkillId : "samjae_sword";
+    const autoSkillId = p.autoSkillId === "none" || (SKILLS[p.autoSkillId] && sk[p.autoSkillId]?.unlocked && SKILLS[p.autoSkillId].type !== "heal" && SKILLS[p.autoSkillId].type !== "qinggong") ? p.autoSkillId : "samjae_sword";
+    let activeQinggongId = "none";
+    if (p.activeQinggongId === undefined) {
+      activeQinggongId = sk.chosangbi?.unlocked ? "chosangbi" : "none";
+    } else if (p.activeQinggongId !== "none" && SKILLS[p.activeQinggongId]?.type === "qinggong" && sk[p.activeQinggongId]?.unlocked) {
+      activeQinggongId = p.activeQinggongId;
+    }
+    const autoPotionPct = p.autoPotionPct === undefined ? 40 : Math.max(0, Math.min(80, Math.round(Number(p.autoPotionPct) || 0)));
 
     const merged = {
       ...d,
@@ -228,6 +238,9 @@
       insuranceSilver: Math.max(0, Number(p.insuranceSilver) || 0),
       insuranceCount: Math.max(0, Number(p.insuranceCount) || 0),
       autoSkillId,
+      activeQinggongId,
+      autoHunt: false,
+      autoPotionPct,
       fsm: "IDLE",
       sect: SECTS[p.sect] ? p.sect : "none",
       visitedRooms: Array.isArray(p.visitedRooms) && p.visitedRooms.length ? p.visitedRooms.filter((id) => ROOMS[id]) : [roomId],
@@ -246,6 +259,28 @@
     return merged;
   }
 
+  let qinggongSuspended = false;
+  function getQinggongInfo(st, ignoreSuspend = false) {
+    const id = st?.activeQinggongId;
+    if (!id || id === "none") return null;
+    const sk = SKILLS[id];
+    const skSt = st.skills?.[id];
+    if (!sk || sk.type !== "qinggong" || !skSt?.unlocked) return null;
+    if (!ignoreSuspend && state && st === state && qinggongSuspended) return null;
+    const forms = unlockedForms(sk, skSt.star);
+    const form = forms[forms.length - 1] || sk.forms[0];
+    const sect = SECTS[st.sect] || SECTS.none;
+    const alignMult = (sk.align === sect.side || sk.align === "both") ? 1.15 : 1.0;
+    return {
+      sk, skSt, form,
+      dodge: (form.dodge || 0) * alignMult,
+      flee: form.flee || 0,
+      recall: form.recall || 0,
+      graceMs: form.graceMs || 0,
+      mpCost: form.mp ?? sk.mpCost ?? 4
+    };
+  }
+
   function calcStats(st) {
     const realm = REALMS[st.realmId] || REALMS[0];
     let maxHp = realm.maxHp + (st.permHp || 0);
@@ -262,10 +297,14 @@
       maxMp += it.maxMp || 0;
       dodge += it.dodge || 0;
     }
-    return { maxHp, maxMp, atk, def, dodge: Math.min(0.45, dodge) };
+    const qg = getQinggongInfo(st);
+    const maxDodge = qg ? 0.65 : 0.45;
+    if (qg) dodge += qg.dodge;
+    return { maxHp, maxMp, atk, def, dodge: Math.min(maxDodge, dodge), qgActive: !!qg };
   }
 
-  let state = (() => {
+  let state = null;
+  state = (() => {
     try {
       const v8 = localStorage.getItem(SAVE_KEY);
       if (v8) return mergeSave(JSON.parse(v8));
@@ -288,6 +327,9 @@
   let activeLeftTab = "quests"; // quests | equip | bag
   let lastAutoSelSig = "";
   let lastDestSelSig = "";
+  let lastQgSelSig = "";
+  let lastQuickSkillSig = "";
+  let autoHuntTimer = null;
 
   // ---------- 시차 공방 큐 & 세션 관리 ----------
   let combatSessionId = 0;
@@ -397,7 +439,7 @@
     graceTimer = setTimeout(() => {
       if (sid !== graceSessionId || state.roomId !== roomSnap || state.fsm !== "GRACE" || isOverlayBlockingAggro()) return;
       engageAggroFromGrace(roomSnap);
-    }, 5500);
+    }, Math.max(5500, getEffectiveGraceMs() + 1500));
   }
 
   function engageAggroFromGrace(roomId) {
@@ -452,15 +494,19 @@
 
     const targets = eligible.slice(0, 2);
     state.fsm = "GRACE";
+    const gMs = getEffectiveGraceMs();
+    const gSec = (gMs / 1000).toFixed(1);
+    const qg = getQinggongInfo(state);
+    const qgNote = qg ? ` (${qg.sk.name} 보정)` : "";
     const reasonTag = reason === "respawn" ? "리젠 경계" : "경계 유예";
-    log(`⚠️ [${reasonTag} 3.5초] 선공 적(${targets.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ")})이 당신을 주시합니다! 지금 이동·대화·뒤져를 하면 싸우지 않고 지나갈 수 있습니다.`, "line-warn");
+    log(`⚠️ [${reasonTag} ${gSec}초${qgNote}] 선공 적(${targets.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ")})이 당신을 주시합니다! 지금 이동·대화·뒤져를 하면 싸우지 않고 지나갈 수 있습니다.`, "line-warn");
     if (graceTimer) clearTimeout(graceTimer);
     const sid = ++graceSessionId;
     const roomSnap = roomId;
     graceTimer = setTimeout(() => {
       if (sid !== graceSessionId || state.roomId !== roomSnap || state.fsm !== "GRACE" || isOverlayBlockingAggro()) return;
       engageAggroFromGrace(roomSnap);
-    }, AGGRO_GRACE_MS);
+    }, gMs);
   }
 
   function startRespawnWatcher() {
@@ -476,7 +522,11 @@
         log(`↺ [재출현] ${res.names.join(", ")}이(가) 다시 나타났습니다!`, "line-combat");
       }
       if (state.fsm !== "COMBAT" && !isOverlayBlockingAggro()) {
-        evaluateRoomAggro(state.roomId, "respawn");
+        if (state.autoHunt) {
+          setTimeout(() => { if (state.autoHunt) { runAutoHuntTick(); renderHUD(); save(); } }, 350);
+        } else {
+          evaluateRoomAggro(state.roomId, "respawn");
+        }
       }
       renderHUD();
     }, 1500);
@@ -568,6 +618,259 @@
     });
     if (!chunks.length) return `<div class="stat-diff"><span class="diff-eq">능력치 변동 없음</span></div>`;
     return `<div class="stat-diff"><span class="line-muted">${cur ? `대비(${escapeXml(curName)}):` : "미착용 대비:"}</span>${chunks.join("")}</div>`;
+  }
+
+
+  // ---------- v8.8 신법(경공) · 자동물약 · 자동사냥 엔진 ----------
+  function tryResumeQinggong() {
+    if (!qinggongSuspended) return;
+    const qg = getQinggongInfo(state, true);
+    if (!qg) { qinggongSuspended = false; return; }
+    if (state.mp >= qg.mpCost + 30) {
+      qinggongSuspended = false;
+      log(`🌬️ 내공이 회복되어 신법 [${qg.sk.name}] 운행이 다시 이어집니다!`, "line-heal");
+    }
+  }
+
+  function consumeQinggongMpForCycle() {
+    const qg = getQinggongInfo(state, true);
+    if (!qg) { qinggongSuspended = false; return; }
+    if (state.mp >= qg.mpCost + 30) {
+      state.mp -= qg.mpCost;
+      if (qinggongSuspended) {
+        qinggongSuspended = false;
+        log(`🌬️ 신법 [${qg.sk.name}] 운행을 재개했습니다.`, "line-heal");
+      }
+    } else if (!qinggongSuspended) {
+      qinggongSuspended = true;
+      log(`⚠️ 내공이 30 이하로 내려가 [${qg.sk.name}] 운행이 잠시 중단됩니다. (회복 시 자동 재개)`, "line-warn");
+    }
+  }
+
+  function toggleQinggongSkill(id) {
+    if (!id || id === "none" || id === "끔" || id === "해제") {
+      if (state.activeQinggongId === "none") return log("이미 신법을 끄고 있습니다.", "line-muted");
+      state.activeQinggongId = "none";
+      qinggongSuspended = false;
+      log("신법 운행을 해제했습니다. (회피·이탈 보정 종료)", "line-muted");
+      return;
+    }
+    const sk = SKILLS[id];
+    const skSt = state.skills[id];
+    if (!sk || sk.type !== "qinggong") return log("신법(경공) 무공이 아닙니다.", "line-muted");
+    if (!skSt?.unlocked) return log(`[${sk.name}]은(는) 아직 익히지 못했습니다. 비급을 얻어 '연독'하세요.`, "line-muted");
+    if (state.activeQinggongId === id) {
+      state.activeQinggongId = "none";
+      qinggongSuspended = false;
+      log(`신법 [${sk.name}] 운행을 껐습니다.`, "line-muted");
+      return;
+    }
+    state.activeQinggongId = id;
+    qinggongSuspended = false;
+    const qg = getQinggongInfo(state, true);
+    if (state.mp < qg.mpCost + 30) {
+      qinggongSuspended = true;
+      log(`🌬️ 신법을 [${sk.name}](으)로 설정했습니다. (현재 내공이 부족해 회복 시 자동 발동)`, "line-warn");
+    } else {
+      playSfx("guard");
+      log(`🌬️ 신법 [${sk.name} · ${qg.form.name}] 활성화! (회피 +${Math.round(qg.dodge * 100)}%, 도망 +${Math.round(qg.flee * 100)}%, 경계유예 +${(qg.graceMs / 1000).toFixed(1)}초, 교전당 내공 ${qg.mpCost})`, "line-heal");
+    }
+  }
+
+  function getEffectiveGraceMs() {
+    const qg = getQinggongInfo(state);
+    return AGGRO_GRACE_MS + (qg ? qg.graceMs : 0);
+  }
+
+  function getMedicineCount() {
+    return (state.inventory["금창약"] || 0) + (state.inventory["청심단"] || 0) + (state.inventory["백초환"] || 0);
+  }
+
+  function pickBestMedicine(hpDeficit, mpNeeded = false) {
+    const has = (n) => (state.inventory[n] || 0) > 0;
+    if (mpNeeded && has("청심단")) return "청심단";
+    if (hpDeficit >= 320 && has("백초환")) return "백초환";
+    if (hpDeficit >= 140 && state.realmId >= 2 && has("백초환") && !has("금창약")) return "백초환";
+    if (has("금창약")) return "금창약";
+    if (has("청심단")) return "청심단";
+    if (has("백초환")) return "백초환";
+    return null;
+  }
+
+  function canUseHealSkillNow() {
+    if (state.fsm === "COMBAT" || state.fsm === "REST") return false;
+    const h = state.skills.basic_qigong;
+    if (!h?.unlocked) return false;
+    return ((cooldowns.basic_qigong || 0) - Date.now()) <= 0;
+  }
+
+  function triggerEmergencyAutoRecall(reason) {
+    log(`🚨 [자동사냥 위험 감지] ${reason} 비상 귀환을 시도합니다!`, "line-warn");
+    stopAutoHunt("");
+    useRecall(true);
+  }
+
+  function checkAutoPotion(inCombat = true) {
+    if (!state.autoPotionPct || state.autoPotionPct <= 0) return false;
+    const st = calcStats(state);
+    const hpPct = (state.hp / Math.max(1, st.maxHp)) * 100;
+    if (hpPct > state.autoPotionPct) return false;
+
+    const deficit = st.maxHp - state.hp;
+    const med = pickBestMedicine(deficit, false);
+    if (med) {
+      log(`💊 [자동물약] 기혈 ${Math.round(hpPct)}% → ${med} 자동 복용!`, "line-heal");
+      useItem(med);
+      return true;
+    }
+    if (inCombat && state.autoHunt && hpPct <= 25) {
+      triggerEmergencyAutoRecall("기혈이 25% 이하이고 회복 약품이 없습니다!");
+      return true;
+    }
+    return false;
+  }
+
+  function stopAutoHunt(reason = "") {
+    const wasOn = state.autoHunt || !!autoHuntTimer;
+    state.autoHunt = false;
+    if (autoHuntTimer) { clearInterval(autoHuntTimer); autoHuntTimer = null; }
+    if (wasOn && reason) {
+      log(`🤖 [자동사냥 종료] ${reason}`, "line-muted");
+    }
+  }
+
+  function executeAutoHuntEngage() {
+    const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
+    if (!alive.length) return;
+    const autoId = state.autoSkillId;
+    const autoSk = autoId && autoId !== "none" ? SKILLS[autoId] : null;
+    const autoSt = autoSk ? state.skills[autoId] : null;
+
+    if (autoSk && autoSt?.unlocked && autoSk.type !== "heal" && autoSk.type !== "qinggong") {
+      const forms = unlockedForms(autoSk, autoSt.star);
+      const nextForm = forms[autoSt.formCursor % forms.length] || forms[0];
+      const mpNeed = nextForm.mp ?? autoSk.mpCost;
+      const cdRem = (cooldowns[autoSk.id] || 0) - Date.now();
+      if (cdRem <= 0 && state.mp >= mpNeed + 25) {
+        castSkill(autoSk.name, true);
+        return;
+      }
+    }
+    // 내공 부족/쿨타임/평타 설정 시 평타로 바로 교전 시작
+    const pStats = calcStats(state);
+    const sect = SECTS[state.sect] || SECTS.none;
+    const target = alive[0];
+    const tm = MONSTERS[target.mId];
+    const weaponName = state.equip.weapon || "맨손";
+    const isCrit = Math.random() < 0.16;
+    const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * (isCrit ? 1.75 : 1.0)));
+    target.hp = Math.max(0, target.hp - baseAuto);
+    const inten = describeIntensity(baseAuto, tm.hp);
+    const sfxType = state.equip.weapon ? "sword" : "palm";
+    startCombat(1000);
+    if (isCrit) {
+      playSfx("crit"); triggerEffect("flash-gold");
+      log(`💥 [자동사냥·치명타!] ${weaponName}으로 ${target.slot}.${tm.name}${josa(tm.name, ["을", "를"])} ${inten.label} 후려쳤습니다! ${pick(SOUND_POOL[sfxType])} (-${baseAuto})`, "line-gold");
+    } else {
+      playSfx(sfxType);
+      log(`🤖 [자동사냥·평타] ${weaponName}으로 ${target.slot}.${tm.name}${josa(tm.name, ["을", "를"])} ${inten.label} 때렸습니다. ${pick(SOUND_POOL[sfxType])} (-${baseAuto})`, inten.cls);
+    }
+    if (target.hp === 0) processMobDeath(target, tm, false);
+    finishCombatIfCleared(state.roomId);
+  }
+
+  function runAutoHuntTick() {
+    if (!state.autoHunt) return;
+    if (isOverlayBlockingAggro()) return;
+    const r = ROOMS[state.roomId];
+    if (!r || r.safe) {
+      stopAutoHunt("안전지역에서는 자동사냥이 중단됩니다.");
+      renderHUD(); save();
+      return;
+    }
+
+    if (state.fsm === "COMBAT") {
+      checkAutoPotion(true);
+      return;
+    }
+    if (state.fsm === "REST") {
+      stopRest();
+    }
+
+    const st = calcStats(state);
+    const hpPct = (state.hp / Math.max(1, st.maxHp)) * 100;
+    const mpPct = (state.mp / Math.max(1, st.maxMp)) * 100;
+
+    // 1. 위험 체력 방어
+    if (hpPct <= 25) {
+      const med = pickBestMedicine(st.maxHp - state.hp, false);
+      if (med) {
+        log(`💊 [자동물약] 위험 기혈 ${Math.round(hpPct)}% → ${med} 자동 복용!`, "line-heal");
+        useItem(med);
+        renderHUD(); save();
+        return;
+      }
+      if (canUseHealSkillNow()) {
+        castSkill("운기조식", true);
+        renderHUD(); save();
+        return;
+      }
+      triggerEmergencyAutoRecall("기혈이 25% 이하이고 회복 수단이 없습니다!");
+      renderHUD(); save();
+      return;
+    }
+
+    // 2. 전투 전 정비 (기혈 75% 미만 또는 내공 45% 미만)
+    if (hpPct < 75 || mpPct < 45) {
+      if (canUseHealSkillNow()) {
+        castSkill("운기조식", true);
+        renderHUD(); save();
+        return;
+      }
+      if (hpPct < 55) {
+        const med = pickBestMedicine(st.maxHp - state.hp, false);
+        if (med) {
+          log(`💊 [자동사냥·정비] 기혈 ${Math.round(hpPct)}% → ${med} 복용!`, "line-heal");
+          useItem(med);
+          renderHUD(); save();
+          return;
+        }
+      } else if (mpPct < 30 && (state.inventory["청심단"] || 0) > 0) {
+        log(`💊 [자동사냥·정비] 내공 ${Math.round(mpPct)}% → 청심단 복용!`, "line-heal");
+        useItem("청심단");
+        renderHUD(); save();
+        return;
+      }
+      // 운기조식 쿨타임 대기 중이면 다음 틱 재시도
+      if (state.skills.basic_qigong?.unlocked && hpPct < 70) return;
+    }
+
+    // 3. 살아있는 적 교전 돌입
+    const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
+    if (alive.length) {
+      executeAutoHuntEngage();
+      renderHUD(); save();
+    }
+  }
+
+  function startAutoHunt() {
+    const r = ROOMS[state.roomId];
+    if (!r || r.safe) {
+      return log("안전지역에서는 자동사냥을 켤 수 없습니다. 사냥터로 이동한 뒤 다시 시도하세요.", "line-muted");
+    }
+    if (state.autoHunt && autoHuntTimer) {
+      return log("이미 자동사냥 중입니다. ('자동사냥 끔'으로 중지)", "line-muted");
+    }
+    state.autoHunt = true;
+    log(`🤖 [자동사냥 시작] ${r.name}에서 교전·회복·재출현 공략을 자동 수행합니다! (자동물약 ${state.autoPotionPct ? `${state.autoPotionPct}% 이하` : "끔"}, 위험 시 비상 귀환)`, "line-heal");
+    if (autoHuntTimer) clearInterval(autoHuntTimer);
+    autoHuntTimer = setInterval(runAutoHuntTick, 1200);
+    runAutoHuntTick();
+  }
+
+  function toggleAutoHunt() {
+    if (state.autoHunt) stopAutoHunt("수동으로 중지했습니다.");
+    else startAutoHunt();
   }
 
   function isScrollMaxed(itemName) {
@@ -905,6 +1208,7 @@
       log("쉬는 중에는 이동할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
       return false;
     }
+    stopAutoHunt("지역 이동으로 자동사냥을 종료했습니다.");
     clearAggroGrace();
     return true;
   }
@@ -1144,6 +1448,7 @@
   }
 
   function openFullMap() {
+    stopAutoHunt("전체 지도 열람으로 자동사냥을 잠시 중단했습니다.");
     clearAggroGrace();
     document.getElementById("map-modal").classList.add("on");
     renderFullMap();
@@ -1459,7 +1764,7 @@
   function renderAutoSkillSelect() {
     const sel = document.getElementById("auto-skill-select");
     if (!sel) return;
-    const unlockedList = Object.values(SKILLS).filter((sk) => sk.type !== "heal" && state.skills[sk.id]?.unlocked);
+    const unlockedList = Object.values(SKILLS).filter((sk) => sk.type !== "heal" && sk.type !== "qinggong" && state.skills[sk.id]?.unlocked);
     const sig = unlockedList.map((sk) => `${sk.id}:${state.skills[sk.id].star}`).join("|");
     if (sig !== lastAutoSelSig || sel.options.length === 0) {
       lastAutoSelSig = sig;
@@ -1473,6 +1778,70 @@
     if (document.activeElement !== sel) {
       sel.value = state.autoSkillId || "none";
     }
+  }
+
+
+  function renderQinggongSelect() {
+    const sel = document.getElementById("qinggong-select");
+    if (!sel) return;
+    const list = Object.values(SKILLS).filter((sk) => sk.type === "qinggong" && state.skills[sk.id]?.unlocked);
+    const sig = list.map((sk) => `${sk.id}:${state.skills[sk.id].star}`).join("|");
+    if (sig !== lastQgSelSig || sel.options.length === 0) {
+      lastQgSelSig = sig;
+      const opts = [`<option value="none">사용 안 함</option>`];
+      for (const sk of list) {
+        const st = state.skills[sk.id];
+        const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
+        opts.push(`<option value="${sk.id}">${sk.name} (${st.star}성 · 회피+${Math.round((f.dodge || 0) * 100)}%)</option>`);
+      }
+      sel.innerHTML = opts.join("");
+    }
+    if (document.activeElement !== sel) {
+      sel.value = state.activeQinggongId || "none";
+    }
+  }
+
+  function renderQuickSkillButtons() {
+    const box = document.getElementById("quick-skills");
+    if (!box) return;
+    const attackBuffList = Object.values(SKILLS).filter((sk) =>
+      (sk.type === "attack" || sk.type === "buff" || sk.type === "drain") && state.skills[sk.id]?.unlocked
+    );
+    // Prioritize autoSkillId first, then highest star / later skills
+    attackBuffList.sort((a, b) => {
+      if (a.id === state.autoSkillId) return -1;
+      if (b.id === state.autoSkillId) return 1;
+      return (state.skills[b.id].star - state.skills[a.id].star);
+    });
+    const pickedAtk = attackBuffList.slice(0, 4);
+    const hasHeal = !!state.skills.basic_qigong?.unlocked;
+    const activeQgId = state.activeQinggongId;
+    const qgBtnSkill = (activeQgId && activeQgId !== "none" && state.skills[activeQgId]?.unlocked)
+      ? SKILLS[activeQgId]
+      : (state.skills.chosangbi?.unlocked ? SKILLS.chosangbi : null);
+
+    const sig = pickedAtk.map((s) => `${s.id}:${state.skills[s.id].star}`).join(",")
+      + `|h:${hasHeal ? 1 : 0}|q:${qgBtnSkill ? qgBtnSkill.id : "none"}|qa:${activeQgId}|qs:${qinggongSuspended ? 1 : 0}`;
+    if (sig === lastQuickSkillSig) return;
+    lastQuickSkillSig = sig;
+
+    const btns = [];
+    pickedAtk.forEach((sk) => {
+      const shortName = sk.aliases?.[0] || sk.name.slice(0, 2);
+      btns.push(`<button type="button" class="btn-qskill" data-qcmd="시전 ${escapeXml(sk.name)}" title="${escapeXml(sk.name)}">${escapeXml(shortName)}</button>`);
+    });
+    if (hasHeal) {
+      btns.push(`<button type="button" class="btn-qskill-heal" data-qcmd="시전 운기조식" title="운기조식">운기</button>`);
+    }
+    if (qgBtnSkill) {
+      const isOn = state.activeQinggongId === qgBtnSkill.id && !qinggongSuspended;
+      const lbl = qgBtnSkill.aliases?.[0] || qgBtnSkill.name.slice(0, 3);
+      btns.push(`<button type="button" class="btn-qskill-qg${isOn ? " on" : ""}" data-qcmd="신법 ${escapeXml(qgBtnSkill.name)}" title="신법 ${escapeXml(qgBtnSkill.name)} 토글">${escapeXml(lbl)}</button>`);
+    }
+    box.innerHTML = btns.join("");
+    box.querySelectorAll("[data-qcmd]").forEach((b) =>
+      b.addEventListener("click", () => exec(b.dataset.qcmd))
+    );
   }
 
   function getQuestStatus() {
@@ -1528,7 +1897,37 @@
     document.getElementById("txt-quest").textContent = getQuestStatus();
     document.getElementById("txt-coord").textContent = `${REGIONS[r.region].name} · ${r.name}`;
 
+    const huntHdr = document.getElementById("hdr-hunt");
+    if (huntHdr) huntHdr.style.display = state.autoHunt ? "" : "none";
+    const qgHdr = document.getElementById("hdr-qg");
+    if (qgHdr) {
+      const qgRaw = getQinggongInfo(state, true);
+      if (qgRaw) {
+        qgHdr.style.display = "";
+        qgHdr.textContent = qinggongSuspended ? `${qgRaw.sk.name}(대기)` : qgRaw.sk.name;
+        qgHdr.className = qinggongSuspended ? "badge-qg paused" : "badge-qg";
+      } else {
+        qgHdr.style.display = "none";
+      }
+    }
+    const huntBtn = document.getElementById("btn-autohunt");
+    if (huntBtn) {
+      huntBtn.classList.toggle("on", !!state.autoHunt);
+      huntBtn.textContent = state.autoHunt ? "🤖 자동사냥: ON (중지)" : "🤖 자동사냥: OFF";
+    }
+    const qHuntBtn = document.getElementById("qbtn-autohunt");
+    if (qHuntBtn) {
+      qHuntBtn.classList.toggle("on", !!state.autoHunt);
+      qHuntBtn.textContent = state.autoHunt ? "🤖사냥중" : "🤖자동사냥";
+    }
+    const potSel = document.getElementById("auto-pot-select");
+    if (potSel && document.activeElement !== potSel) {
+      potSel.value = String(state.autoPotionPct ?? 40);
+    }
+
     renderAutoSkillSelect();
+    renderQinggongSelect();
+    renderQuickSkillButtons();
     renderQuickDestSelect();
     updateDirButtons();
     renderSideMap();
@@ -1537,6 +1936,7 @@
   }
 
   function handlePlayerDeath() {
+    stopAutoHunt("쓰러져서 자동사냥이 중단되었습니다.");
     stopRest();
     stopCombat();
     guardUntil = 0;
@@ -1715,6 +2115,7 @@
       }
       state.hp = Math.max(0, state.hp - dmg);
       if (state.hp <= 0) handlePlayerDeath();
+      else checkAutoPotion(true);
       return;
     }
 
@@ -1727,7 +2128,13 @@
 
     const part = pick(PARTS);
     if (Math.random() < pStats.dodge) {
-      log(`${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${part}${josa(part, ["을", "를"])} 노렸으나 ${pick(SOUND_POOL.miss)} 피했습니다!`, "line-miss");
+      const qg = getQinggongInfo(state);
+      if (qg) {
+        log(`🌬️ ${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${part}${josa(part, ["을", "를"])} 노렸으나 ${qg.sk.name}(${qg.form.name})로 ${qg.form.text} 피했습니다!`, "line-miss");
+        gainMastery(qg.sk.id, 12);
+      } else {
+        log(`${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${part}${josa(part, ["을", "를"])} 노렸으나 ${pick(SOUND_POOL.miss)} 피했습니다!`, "line-miss");
+      }
       return;
     }
     const mult = m.isBoss && e.phase2 ? 0.58 : 0.36;
@@ -1746,6 +2153,7 @@
     log(`${tag}${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${eSfx} ${part}${josa(part, ["을", "를"])} ${eInten.label} 때렸습니다! (HP -${dmg})`, m.isBoss && e.phase2 ? "line-purple" : eInten.cls);
 
     if (state.hp <= 0) handlePlayerDeath();
+    else checkAutoPotion(true);
   }
 
   // ---------- 시차 실시간 공방 사이클 ----------
@@ -1753,6 +2161,10 @@
     if (state.fsm !== "COMBAT") return;
     const roomId = state.roomId;
     if (finishCombatIfCleared(roomId)) { renderHUD(); save(); return; }
+
+    consumeQinggongMpForCycle();
+    checkAutoPotion(true);
+    if (state.fsm !== "COMBAT") { renderHUD(); save(); return; }
 
     const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
     const autoId = state.autoSkillId;
@@ -1856,19 +2268,23 @@
     log("🛡️ [호신강기 전개!] 4초 동안 받는 피해가 크게 줄어듭니다!", "line-heal");
   }
 
-  function useRecall() {
+  function useRecall(fromEmergency = false) {
     if (state.roomId === "ly_inn") return log("이미 낙양 객잔에 있습니다.", "line-muted");
+    if (!fromEmergency) stopAutoHunt("귀환으로 자동사냥을 종료했습니다.");
     if (state.fsm === "COMBAT") {
-      if (state.mp < 20) return log("교전 중 비상 귀환에는 내공 20이 필요합니다.", "line-combat");
+      if (state.mp < 20) return log("교전 중 비상 귀환에는 내공 20이 필요합니다. (직접 '도망' 또는 약 복용 필요)", "line-combat");
       state.mp -= 20;
-      if (Math.random() < 0.75) {
+      const qg = getQinggongInfo(state);
+      const chance = Math.min(0.95, 0.75 + (qg ? qg.recall : 0));
+      if (Math.random() < chance) {
         stopCombat();
         state.roomId = "ly_inn";
+        if (qg) gainMastery(qg.sk.id, 18);
         playSfx("heal");
-        log("🌀 [비상 귀환 성공!] 허공을 가르는 귀환진과 함께 낙양 객잔으로 복귀했습니다!", "line-gold");
+        log(`🌀 [비상 귀환 성공!${qg ? ` · ${qg.sk.name}` : ""}] 허공을 가르는 귀환진과 함께 낙양 객잔으로 복귀했습니다!`, "line-gold");
         describeRoom(false);
       } else {
-        log("✖ 적의 살기에 방해받아 비상 귀환이 실패했습니다!", "line-combat");
+        log("✖ 적의 살기에 방해받아 비상 귀환이 실패했습니다! 직접 대응하세요.", "line-combat");
       }
       return;
     }
@@ -1889,6 +2305,7 @@
 
     const st = state.skills[sk.id];
     if (!st || !st.unlocked) return log(`[${sk.name}]은(는) 아직 익히지 못했습니다. 비급을 얻어 '연독'하세요.`, "line-muted");
+    if (sk.type === "qinggong") { toggleQinggongSkill(sk.id); return; }
 
     if (sk.type === "heal" && state.fsm === "COMBAT") {
       return log("✖ 교전 중에는 기맥이 흐트러져 운기조식을 펼칠 수 없습니다! 약을 먹거나 '도망'/'귀환'하세요.", "line-combat");
@@ -1913,6 +2330,11 @@
     state.mp -= mpCost;
     cooldowns[sk.id] = now + sk.cooldownMs;
 
+    if (sk.type === "qinggong") {
+      toggleQinggongSkill(sk.id);
+      return;
+    }
+
     if (sk.type === "heal") {
       const mult = sect.healMult * (st.star >= 10 ? 1.15 : st.star >= 6 ? 1.05 : 1.0);
       const hpG = Math.round((form.hp + st.star * 10) * mult);
@@ -1922,6 +2344,7 @@
       gainMastery(sk.id, 24);
       playSfx("heal");
       log(`${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL.qi)}! (기혈 +${hpG}, 내공 +${mpG})`, "line-heal");
+      tryResumeQinggong();
       return;
     }
 
@@ -2049,6 +2472,7 @@
       const mpAdd = Math.min(pStats.maxMp - state.mp, Math.round(totalDrain * 0.4));
       state.hp += hpAdd; state.mp += mpAdd;
       log(`  ✦ [흡성 흡수] 기혈 +${hpAdd}, 내공 +${mpAdd} 흡수!`, "line-heal");
+      tryResumeQinggong();
     }
 
     finishCombatIfCleared(roomId);
@@ -2067,6 +2491,7 @@
       state.mp = Math.min(pStats.maxMp, state.mp + mpG);
       playSfx("heal");
       log(`${name} 복용! 음음음— 기혈 +${hpG}, 내공 +${mpG}`, "line-heal");
+      tryResumeQinggong();
     } else if (it.type === "elixir") {
       removeItem(name, 1);
       state.permHp += it.permHp || 0; state.permMp += it.permMp || 0;
@@ -2138,12 +2563,16 @@
     if (!chosenDir) return log("도망칠 출구가 없습니다!", "line-combat");
 
     const pStats = calcStats(state);
-    if (Math.random() < Math.min(0.88, 0.58 + pStats.dodge)) {
+    const qg = getQinggongInfo(state);
+    const fleeChance = Math.min(0.95, 0.58 + pStats.dodge + (qg ? qg.flee : 0));
+    if (Math.random() < fleeChance) {
       const nextId = r.exits[chosenDir];
+      stopAutoHunt("도망 이탈로 자동사냥을 종료했습니다.");
       stopCombat();
       state.roomId = nextId;
+      if (qg) gainMastery(qg.sk.id, 18);
       if (!state.visitedRooms.includes(nextId)) state.visitedRooms.push(nextId);
-      log(`💨 [${chosenDir}]쪽으로 몸을 날려 가까스로 도망쳤습니다!`, "line-heal");
+      log(`💨 ${qg ? `${qg.sk.name}(${qg.form.name})으로 ` : ""}[${chosenDir}]쪽으로 몸을 날려 가까스로 도망쳤습니다!`, "line-heal");
       describeRoom(false);
     } else {
       log(`✖ [${chosenDir}]쪽으로 도망치려 했으나 발이 묶였습니다!`, "line-combat");
@@ -2164,6 +2593,8 @@
       state.kills = { swordman:1, venom:1, boss:1 };
       for (const id of Object.keys(SKILLS)) state.skills[id] = { unlocked:true, star:10, mastery:100, formCursor:0 };
       state.autoSkillId = "dokgo_sword";
+      state.activeQinggongId = "neungpa";
+      qinggongSuspended = false;
       addItem("천겁신검", 1); addItem("현천보갑", 1); addItem("태극옥패", 1); addItem("백초환", 5);
       const st = calcStats(state);
       state.hp = st.maxHp; state.mp = st.maxMp;
@@ -2203,11 +2634,49 @@
         log("자동무공을 해제했습니다. (평타로 자동 공방)", "line-muted");
       } else {
         const sk = findSkill(arg);
-        if (!sk || !state.skills[sk.id]?.unlocked || sk.type === "heal") {
+        if (!sk || !state.skills[sk.id]?.unlocked || sk.type === "heal" || sk.type === "qinggong") {
           return log("보유 중인 공격/보조 무공 이름을 입력하세요. 예: 자동무공 매화", "line-muted");
         }
         state.autoSkillId = sk.id;
         log(`★ 자동무공을 [${sk.name}](으)로 설정했습니다! (내공 25 이상 시 자동 연계)`, "line-gold");
+      }
+    } else if (cmd === "신법" || cmd.startsWith("신법 ") || cmd === "경공" || cmd.startsWith("경공 ")) {
+      const arg = cmd.replace(/^(신법|경공)\s*/, "").trim();
+      if (!arg) {
+        const qgList = Object.values(SKILLS).filter((sk) => sk.type === "qinggong");
+        log("── 신법(경공) 목록 ──", "line-gold");
+        qgList.forEach((sk) => {
+          const st = state.skills[sk.id];
+          if (!st?.unlocked) return log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted");
+          const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
+          const act = state.activeQinggongId === sk.id ? (qinggongSuspended ? " [내공대기]" : " [활성]") : "";
+          log(`- ${sk.name} (${st.star}성)${act} → 회피 +${Math.round(f.dodge * 100)}%, 도망 +${Math.round(f.flee * 100)}%, 경계유예 +${(f.graceMs / 1000).toFixed(1)}초, 교전 내공 ${f.mp}`, "line-loot");
+        });
+        log("사용법: 신법 <이름> | 신법 끔", "line-muted");
+      } else if (arg === "끔" || arg === "해제" || arg === "끄기") {
+        toggleQinggongSkill("none");
+      } else {
+        const sk = findSkill(arg);
+        if (!sk || sk.type !== "qinggong") return log(`'${arg}' 신법을 찾지 못했습니다. ('신법'으로 목록 확인)`, "line-muted");
+        toggleQinggongSkill(sk.id);
+      }
+      printPrompt();
+    } else if (cmd === "자동사냥" || cmd === "자동사냥 켜" || cmd === "자사") {
+      startAutoHunt();
+    } else if (cmd === "자동사냥 끔" || cmd === "자동사냥 해제" || cmd === "자동사냥 중지" || cmd === "자사 끔") {
+      stopAutoHunt("수동으로 중지했습니다.");
+    } else if (cmd.startsWith("자동물약")) {
+      const arg = cmd.replace(/^자동물약\s*/, "").trim();
+      if (!arg) {
+        log(`[자동물약 설정] ${state.autoPotionPct ? `기혈 ${state.autoPotionPct}% 이하 시 자동 복용` : "끔"} (변경: 자동물약 40 | 자동물약 끔)`, "line-gold");
+      } else if (arg === "끔" || arg === "0" || arg === "해제") {
+        state.autoPotionPct = 0;
+        log("자동물약을 껐습니다.", "line-muted");
+      } else {
+        const pct = Math.max(10, Math.min(80, Math.round(Number(arg.replace("%", "")) || 0)));
+        if (!pct) return log("사용법: 자동물약 30 | 40 | 50 | 60 | 끔", "line-muted");
+        state.autoPotionPct = pct;
+        log(`★ 자동물약을 [기혈 ${pct}% 이하]로 설정했습니다.`, "line-gold");
       }
     } else if (cmd === "도망" || cmd.startsWith("도망 ")) {
       attemptFlee(cmd.replace(/^도망\s*/, "").trim());
@@ -2230,6 +2699,7 @@
         state.hp = Math.min(st.maxHp, state.hp + Math.max(12, Math.round(st.maxHp * 0.12)));
         state.mp = Math.min(st.maxMp, state.mp + Math.max(12, Math.round(st.maxMp * 0.14)));
         log(`음음음— 휴식 회복 (기혈 ${state.hp}/${st.maxHp}, 내공 ${state.mp}/${st.maxMp})`, "line-heal");
+        tryResumeQinggong();
         renderHUD(); save();
       }, 3000);
     } else if (cmd === "일어나" || cmd === "일") {
@@ -2247,7 +2717,8 @@
       const verdict = diff >= 2 ? "손쉽게 제압 가능" : diff >= 0 ? "비등하거나 해볼 만함" : diff === -1 ? "주의가 필요한 강적" : "목숨이 위태로운 초강적";
       log(`[비교] ${target.slot}.${m.name} (권장:${REALMS[m.tier].name}, 기혈 ${target.hp}/${m.hp}, 필살기:${m.ultName}) → ${verdict}`, "line-gold");
     } else if (cmd === "무공") {
-      Object.values(SKILLS).forEach((sk) => {
+      log("── 전투·회복 무공 ──", "line-gold");
+      Object.values(SKILLS).filter((sk) => sk.type !== "qinggong").forEach((sk) => {
         const st = state.skills[sk.id];
         if (!st.unlocked) { log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted"); return; }
         const maxAoe = Math.max(...sk.forms.map((f) => f.aoe || 0));
@@ -2255,12 +2726,21 @@
         const fNames = unlockedForms(sk, st.star).map((f) => f.name).join(" / ");
         log(`- ${sk.name} (${st.star}성${aoeTxt}) → ${fNames}`, "line-gold");
       });
+      log("── 신법(경공) ──", "line-loot");
+      Object.values(SKILLS).filter((sk) => sk.type === "qinggong").forEach((sk) => {
+        const st = state.skills[sk.id];
+        if (!st.unlocked) { log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted"); return; }
+        const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
+        const act = state.activeQinggongId === sk.id ? (qinggongSuspended ? " [내공대기]" : " [활성]") : "";
+        log(`- ${sk.name} (${st.star}성)${act} → 회피+${Math.round(f.dodge * 100)}%, 도망+${Math.round(f.flee * 100)}%, 유예+${(f.graceMs / 1000).toFixed(1)}초`, "line-loot");
+      });
       printPrompt();
     } else if (cmd.startsWith("시전 ")) {
       castSkill(cmd.replace(/^시전\s*/, ""), false); printPrompt();
     } else if (cmd === "공격" || cmd.startsWith("공격 ")) {
       const arg = cmd.replace(/^공격\s*/, "").trim();
-      const skName = state.autoSkillId && state.autoSkillId !== "none" ? SKILLS[state.autoSkillId].name : "삼재검법";
+      const skOk = state.autoSkillId && state.autoSkillId !== "none" && state.skills[state.autoSkillId]?.unlocked && SKILLS[state.autoSkillId].type !== "heal" && SKILLS[state.autoSkillId].type !== "qinggong";
+      const skName = skOk ? SKILLS[state.autoSkillId].name : "삼재검법";
       castSkill(arg ? `${skName} ${arg}` : skName, false); printPrompt();
     } else if (cmd === "소지품" || cmd === "가방") {
       const entries = Object.entries(state.inventory);
@@ -2379,7 +2859,7 @@
       log(`✦ ${next.name} 경지 돌파 성공! (기혈 ${st.maxHp}, 내공 ${st.maxMp})`, "line-gold");
       printPrompt();
     } else {
-      log("명령어: 북/남/동/서, 이동 <장소>, 지도, 귀환, 대화/전달/뒤져/임무, 자동무공 <무공>, 시전 <무공>, 차단, 호신, 도망, 쉬어/일어나, 장비, 소지품, 입어/벗어/연독, 판매 [수량|전체], 중복정리", "line-muted");
+      log("명령어: 북/남/동/서, 이동 <장소>, 귀환, 자동사냥 [끔], 자동물약 <비율|끔>, 신법 <이름|끔>, 자동무공 <무공>, 대화/전달/뒤져/임무, 차단/호신/도망, 입어/벗어/연독/중복정리", "line-muted");
     }
     save();
     renderHUD();
@@ -2416,7 +2896,7 @@
         <b>${x.name}</b>
         <span class="line-muted">${x.side ? `${x.side} · ${x.grade}` : (x.usage || x.meta || "")}</span>
         <div>${x.desc}</div>
-        ${guideCat === "skills" ? `<button onclick="window._murimCast('${x.name}')">시전 시도</button>` : ""}
+        ${guideCat === "skills" ? `<button onclick="window._murimCast('${x.name}')">${Object.values(SKILLS).find((s) => s.name === x.name)?.type === "qinggong" ? "신법 전환" : "시전 시도"}</button>` : ""}
       </div>
     `).join("") + `</div>`;
   }
@@ -2425,6 +2905,7 @@
 
   function setTab(tab) {
     if (tab === "guide") {
+      stopAutoHunt("안내서 열람으로 자동사냥을 잠시 중단했습니다.");
       clearAggroGrace();
       if (state.fsm === "COMBAT") {
         clearCombatQueue();
@@ -2452,7 +2933,7 @@
   }));
   document.getElementById("guide-q").addEventListener("input", (e) => { guideQ = e.target.value; renderGuide(); });
   document.getElementById("cmd-form").addEventListener("submit", (e) => { e.preventDefault(); const inp = document.getElementById("cmd-input"); exec(inp.value); inp.value = ""; });
-  document.querySelectorAll(".quick-bar button").forEach((b) => b.addEventListener("click", () => exec(b.dataset.cmd)));
+  document.querySelectorAll(".quick-bar button[data-cmd]").forEach((b) => b.addEventListener("click", () => exec(b.dataset.cmd)));
   document.getElementById("btn-skills").onclick = () => exec("무공");
   document.getElementById("btn-equip").onclick = () => { openSidePanel("left", "equip"); exec("장비"); };
   document.getElementById("btn-bag").onclick = () => { openSidePanel("left", "bag"); exec("소지품"); };
@@ -2507,6 +2988,30 @@
     save(); renderHUD();
   });
 
+  
+  // ---------- v8.8 신법·자동사냥·자동물약 바인딩 ----------
+  document.getElementById("qinggong-select").addEventListener("change", (e) => {
+    ensureAudio();
+    toggleQinggongSkill(e.target.value);
+    save(); renderHUD();
+  });
+  document.getElementById("auto-pot-select").addEventListener("change", (e) => {
+    const val = Math.max(0, Math.min(80, Math.round(Number(e.target.value) || 0)));
+    state.autoPotionPct = val;
+    log(`★ 자동물약 설정: ${val ? `기혈 ${val}% 이하 시 자동 복용` : "끔"}`, "line-gold");
+    save(); renderHUD();
+  });
+  document.getElementById("btn-autohunt").onclick = () => {
+    ensureAudio();
+    toggleAutoHunt();
+    save(); renderHUD();
+  };
+  document.getElementById("qbtn-autohunt").onclick = () => {
+    ensureAudio();
+    toggleAutoHunt();
+    save(); renderHUD();
+  };
+
   document.getElementById("auto-skill-select").addEventListener("change", (e) => {
     state.autoSkillId = e.target.value;
     const label = state.autoSkillId === "none" ? "평타만" : SKILLS[state.autoSkillId].name;
@@ -2537,14 +3042,14 @@
     try {
       const parsed = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== "object" || typeof parsed.realmId !== "number") throw new Error("invalid");
-      stopRest(); stopCombat();
+      stopAutoHunt(""); stopRest(); stopCombat(); qinggongSuspended = false;
       state = mergeSave(parsed); save(); renderHUD();
       log(`세이브 파일을 불러왔습니다. (${APP_VERSION})`, "line-gold");
       describeRoom(false);
     } catch { log("유효하지 않은 세이브 JSON 파일입니다.", "line-combat"); }
   });
   document.getElementById("btn-reset").onclick = () => {
-    stopRest(); stopCombat();
+    stopAutoHunt(""); stopRest(); stopCombat(); qinggongSuspended = false;
     localStorage.removeItem(SAVE_KEY);
     state = defaultState(); resetAllEnemies(); cooldowns = {}; guardUntil = 0;
     document.getElementById("log").innerHTML = "";
@@ -2553,7 +3058,7 @@
 
   resetAllEnemies();
   startRespawnWatcher();
-  log(`무림의 꿈 ${APP_VERSION} (만렙비급·중복장비 차단 · 경지제한/중복정리 · T0~T8 밸런스·심연 마장) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (초반 무공 개편 · 자동사냥/자동물약 · 토글형 신법 4종) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();

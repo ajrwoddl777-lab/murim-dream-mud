@@ -37,7 +37,7 @@ MURIM.SKILLS = {
   },
   huashan_plum: {
     id:"huashan_plum", name:"화산매화검", aliases:["매화","화산"], type:"attack", align:"ortho", sound:"sword",
-    unlockedByDefault:true, mpCost:18, cooldownMs:1500, baseAoe:1,
+    unlockedByDefault:false, mpCost:18, cooldownMs:1500, baseAoe:1,
     forms:[
       { reqStar:1,  name:"1식·청풍매영", mp:16, power:42, aoe:1,  text:"매화 가지가 스치듯 가벼운 검영 세 줄기로" },
       { reqStar:4,  name:"2식·만개홍매", mp:26, power:74, aoe:3,  text:"붉은 꽃잎이 소용돌이치며 시야를 가르는 연검으로" },
@@ -77,7 +77,7 @@ MURIM.SKILLS = {
   },
   cheonma_palm: {
     id:"cheonma_palm", name:"천마장풍", aliases:["천마","장풍"], type:"attack", align:"evil", sound:"palm",
-    unlockedByDefault:true, mpCost:24, cooldownMs:1900, baseAoe:2,
+    unlockedByDefault:false, mpCost:24, cooldownMs:1900, baseAoe:2,
     forms:[
       { reqStar:1,  name:"1식·파공장",   mp:22, power:58, aoe:2,  text:"묵중한 장풍을 밀어내어" },
       { reqStar:4,  name:"2식·마천연장", mp:34, power:98, aoe:4,  text:"검은 파공을 연달아 터뜨리며" },
@@ -127,7 +127,7 @@ MURIM.SKILLS = {
   },
   taiji_supreme: {
     id:"taiji_supreme", name:"태극무극진기", aliases:["진기","무극","태극"], type:"attack", align:"both", sound:"qi",
-    unlockedByDefault:true, mpCost:42, cooldownMs:2800, baseAoe:5,
+    unlockedByDefault:false, mpCost:42, cooldownMs:2800, baseAoe:5,
     forms:[
       { reqStar:1,  name:"1식·음양교차", mp:36, power:95, aoe:5,  text:"음양의 기운을 엮어" },
       { reqStar:4,  name:"2식·태극선풍", mp:52, power:152,aoe:10, text:"회오리치는 진기로" },
@@ -163,6 +163,46 @@ MURIM.SKILLS = {
       { reqStar:4,  name:"2식·소주천",   mp:0, hp:65, mpGain:75, text:"경맥을 따라 맑은 기류를 돌리며" },
       { reqStar:7,  name:"3식·대주천",   mp:0, hp:120,mpGain:135,text:"전신의 혈도를 일시에 열며" },
       { reqStar:10, name:"4식·환골탈태", mp:0, hp:220,mpGain:240,text:"【극의】 천지의 정기를 끌어들이며" }
+    ]
+  },
+  chosangbi: {
+    id:"chosangbi", name:"초상비", aliases:["초상","초상비","경공"], type:"qinggong", align:"none", sound:"miss",
+    unlockedByDefault:true, mpCost:4, cooldownMs:0, baseAoe:0,
+    forms:[
+      { reqStar:1,  name:"1식·풀잎밟기",   mp:4, dodge:0.08, flee:0.08, recall:0.05, graceMs:1000, text:"풀잎 끝을 스치듯 가볍게 비껴" },
+      { reqStar:4,  name:"2식·청풍보",     mp:4, dodge:0.11, flee:0.10, recall:0.07, graceMs:1200, text:"맑은 바람처럼 발을 빼며" },
+      { reqStar:7,  name:"3식·비연초상",   mp:5, dodge:0.14, flee:0.12, recall:0.09, graceMs:1400, text:"제비가 스치듯 허공을 밟으며" },
+      { reqStar:10, name:"4식·무영초상비", mp:5, dodge:0.17, flee:0.15, recall:0.11, graceMs:1600, text:"【극의】 흔적도 남기지 않고 스치듯" }
+    ]
+  },
+  dapseol: {
+    id:"dapseol", name:"답설무흔", aliases:["답설","무흔"], type:"qinggong", align:"ortho", sound:"miss",
+    unlockedByDefault:false, mpCost:6, cooldownMs:0, baseAoe:0,
+    forms:[
+      { reqStar:1,  name:"1식·설상행",     mp:6, dodge:0.12, flee:0.12, recall:0.08, graceMs:1500, text:"눈 위를 걷듯 소리 없이 미끄러져" },
+      { reqStar:4,  name:"2식·빙하무흔",   mp:6, dodge:0.15, flee:0.15, recall:0.10, graceMs:1700, text:"얼음결을 타듯 부드럽게 흘리며" },
+      { reqStar:7,  name:"3식·청설비영",   mp:6, dodge:0.18, flee:0.17, recall:0.12, graceMs:1900, text:"흩날리는 설영 속에 몸을 감추어" },
+      { reqStar:10, name:"4식·만리설무흔", mp:7, dodge:0.22, flee:0.20, recall:0.15, graceMs:2100, text:"【극의】 만리 설원에도 발자국 없이" }
+    ]
+  },
+  gwiyeongbo: {
+    id:"gwiyeongbo", name:"귀영보", aliases:["귀영","영보"], type:"qinggong", align:"evil", sound:"miss",
+    unlockedByDefault:false, mpCost:6, cooldownMs:0, baseAoe:0,
+    forms:[
+      { reqStar:1,  name:"1식·암영보",     mp:6, dodge:0.14, flee:0.14, recall:0.08, graceMs:1500, text:"어둠의 그림자 속으로 스며들어" },
+      { reqStar:4,  name:"2식·잔상분신",   mp:6, dodge:0.17, flee:0.16, recall:0.10, graceMs:1700, text:"흐릿한 잔상만 남긴 채" },
+      { reqStar:7,  name:"3식·혈영순보",   mp:6, dodge:0.20, flee:0.19, recall:0.12, graceMs:1900, text:"귀신같은 찰나의 순보로" },
+      { reqStar:10, name:"4식·귀영환형",   mp:7, dodge:0.24, flee:0.22, recall:0.15, graceMs:2100, text:"【극의】 형체를 지우듯 어둠에 녹아" }
+    ]
+  },
+  neungpa: {
+    id:"neungpa", name:"능파미보", aliases:["능파","미보"], type:"qinggong", align:"both", sound:"miss",
+    unlockedByDefault:false, mpCost:8, cooldownMs:0, baseAoe:0,
+    forms:[
+      { reqStar:1,  name:"1식·수파보",     mp:8, dodge:0.18, flee:0.18, recall:0.12, graceMs:2500, text:"물결 위를 거닐듯 절묘한 보법으로" },
+      { reqStar:4,  name:"2식·팔괘유보",   mp:8, dodge:0.22, flee:0.21, recall:0.15, graceMs:2500, text:"팔괘의 방위를 짚어 흐르듯" },
+      { reqStar:7,  name:"3식·약수삼천",   mp:8, dodge:0.27, flee:0.25, recall:0.18, graceMs:2500, text:"약수 삼천 리를 건너듯 표표히" },
+      { reqStar:10, name:"4식·능파무극",   mp:9, dodge:0.32, flee:0.28, recall:0.20, graceMs:2500, text:"【극의】 천지 간에 막힘없는 신묘한 보법으로" }
     ]
   }
 };
@@ -208,6 +248,10 @@ MURIM.ITEMS = {
   태극무극진기비급: { type:"scroll", price:950,  skillId:"taiji_supreme",  masteryGain:150, desc:"연독 시 태극무극진기 숙련도 +150" },
   강룡십팔장비급:   { type:"scroll", price:2200, skillId:"dragon_palm",    masteryGain:150, desc:"연독 시 [강룡십팔장(20체)] 해금 또는 숙련 +150" },
   독고구검비급:     { type:"scroll", price:2400, skillId:"dokgo_sword",    masteryGain:150, desc:"연독 시 [독고구검(20체)] 해금 또는 숙련 +150" },
+  초상비비급:       { type:"scroll", price:200,  skillId:"chosangbi",      masteryGain:130, desc:"연독 시 신법 [초상비] 해금 또는 숙련 +130" },
+  답설무흔비급:     { type:"scroll", price:650,  skillId:"dapseol",        masteryGain:140, desc:"연독 시 정파 신법 [답설무흔] 해금 또는 숙련 +140" },
+  귀영보비급:       { type:"scroll", price:720,  skillId:"gwiyeongbo",     masteryGain:140, desc:"연독 시 사파 신법 [귀영보] 해금 또는 숙련 +140" },
+  능파미보비급:     { type:"scroll", price:2100, skillId:"neungpa",        masteryGain:150, desc:"연독 시 전설 신법 [능파미보] 해금 또는 숙련 +150" },
 
   // 기연·시나리오 전용 물품 (판매·사망 드랍 보호)
   백사주:     { type:"quest", price:0, soulbound:true, desc:"백담선생이 빚어 준 맑은 백사주. 취선노인께 전해 드리자." },
