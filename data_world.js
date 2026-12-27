@@ -1,8 +1,8 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v8.9";
-MURIM.SAVE_KEY = "murim_dream_v8";
-MURIM.LEGACY_SAVE_KEY = "murim_dream_20rooms_v6";
+MURIM.APP_VERSION = "v9.0";
+MURIM.SAVE_KEY = "murim_dream_v9";
+MURIM.LEGACY_SAVE_KEY = "murim_dream_v8";
 MURIM.OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
 
 MURIM.SECTS = {
@@ -16,19 +16,33 @@ MURIM.REGIONS = {
   sichuan:{ name:"사천촉중", color:"#34d399", labelX:-165, labelY:144 },
   jianghu:{ name:"강호외곽", color:"#c084fc", labelX:165,  labelY:-232 },
   huashan:{ name:"화산파",   color:"#38bdf8", labelX:-412, labelY:-356 },
-  abyss:  { name:"명경심연", color:"#f87171", labelX:225,  labelY:-1080 }
+  abyss:  { name:"명경심연", color:"#f87171", labelX:225,  labelY:-1080 },
+  dungeon:{ name:"수련비경", color:"#55ffff", labelX:495,  labelY:340 }
+};
+
+// v9.0 레벨업 필요 경험치 (Lv.1=102 → Lv.10,000=약 6,370만)
+MURIM.expToNextLevel = function (lv) {
+  const n = Math.max(1, Math.floor(lv));
+  if (n < 30)   return Math.round(80 + n * 22);
+  if (n < 100)  return Math.round(740 + (n - 30) * 65);
+  if (n < 300)  return Math.round(5300 + (n - 100) * 180);
+  if (n < 700)  return Math.round(41300 + (n - 300) * 480);
+  if (n < 1000) return Math.round(233300 + (n - 700) * 1100);
+  if (n < 2000) return Math.round(563300 + (n - 1000) * 2200);
+  if (n < 5000) return Math.round(2763300 + (n - 2000) * 4500);
+  return Math.round(16263300 + (n - 5000) * 9500);
 };
 
 MURIM.REALMS = [
-  { id:0, name:"삼류(三流)",     reqExp:0,     maxHp:110,  maxMp:70,   atkBonus:4,   defBonus:2,  quest:null },
-  { id:1, name:"이류(二流)",     reqExp:260,   maxHp:200,  maxMp:140,  atkBonus:12,  defBonus:6,  quest:null },
-  { id:2, name:"일류(一流)",     reqExp:780,   maxHp:340,  maxMp:240,  atkBonus:26,  defBonus:12, quest:null },
-  { id:3, name:"절정(絕頂)",     reqExp:1850,  maxHp:560,  maxMp:420,  atkBonus:48,  defBonus:22, quest:null },
-  { id:4, name:"초절정",         reqExp:3900,  maxHp:920,  maxMp:720,  atkBonus:82,  defBonus:36, quest:null },
-  { id:5, name:"화경(化境)",     reqExp:7600,  maxHp:1500, maxMp:1220, atkBonus:130, defBonus:55, quest:null },
-  { id:6, name:"현경(玄境)",     reqExp:14200, maxHp:2350, maxMp:1950, atkBonus:205, defBonus:80, quest:{ title:"검총의 기운 체득", killMob:"swordman", silverCost:300 } },
-  { id:7, name:"생사경(生死境)", reqExp:25500, maxHp:3600, maxMp:3100, atkBonus:310, defBonus:115,quest:{ title:"독무림 심마 극복", killMob:"venom",    silverCost:700 } },
-  { id:8, name:"자연경(自然境)", reqExp:43000, maxHp:5400, maxMp:4700, atkBonus:460, defBonus:160,quest:{ title:"천겁의 경지 증명", killMob:"boss",     silverCost:1500 } }
+  { id:0, name:"삼류(三流)",     reqLv:1,     statMult:1.0,  maxHp:110,     maxMp:70,      atkBonus:8,      defBonus:3,      quest:null },
+  { id:1, name:"이류(二流)",     reqLv:30,    statMult:1.6,  maxHp:450,     maxMp:300,     atkBonus:35,     defBonus:15,     quest:null },
+  { id:2, name:"일류(一流)",     reqLv:100,   statMult:2.6,  maxHp:1800,    maxMp:1200,    atkBonus:140,    defBonus:60,     quest:null },
+  { id:3, name:"절정(絕頂)",     reqLv:300,   statMult:4.2,  maxHp:8500,    maxMp:5500,    atkBonus:620,    defBonus:260,    quest:null },
+  { id:4, name:"초절정",         reqLv:700,   statMult:6.8,  maxHp:32000,   maxMp:21000,   atkBonus:2400,   defBonus:950,    quest:null },
+  { id:5, name:"화경(化境)",     reqLv:1000,  statMult:10.5, maxHp:110000,  maxMp:72000,   atkBonus:8500,   defBonus:3200,   quest:null },
+  { id:6, name:"현경(玄境)",     reqLv:2000,  statMult:16.0, maxHp:380000,  maxMp:250000,  atkBonus:29000,  defBonus:11000,  quest:{ title:"검총의 기운 체득", killMob:"swordman", silverCost:3000 } },
+  { id:7, name:"생사경(生死境)", reqLv:5000,  statMult:24.0, maxHp:1250000, maxMp:820000,  atkBonus:95000,  defBonus:36000,  quest:{ title:"독무림 심마 극복", killMob:"venom",    silverCost:12000 } },
+  { id:8, name:"자연경(自然境)", reqLv:10000, statMult:36.0, maxHp:3800000, maxMp:2600000, atkBonus:280000, defBonus:110000, quest:{ title:"천겁의 경지 증명", killMob:"boss",     silverCost:50000 } }
 ];
 
 // 19종 몬스터 (v8.7 정밀 조율) — T0→T8 단조 증가, T7 정예 보강, 상위 장비·비급 드랍률 완화
@@ -180,6 +194,67 @@ MURIM.MONSTERS = {
   }
 };
 
+// v9.0 티어별 스케일링 (초반 삼류는 체력 45~160 유지, 생사경~자연경은 수백만~수천만)
+MURIM.TIER_SCALE = [
+  { hp:1,     atk:1,    exp:1,     silver:1 },     // T0 삼류
+  { hp:2.8,   atk:2.4,  exp:3.5,   silver:1.8 },   // T1 이류
+  { hp:9,     atk:6.5,  exp:14,    silver:3.2 },   // T2 일류
+  { hp:32,    atk:18,   exp:55,    silver:6 },     // T3 절정
+  { hp:95,    atk:48,   exp:180,   silver:12 },    // T4 초절정
+  { hp:260,   atk:125,  exp:550,   silver:22 },    // T5 화경
+  { hp:750,   atk:340,  exp:1800,  silver:40 },    // T6 현경
+  { hp:1650,  atk:780,  exp:5200,  silver:75 },    // T7 생사경
+  { hp:4000,  atk:1650, exp:22000, silver:180 }    // T8 자연경 보스 (천겁 마존 HP 3,520만)
+];
+
+for (const m of Object.values(MURIM.MONSTERS)) {
+  const sc = MURIM.TIER_SCALE[m.tier] || MURIM.TIER_SCALE[0];
+  m.hp = Math.round(m.hp * sc.hp);
+  m.atk = Math.round(m.atk * sc.atk);
+  m.exp = Math.round(m.exp * sc.exp);
+  m.silver = Math.round(m.silver * sc.silver);
+}
+
+// 7단계 계급 테이블 (졸개 → 행동대원 → 부조장 → 조장 → 총관 → 부두목 → 두목)
+MURIM.MOB_RANKS = [
+  { key:"r1", title:"졸개",     hpM:1.0,  atkM:1.0,  expM:1.0,  silM:1.0,  agg:false },
+  { key:"r2", title:"행동대원", hpM:1.35, atkM:1.25, expM:1.4,  silM:1.3,  agg:false },
+  { key:"r3", title:"부조장",   hpM:1.8,  atkM:1.55, expM:2.0,  silM:1.7,  agg:true  },
+  { key:"r4", title:"조장",     hpM:2.5,  atkM:1.95, expM:2.9,  silM:2.3,  agg:true  },
+  { key:"r5", title:"총관",     hpM:3.6,  atkM:2.5,  expM:4.2,  silM:3.2,  agg:true  },
+  { key:"r6", title:"부두목",   hpM:5.2,  atkM:3.2,  expM:6.2,  silM:4.5,  agg:true  },
+  { key:"r7", title:"두목",     hpM:7.8,  atkM:4.2,  expM:9.5,  silM:6.8,  agg:true  }
+];
+
+// 세력별 계급 몬스터 35종 동적 생성
+MURIM.FACTION_BASES = [
+  { prefix:"thug",   label:"저잣거리 건달", tier:0, baseHp:65,      baseAtk:12,     baseExp:28,      baseSil:18,    sound:"palm",  ult:"난타 몽둥이질", drops:[{item:"금창약",chance:0.28},{item:"삼재검법비급",chance:0.04},{item:"초상비비급",chance:0.035}] },
+  { prefix:"bandit", label:"흑풍채 산적",   tier:2, baseHp:1800,    baseAtk:210,    baseExp:1100,    baseSil:240,   sound:"sword", ult:"흑풍 쾌검참",   drops:[{item:"청심단",chance:0.25},{item:"낙화유수비급",chance:0.04},{item:"철갑포",chance:0.04}] },
+  { prefix:"sichuan",label:"독사단 무사",   tier:3, baseHp:14000,   baseAtk:950,    baseExp:9200,    baseSil:780,   sound:"qi",    ult:"만독 비침",     drops:[{item:"백초환",chance:0.15},{item:"만천화우비급",chance:0.035},{item:"혈천공비급",chance:0.035}] },
+  { prefix:"cliff",  label:"종남 검객",     tier:5, baseHp:240000,  baseAtk:11500,  baseExp:180000,  baseSil:4200,  sound:"sword", ult:"파운 검강",     drops:[{item:"백초환",chance:0.25},{item:"달마삼검비급",chance:0.04},{item:"화산명검",chance:0.03}] },
+  { prefix:"demon",  label:"마교 혈마",     tier:7, baseHp:1800000, baseAtk:115000, baseExp:3200000, baseSil:28000, sound:"palm",  ult:"천마 혈뢰장",   drops:[{item:"음양속고구환단",chance:0.10},{item:"천마검비급",chance:0.04},{item:"독고구검비급",chance:0.035},{item:"강룡십팔장비급",chance:0.035}] }
+];
+
+for (const fb of MURIM.FACTION_BASES) {
+  for (const rk of MURIM.MOB_RANKS) {
+    const id = `${fb.prefix}_${rk.key}`;
+    MURIM.MONSTERS[id] = {
+      name: `${fb.label} ${rk.title}`,
+      tier: fb.tier,
+      hp: Math.round(fb.baseHp * rk.hpM),
+      atk: Math.round(fb.baseAtk * rk.atkM),
+      exp: Math.round(fb.baseExp * rk.expM),
+      silver: Math.round(fb.baseSil * rk.silM),
+      isBoss: rk.key === "r7" && fb.tier >= 5,
+      aggressive: rk.agg,
+      sound: fb.sound,
+      ultName: fb.ult,
+      ultChance: rk.key === "r7" ? 0.28 : 0.16,
+      drops: fb.drops
+    };
+  }
+}
+
 // 권역 기본 폴백 (각 방에 spawnRule이 있으면 spawnRule이 최우선!)
 MURIM.REGION_SPAWN_RULES = {
   luoyang: { min:1, max:3,  pool:["alley_rat","wild_dog","bandit"] },
@@ -196,11 +271,11 @@ MURIM.ROOMS = {
   ly_escort:   { region:"luoyang", name:"낙양 표국",      mx:0,    my:432,  safe:true,  escort:true, exits:{ 북:"ly_inn" }, spawns:[], desc:"표두가 은전을 맡아 표국보험을 관리한다. (명령: 입금 <금액>, 조회)" },
   ly_inn:      { region:"luoyang", name:"낙양 객잔",      mx:0,    my:360,  safe:true,  exits:{ 북:"ly_market", 남:"ly_escort" }, spawns:[], desc:"강호의 첫 기착지. 북쪽으로 낙양 저잣거리 1, 남쪽으로 낙양 표국이 이어진다." },
   ly_market:   { region:"luoyang", name:"낙양 저잣거리 1", mx:0,    my:288,  safe:false, exits:{ 남:"ly_inn", 동:"ly_dojo", 서:"ly_pawn", 북:"ly_market_2" }, spawns:["alley_rat","wild_dog"], spawnRule:{ min:1, max:2, pool:["alley_rat","alley_rat","wild_dog"] }, desc:"객잔 앞 첫 저잣거리. 시정 부랑아와 들개만 배회하는 입문 사냥터다. (삼류 초)" },
-  ly_dojo:     { region:"luoyang", name:"청풍 무관",      mx:165,  my:288,  safe:true,  exits:{ 서:"ly_market" }, spawns:[], desc:"목검과 수련대가 정돈된 입문 도장이다." },
+  ly_dojo:     { region:"luoyang", name:"청풍 무관",      mx:165,  my:288,  safe:true,  exits:{ 서:"ly_market", 동:"dg_exp_1" }, spawns:[], desc:"목검과 수련대가 정돈된 입문 도장이다. 동쪽으로 경험치 던전 [수련비경]이 열려 있다." },
   ly_pawn:     { region:"luoyang", name:"회춘당 전당포",  mx:-165, my:288,  safe:true,  shop:true, exits:{ 동:"ly_market", 서:"sc_entry" }, spawns:[], desc:"약재와 장비를 거래하는 상점. (명령: 목록, 구매 <품명>, 판매 <품명>, 중복정리)" },
-  ly_market_2: { region:"luoyang", name:"낙양 저잣거리 2", mx:0,    my:216,  safe:false, exits:{ 남:"ly_market", 북:"ly_market_3" }, spawns:["wild_dog","bandit"], spawnRule:{ min:2, max:3, pool:["wild_dog","bandit","bandit"] }, desc:"상단 수레가 드나드는 번화가 안쪽. 떠돌이 왈패들이 서성인다. (삼류 초중)" },
-  ly_market_3: { region:"luoyang", name:"낙양 저잣거리 3", mx:0,    my:144,  safe:false, exits:{ 남:"ly_market_2", 북:"ly_market_4" }, spawns:["bandit","brawler"], spawnRule:{ min:2, max:3, pool:["bandit","brawler","brawler"] }, desc:"술집과 객사가 늘어선 거리. 거친 주점 싸움꾼들이 시비를 건다. (삼류 중후)" },
-  ly_market_4: { region:"luoyang", name:"낙양 저잣거리 4", mx:0,    my:72,   safe:false, exits:{ 남:"ly_market_3", 북:"jh_bamboo" }, spawns:["brawler","street_thug"], spawnRule:{ min:2, max:4, pool:["brawler","street_thug","street_thug"] }, desc:"낙양 북문 앞 뒷골목. 선공하는 무뢰배들이 모여 있으니 조심하자. (삼류 말)" },
+  ly_market_2: { region:"luoyang", name:"낙양 저잣거리 2", mx:0,    my:216,  safe:false, exits:{ 남:"ly_market", 북:"ly_market_3" }, spawns:["thug_r1","thug_r2","bandit"], spawnRule:{ min:2, max:4, pool:["thug_r1","thug_r2","bandit"] }, desc:"상단 수레가 드나드는 번화가 안쪽. 저잣거리 건달 졸개·행동대원이 서성인다. (삼류 초중)" },
+  ly_market_3: { region:"luoyang", name:"낙양 저잣거리 3", mx:0,    my:144,  safe:false, exits:{ 남:"ly_market_2", 북:"ly_market_4" }, spawns:["thug_r3","thug_r4","brawler"], spawnRule:{ min:2, max:4, pool:["thug_r3","thug_r4","brawler"] }, desc:"술집과 객사가 늘어선 거리. 건달 부조장·조장과 싸움꾼들이 시비를 건다. (삼류 중후)" },
+  ly_market_4: { region:"luoyang", name:"낙양 저잣거리 4", mx:0,    my:72,   safe:false, exits:{ 남:"ly_market_3", 북:"jh_bamboo" }, spawns:["thug_r5","thug_r6","thug_r7","street_thug"], spawnRule:{ min:2, max:4, pool:["thug_r5","thug_r6","thug_r7","street_thug"] }, desc:"낙양 북문 앞 뒷골목. 건달 총관·부두목·두목이 영역을 지키고 있다. (삼류 말)" },
 
   // ── 강호외곽 (11방, 이류 초 → 절정 초) ──
   jh_bamboo:   { region:"jianghu", name:"창랑 대나무숲 1", mx:0,    my:-16,  safe:false, exits:{ 남:"ly_market_4", 서:"jh_ferry", 동:"jh_temple_1", 북:"jh_bamboo_2" }, spawns:["street_thug","forest_boar"], spawnRule:{ min:2, max:3, pool:["street_thug","forest_boar","forest_boar"] }, desc:"성문 밖 대나무숲 초입. 서쪽 황하 나루, 동쪽 백년 폐사찰 1로 갈라진다. (이류 초)" },
@@ -211,9 +286,9 @@ MURIM.ROOMS = {
   jh_bamboo_2: { region:"jianghu", name:"창랑 대나무숲 2", mx:0,    my:-88,  safe:false, exits:{ 남:"jh_bamboo", 북:"jh_bamboo_3" }, spawns:["forest_boar","wolf"], spawnRule:{ min:2, max:4, pool:["forest_boar","wolf","wolf"] }, desc:"안개가 끼기 시작한 대숲 중턱. 야생 짐승들이 모습을 드러낸다. (이류 중)" },
   jh_bamboo_3: { region:"jianghu", name:"창랑 대나무숲 3", mx:0,    my:-160, safe:false, exits:{ 남:"jh_bamboo_2", 북:"jh_bamboo_4" }, spawns:["wolf","rogue"], spawnRule:{ min:3, max:4, pool:["wolf","rogue","rogue"] }, desc:"대잎 스치는 소리가 검기처럼 울리는 깊은 숲. 흑풍채 패거리가 잠복해 있다. (이류 후)" },
   jh_bamboo_4: { region:"jianghu", name:"창랑 대나무숲 4", mx:0,    my:-232, safe:false, exits:{ 남:"jh_bamboo_3", 북:"jh_fort" }, spawns:["rogue","fort_scout"], spawnRule:{ min:3, max:5, pool:["rogue","fort_scout","fort_scout"] }, desc:"흑풍채 산채로 이어지는 마지막 숲길. 척후들이 길을 감시한다. (일류 초)" },
-  jh_fort:     { region:"jianghu", name:"흑풍채 산채 1",  mx:0,    my:-304, safe:false, exits:{ 남:"jh_bamboo_4", 북:"jh_fort_2" }, spawns:["rogue","fort_scout"], spawnRule:{ min:3, max:4, pool:["rogue","fort_scout","fort_scout"] }, desc:"산적 소굴의 바깥 망루. 양철심 일당이 경계를 서고 있다. (일류 초중)" },
-  jh_fort_2:   { region:"jianghu", name:"흑풍채 연무장 2", mx:0,    my:-376, safe:false, exits:{ 남:"jh_fort", 북:"jh_fort_3" }, spawns:["fort_scout","bandit_chief"], spawnRule:{ min:3, max:5, pool:["fort_scout","fort_scout","bandit_chief"] }, desc:"산적들이 칼과 몽둥이를 맞추는 연무장. 거친 두목급이 지휘한다. (일류 중후)" },
-  jh_fort_3:   { region:"jianghu", name:"흑풍채 내성 3",  mx:0,    my:-448, safe:false, exits:{ 남:"jh_fort_2", 북:"ab_cliff" }, spawns:["bandit_chief","assassin"], spawnRule:{ min:3, max:5, pool:["bandit_chief","bandit_chief","assassin"] }, desc:"산채의 중심 안뜰. 두목급 산적과 독침 자객이 도사린다. (일류 말~절정)" },
+  jh_fort:     { region:"jianghu", name:"흑풍채 산채 1",  mx:0,    my:-304, safe:false, exits:{ 남:"jh_bamboo_4", 북:"jh_fort_2" }, spawns:["bandit_r1","bandit_r2","bandit_r3","fort_scout"], spawnRule:{ min:3, max:5, pool:["bandit_r1","bandit_r2","bandit_r3","fort_scout"] }, desc:"산적 소굴의 바깥 망루. 흑풍채 산적 졸개~부조장이 경계를 서고 있다. (일류 초중)" },
+  jh_fort_2:   { region:"jianghu", name:"흑풍채 연무장 2", mx:0,    my:-376, safe:false, exits:{ 남:"jh_fort", 북:"jh_fort_3" }, spawns:["bandit_r4","bandit_r5","bandit_chief"], spawnRule:{ min:3, max:5, pool:["bandit_r4","bandit_r5","bandit_chief"] }, desc:"산적들이 칼을 맞추는 연무장. 산적 조장·총관이 지휘한다. (일류 중후)" },
+  jh_fort_3:   { region:"jianghu", name:"흑풍채 내성 3",  mx:0,    my:-448, safe:false, exits:{ 남:"jh_fort_2", 북:"ab_cliff" }, spawns:["bandit_r6","bandit_r7","assassin"], spawnRule:{ min:3, max:5, pool:["bandit_r6","bandit_r7","assassin"] }, desc:"산채의 중심 안뜰. 산적 부두목·두목과 독침 자객이 도사린다. (일류 말~절정)" },
 
   // ── 화산파 (7방, 이류 → 화경) ──
   hs_gate:     { region:"huashan", name:"화산 산문",      mx:-330, my:-16,  safe:true,  exits:{ 동:"jh_ferry", 북:"hs_peak_1" }, spawns:[], desc:"운무가 감도는 정파의 문루다." },
@@ -245,7 +320,14 @@ MURIM.ROOMS = {
   ab_altar:    { region:"abyss",   name:"무극단 제단 2",  mx:330,  my:-888, safe:false, joinSect:"evil", exits:{ 서:"ab_altar_1", 북:"ab_trib_1" }, spawns:["blood_monk","abyss_general"], spawnRule:{ min:5, max:7, pool:["blood_monk","abyss_general","abyss_general"] }, desc:"사파의 중심 본전 제단. (명령: 문파 사파) (생사경)" },
   ab_trib_1:   { region:"abyss",   name:"천겁대 1",       mx:330,  my:-960, safe:false, exits:{ 남:"ab_altar", 북:"ab_trib" }, spawns:["blood_monk","abyss_general"], spawnRule:{ min:3, max:5, pool:["blood_monk","abyss_general"] }, desc:"검은 먹구름이 감도는 천겁대 진입 계단이다. (생사경 후)" },
   ab_trib:     { region:"abyss",   name:"천겁대 2",       mx:330,  my:-1032,safe:false, exits:{ 남:"ab_trib_1", 동:"ab_horde" }, spawns:["boss","blood_monk","abyss_general"], spawnRule:{ min:3, max:5, pool:["blood_monk","abyss_general"] }, desc:"천겁 마존이 도사리는 정상 결전지. 동쪽으로 만마혈전터가 열려 있다. (자연경 보스)" },
-  ab_horde:    { region:"abyss",   name:"만마혈전터",     mx:495,  my:-1032,safe:false, horde:{ min:15, max:20 }, exits:{ 서:"ab_trib" }, spawns:["shade","blood_monk","abyss_general","swordman"], desc:"사방에서 마교 대군(15~20명)이 몰려드는 초광역 격전지! 20체 광역 무공의 진가를 시험하라." }
+  ab_horde:    { region:"abyss",   name:"만마혈전터",     mx:495,  my:-1032,safe:false, horde:{ min:15, max:20 }, exits:{ 서:"ab_trib" }, spawns:["shade","blood_monk","abyss_general","demon_r4","demon_r5","demon_r6","demon_r7"], desc:"사방에서 마교 혈마 대군(15~20명)이 몰려드는 초광역 격전지! 20체 광역 무공의 진가를 시험하라." },
+
+  // ── 수련비경 (경험치 던전 5단계: 빠른 리젠 5초, 다수 출현, 경험치 2.5~3배) ──
+  dg_exp_1: { region:"dungeon", name:"수련비경 1층(입문)", mx:330, my:288, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 서:"ly_dojo", 동:"dg_exp_2" }, spawns:["thug_r1","thug_r2","thug_r3","thug_r4"], spawnRule:{ min:5, max:9, pool:["thug_r1","thug_r2","thug_r3","thug_r4"] }, desc:"[경험치 던전 · Lv.1~99] 저잣거리 건달 무리가 끝없이 몰려오는 초급 수련장. (경험치 2.5배 · 리젠 5초)" },
+  dg_exp_2: { region:"dungeon", name:"수련비경 2층(중급)", mx:495, my:288, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 서:"dg_exp_1", 북:"dg_exp_3" }, spawns:["bandit_r1","bandit_r2","bandit_r3","bandit_r4","bandit_r5"], spawnRule:{ min:6, max:10, pool:["bandit_r1","bandit_r2","bandit_r3","bandit_r4","bandit_r5"] }, desc:"[경험치 던전 · Lv.100~699] 흑풍채 산적 계급별 정예가 출현하는 중급 수련장. (경험치 2.5배)" },
+  dg_exp_3: { region:"dungeon", name:"수련비경 3층(상급)", mx:495, my:216, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 남:"dg_exp_2", 북:"dg_exp_4" }, spawns:["sichuan_r3","sichuan_r4","sichuan_r5","sichuan_r6","sichuan_r7"], spawnRule:{ min:6, max:12, pool:["sichuan_r3","sichuan_r4","sichuan_r5","sichuan_r6","sichuan_r7"] }, desc:"[경험치 던전 · Lv.700~1999] 촉중 독사단 총관~두목급이 밀집한 상급 수련장. (경험치 2.5배)" },
+  dg_exp_4: { region:"dungeon", name:"수련비경 4층(극상)", mx:495, my:144, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 남:"dg_exp_3", 북:"dg_exp_5" }, spawns:["cliff_r3","cliff_r4","cliff_r5","cliff_r6","cliff_r7"], spawnRule:{ min:7, max:12, pool:["cliff_r3","cliff_r4","cliff_r5","cliff_r6","cliff_r7"] }, desc:"[경험치 던전 · Lv.2000~9999] 종남 검객 고수들이 포진한 현경~생사경 전용 수련장. (경험치 2.5배)" },
+  dg_exp_5: { region:"dungeon", name:"수련비경 5층(천겁)", mx:495, my:72,  safe:false, expDungeon:true, expMult:3.0, respawnMs:5000, exits:{ 남:"dg_exp_4" }, spawns:["demon_r3","demon_r4","demon_r5","demon_r6","demon_r7"], spawnRule:{ min:8, max:15, pool:["demon_r3","demon_r4","demon_r5","demon_r6","demon_r7"] }, desc:"[경험치 던전 · Lv.10000+ 자연경] 체력 수백만~수천만 마교 혈마 대군이 쏟아지는 최상위 비경! (경험치 3배)" }
 };
 
 MURIM.QUICK_DESTS = [
@@ -290,7 +372,13 @@ MURIM.QUICK_DESTS = [
   { id:"ab_ice",      region:"abyss",   label:"만년 빙굴 3 (빙굴은자)" },
   { id:"ab_altar",    region:"abyss",   label:"무극단 제단 2 (사파)" },
   { id:"ab_trib",     region:"abyss",   label:"천겁대 2 (보스)" },
-  { id:"ab_horde",    region:"abyss",   label:"만마혈전터 (15~20명)" }
+  { id:"ab_horde",    region:"abyss",   label:"만마혈전터 (15~20명)" },
+  // 수련비경 (경험치 던전)
+  { id:"dg_exp_1",    region:"dungeon", label:"수련비경 1층 (Lv.1~99 · ×2.5)" },
+  { id:"dg_exp_2",    region:"dungeon", label:"수련비경 2층 (Lv.100~699 · ×2.5)" },
+  { id:"dg_exp_3",    region:"dungeon", label:"수련비경 3층 (Lv.700~1999 · ×2.5)" },
+  { id:"dg_exp_4",    region:"dungeon", label:"수련비경 4층 (Lv.2000~9999 · ×2.5)" },
+  { id:"dg_exp_5",    region:"dungeon", label:"수련비경 5층 (자연경 · ×3.0)" }
 ];
 
 MURIM.GUIDE = {
@@ -327,6 +415,7 @@ MURIM.GUIDE = {
     { name:"장비 / 비급 / 중복정리 / 보험", usage:"입어/벗어, 연독, 판매 <품명> [수량|전체], 중복정리", desc:"10성 만렙 비급 연독과 동일 장비 재착용이 차단되며, 회춘당 [중복정리]로 여분 장비·만렙 비급을 일괄 판매합니다." }
   ],
   events: [
+    { name:"v9.0 클래식 머드 · 1만 레벨 자연경 · 계급몹 · 수련비경", meta:"단군의 땅 스타일 · 운기 내기 수련 · 신공 배율", desc:"칠흑 터미널과 도트 고정폭 폰트(DungGeunMo)를 적용하고, Lv.1~10,000 레벨업 시스템·7단계 계급 몬스터(35종)·경험치 던전 5층(2.5~3배)·운기조식 영구 내기 상승·등급별 무공 계수를 전면 개편했습니다." },
     { name:"v8.9 가부좌·운기 돌파 & 45방 단계별 확장", meta:"권역별 빠른이동 · 주화입마 방지", desc:"경지 돌파 시 약 6초 5단계 가부좌·운기조식(상위 경지 심마/천뢰 분기)을 거쳐 능력치 변화와 새 착용 가능 장비를 안내합니다. 나머지 단일/2단계 전투 구역도 모두 2~3단계(총 45방)로 세분화했습니다." },
     { name:"v8.8 초반 무공 밸런스 · 자동사냥 · 신법(경공)", meta:"자동물약 · 동적 무공 바", desc:"새 게임은 삼재검법·운기조식·초상비로 시작하며, 매화/천마/진기는 비급·기연으로 해금합니다. 자동사냥(+자동물약 40%·위험 시 비상 귀환), 토글형 신법 4종, 해금 무공 동적 빠른 버튼을 지원합니다." },
     { name:"v8.7 중복 차단 · 경지 제한 · 밸런스 정밀 조율", meta:"T7 심연 마장 · 최소 관통", desc:"10성 만렙 비급 연독과 동일 장비 재착용을 차단하고, 장비 경지 제한(reqRealm)과 전당포 [중복정리] 일괄판매를 추가했습니다." },

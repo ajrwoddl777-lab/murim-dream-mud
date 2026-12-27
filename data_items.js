@@ -208,10 +208,10 @@ MURIM.SKILLS = {
 };
 
 MURIM.ITEMS = {
-  금창약: { type:"medicine", price:40,  hp:90,  mp:0,   desc:"외상용 기본 환약 (기혈 +90)" },
-  청심단: { type:"medicine", price:95,  hp:45,  mp:150, desc:"단전 진정 환약 (기혈 +45, 내공 +150)" },
-  백초환: { type:"medicine", price:230, hp:480, mp:340, desc:"고수용 영약 (기혈 +480, 내공 +340)" },
-  음양속고구환단: { type:"elixir", price:600, permMp:20, permHp:30, desc:"전설의 내공약 (영구 최대기혈 +30, 최대내공 +20)" },
+  금창약: { type:"medicine", price:40,  hp:90,  hpPct:0.18, mp:0,   mpPct:0,    desc:"외상용 기본 환약 (기혈 +90 또는 최대 18%)" },
+  청심단: { type:"medicine", price:95,  hp:45,  hpPct:0.10, mp:150, mpPct:0.30, desc:"단전 진정 환약 (기혈 10%, 내공 30%)" },
+  백초환: { type:"medicine", price:230, hp:480, hpPct:0.45, mp:340, mpPct:0.40, desc:"고수용 영약 (기혈 45%, 내공 40%)" },
+  음양속고구환단: { type:"elixir", price:600, permMp:20, permHp:30, naegi:15, desc:"전설의 내공약 (영구 기혈·내공 + 내기 +15)" },
 
   목검:     { type:"equip", slot:"weapon", reqRealm:0, price:60,   atk:8,   def:0,  maxHp:0,   maxMp:0,  dodge:0,    desc:"수련용 목검 (공격 +8)" },
   철검:     { type:"equip", slot:"weapon", reqRealm:1, price:220,  atk:22,  def:0,  maxHp:0,   maxMp:0,  dodge:0,    desc:"강호 입문자용 철검 (공격 +22)" },
@@ -271,3 +271,34 @@ MURIM.ITEMS = {
 };
 
 MURIM.SHOP_LIST = ["금창약", "청심단", "백초환", "목검", "철검", "무명도복", "모시머리띠", "경공신발"];
+
+
+// v9.0 무공 등급 및 1성~10성 배율 시스템 (상위 신공은 1성부터 입문 10성 이상 위력)
+MURIM.SKILL_TIERS = {
+  samjae_sword:   { grade:"입문", baseScale:1.15, starStep:0.08, naegiScale:0.4 },
+  ilji_gwansu:    { grade:"입문", baseScale:1.25, starStep:0.09, naegiScale:0.5 },
+  huashan_plum:   { grade:"상급", baseScale:1.85, starStep:0.13, naegiScale:0.8 },
+  nakhwa_yusu:    { grade:"중급", baseScale:1.65, starStep:0.12, naegiScale:0.7 },
+  tanji_shingong: { grade:"상급", baseScale:1.95, starStep:0.14, naegiScale:0.9 },
+  dalma_sword:    { grade:"절기", baseScale:2.35, starStep:0.18, naegiScale:1.2 },
+  cheonma_palm:   { grade:"상급", baseScale:1.90, starStep:0.14, naegiScale:0.9 },
+  blood_cloud:    { grade:"절기", baseScale:2.30, starStep:0.18, naegiScale:1.2 },
+  mancheon_hwau:  { grade:"절기", baseScale:2.45, starStep:0.19, naegiScale:1.3 },
+  heupseong:      { grade:"절기", baseScale:2.10, starStep:0.15, naegiScale:1.1 },
+  cheonma_sword:  { grade:"신공", baseScale:3.10, starStep:0.25, naegiScale:1.8 },
+  taiji_supreme:  { grade:"신공", baseScale:2.95, starStep:0.24, naegiScale:1.7 },
+  dragon_palm:    { grade:"신공", baseScale:3.25, starStep:0.26, naegiScale:1.9 },
+  dokgo_sword:    { grade:"신공", baseScale:3.40, starStep:0.28, naegiScale:2.0 }
+};
+
+for (const [id, meta] of Object.entries(MURIM.SKILL_TIERS)) {
+  if (MURIM.SKILLS[id]) Object.assign(MURIM.SKILLS[id], meta);
+}
+
+// 운기조식 개편: 비율(%) 대량 회복 + 영구 내기(최대 내공 & 무공 위력) 상승
+MURIM.SKILLS.basic_qigong.forms = [
+  { reqStar:1,  name:"1식·단전호흡", mp:0, hpPct:0.22, mpPct:0.35, naegiGain:2,  text:"단전에 맑은 진기를 모으며" },
+  { reqStar:4,  name:"2식·소주천",   mp:0, hpPct:0.30, mpPct:0.48, naegiGain:5,  text:"경맥을 따라 진기를 순환시키며" },
+  { reqStar:7,  name:"3식·대주천",   mp:0, hpPct:0.40, mpPct:0.65, naegiGain:12, text:"전신의 혈도를 일시에 열며" },
+  { reqStar:10, name:"4식·환골탈태", mp:0, hpPct:0.55, mpPct:0.85, naegiGain:25, text:"【극의】 천지의 정기를 단전에 영구히 새기며" }
+];

@@ -3,7 +3,7 @@
   const {
     APP_VERSION, SAVE_KEY, LEGACY_SAVE_KEY, SECTS, REGIONS, REALMS,
     MONSTERS, REGION_SPAWN_RULES, ROOMS, QUICK_DESTS, GUIDE, SKILLS,
-    ITEMS, SHOP_LIST, SLOT_NAMES
+    ITEMS, SHOP_LIST, SLOT_NAMES, expToNextLevel
   } = M;
   const NPCS = M.NPCS || {};
   const QUESTS = M.QUESTS || {};
@@ -121,6 +121,16 @@
   }
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+  function fmtNum(n) {
+    return Math.round(Number(n) || 0).toLocaleString("ko-KR");
+  }
+  function fmtShort(n) {
+    const v = Math.round(Number(n) || 0);
+    if (v >= 100000000) return `${(v / 100000000).toFixed(v >= 1e9 ? 1 : 2)}억`;
+    if (v >= 10000) return `${(v / 10000).toFixed(v >= 1e6 ? 0 : 1)}만`;
+    return v.toLocaleString("ko-KR");
+  }
+
   function describeIntensity(dmg, maxHp) {
     const ratio = dmg / Math.max(1, maxHp);
     if (ratio >= 0.95) return { label: pick(["죽을 만큼", "목숨을 끊을 듯"]), cls:"line-aoe-crit" };
@@ -165,8 +175,10 @@
       visitedRooms: ["ly_inn"],
       visitedEdges: [],
       sect: "none",
+      level: 1,
       realmId: 0,
       exp: 0,
+      naegi: 0,
       hp: REALMS[0].maxHp,
       mp: REALMS[0].maxMp,
       permHp: 0,
@@ -230,8 +242,10 @@
       ...d,
       version: APP_VERSION,
       roomId,
+      level: Math.max(1, Math.floor(Number(p.level) || (REALMS[realmId]?.reqLv || 1))),
       realmId,
       exp: Math.max(0, Number(p.exp) || 0),
+      naegi: Math.max(0, Math.floor(Number(p.naegi) || 0)),
       permHp: Math.max(0, Number(p.permHp) || 0),
       permMp: Math.max(0, Number(p.permMp) || 0),
       silver: Math.max(0, Number(p.silver) || 0),
@@ -283,24 +297,58 @@
 
   function calcStats(st) {
     const realm = REALMS[st.realmId] || REALMS[0];
-    let maxHp = realm.maxHp + (st.permHp || 0);
-    let maxMp = realm.maxMp + (st.permMp || 0);
-    let atk = realm.atkBonus;
-    let def = realm.defBonus;
+    const mult = realm.statMult || 1.0;
+    const lvEff = Math.max(0, (st.level || 1) - 1);
+    const naegi = st.naegi || 0;
+
+    let maxHp = realm.maxHp + Math.round(lvEff * 12 * mult) + Math.round((st.permHp || 0) * mult);
+    let maxMp = realm.maxMp + Math.round(lvEff * 8 * mult) + Math.round(naegi * 15 * mult) + Math.round((st.permMp || 0) * mult);
+    let atk = realm.atkBonus + Math.round(lvEff * 1.1 * mult) + Math.round(naegi * 0.4 * mult);
+    let def = realm.defBonus + Math.round(lvEff * 0.45 * mult);
     let dodge = 0.08;
     for (const itemName of Object.values(st.equip || {})) {
       const it = ITEMS[itemName];
       if (!it) continue;
-      atk += it.atk || 0;
-      def += it.def || 0;
-      maxHp += it.maxHp || 0;
-      maxMp += it.maxMp || 0;
+      const eqMult = Math.max(1, (REALMS[it.reqRealm || 0]?.statMult || 1));
+      atk += Math.round((it.atk || 0) * eqMult);
+      def += Math.round((it.def || 0) * eqMult);
+      maxHp += Math.round((it.maxHp || 0) * eqMult);
+      maxMp += Math.round((it.maxMp || 0) * eqMult);
       dodge += it.dodge || 0;
     }
     const qg = getQinggongInfo(st);
     const maxDodge = qg ? 0.65 : 0.45;
     if (qg) dodge += qg.dodge;
-    return { maxHp, maxMp, atk, def, dodge: Math.min(maxDodge, dodge), qgActive: !!qg };
+    return { maxHp, maxMp, atk, def, dodge: Math.min(maxDodge, dodge), qgActive: !!qg, mult };
+  }
+
+  // v9.0 경험치 획득 & 레벨업 처리
+  function gainExp(amt, silent = false) {
+    const add = Math.max(0, Math.round(amt));
+    if (!add) return 0;
+    state.exp += add;
+    const startLv = state.level;
+    let gainedLv = 0;
+    while (gainedLv < 500) {
+      const need = expToNextLevel(state.level);
+      if (state.exp < need) break;
+      state.exp -= need;
+      state.level += 1;
+      gainedLv += 1;
+    }
+    if (gainedLv > 0) {
+      const st = calcStats(state);
+      state.hp = st.maxHp;
+      state.mp = st.maxMp;
+      playSfx("heal");
+      triggerEffect("flash-gold");
+      log(`★ [레벨 업!] Lv.${fmtNum(startLv)} → Lv.${fmtNum(state.level)} (+${gainedLv})! 기혈 ${fmtShort(st.maxHp)} · 내공 ${fmtShort(st.maxMp)} · 공격 ${fmtShort(st.atk)}`, "line-levelup");
+      const next = REALMS[state.realmId + 1];
+      if (next && startLv < next.reqLv && state.level >= next.reqLv) {
+        log(`✦ [경지 돌파 가능!] Lv.${fmtNum(next.reqLv)} 달성! '돌파' 명령으로 【${next.name}】에 오르세요!`, "line-bt-done");
+      }
+    }
+    return gainedLv;
   }
 
   let state = null;
@@ -557,9 +605,10 @@
 
   function printPrompt() {
     const st = calcStats(state);
-    const guardTag = Date.now() < guardUntil ? " [호신강기]" : "";
-    const fsmLabel = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "BREAKTHROUGH" ? "돌파중" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
-    log(`<${fsmLabel}${guardTag} | 기혈 ${state.hp}/${st.maxHp} · 내공 ${state.mp}/${st.maxMp} · 공 ${st.atk} 방 ${st.def} · 은량 ${state.silver}냥>`, "line-prompt");
+    const realmShort = REALMS[state.realmId].name.split("(")[0];
+    const guardTag = Date.now() < guardUntil ? " [호신]" : "";
+    const fsmLabel = state.fsm === "COMBAT" ? "교전" : state.fsm === "BREAKTHROUGH" ? "돌파" : state.fsm === "GRACE" ? "경계" : state.fsm === "REST" ? "휴식" : "평상";
+    log(`<${fsmLabel}${guardTag} | Lv.${fmtNum(state.level)} ${realmShort} | 기혈 ${fmtShort(state.hp)}/${fmtShort(st.maxHp)} · 내공 ${fmtShort(state.mp)}/${fmtShort(st.maxMp)} · 내기 ${fmtNum(state.naegi)} · 은량 ${fmtShort(state.silver)}냥>`, "line-prompt");
   }
 
   function stopRest() {
@@ -577,15 +626,15 @@
   function getBreakthroughCheck() {
     const next = REALMS[state.realmId + 1];
     if (!next) return { ready:false, maxed:true, next:null, reason:"이미 최고 경지인 자연경(自然境)입니다." };
-    const missExp = Math.max(0, next.reqExp - state.exp);
+    const missLv = Math.max(0, next.reqLv - state.level);
     const needMob = next.quest ? next.quest.killMob : null;
     const mobDone = !needMob || (state.kills[needMob] || 0) >= 1;
     const needSilver = next.quest ? next.quest.silverCost : 0;
     const silverDone = state.silver >= needSilver;
-    if (missExp > 0) return { ready:false, maxed:false, next, missExp, mobDone, silverDone, needMob, needSilver, reason:`수련치 ${missExp} 부족 (필요 ${next.reqExp})` };
-    if (!mobDone) return { ready:false, maxed:false, next, missExp, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: ${MONSTERS[needMob].name} 1회 격파 필요.` };
-    if (!silverDone) return { ready:false, maxed:false, next, missExp, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: 은량 ${needSilver}냥 필요.` };
-    return { ready:true, maxed:false, next, missExp:0, mobDone:true, silverDone:true, needMob, needSilver, reason:`${next.name} 돌파 가능!` };
+    if (missLv > 0) return { ready:false, maxed:false, next, missExp:missLv, missLv, mobDone, silverDone, needMob, needSilver, reason:`레벨 ${fmtNum(missLv)} 부족 (필요 Lv.${fmtNum(next.reqLv)})` };
+    if (!mobDone) return { ready:false, maxed:false, next, missExp:0, missLv:0, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: ${MONSTERS[needMob].name} 1회 격파 필요.` };
+    if (!silverDone) return { ready:false, maxed:false, next, missExp:0, missLv:0, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: 은량 ${fmtNum(needSilver)}냥 필요.` };
+    return { ready:true, maxed:false, next, missExp:0, missLv:0, mobDone:true, silverDone:true, needMob, needSilver, reason:`${next.name} 돌파 가능!` };
   }
 
   function clearBreakthrough(abortMsg = "") {
@@ -1122,7 +1171,7 @@
   function applyReward(rw) {
     if (!rw) return;
     const got = [];
-    if (rw.exp) { state.exp += rw.exp; got.push(`수련 +${rw.exp}`); }
+    if (rw.exp) { gainExp(rw.exp, true); got.push(`경험치 +${fmtNum(rw.exp)}`); }
     if (rw.silver) { state.silver += rw.silver; got.push(`은량 +${rw.silver}냥`); }
     if (rw.insurance) { state.insuranceCount += rw.insurance; got.push(`표국보험 +${rw.insurance}회`); }
     if (Array.isArray(rw.items)) {
@@ -1902,7 +1951,7 @@
           `</div>` +
           `<div class="enemy-bot">` +
           `<div class="bar bar-sm"><div class="bar-fill hp-fill" style="width:${pct}%"></div></div>` +
-          `<span class="enemy-hp-txt">${e.hp}/${m.hp}</span>` +
+          `<span class="enemy-hp-txt">${fmtShort(e.hp)}/${fmtShort(m.hp)}</span>` +
           `</div>` +
           `</div>`
         );
@@ -2049,7 +2098,7 @@
   function getQuestStatus() {
     const next = REALMS[state.realmId + 1];
     if (!next) return "최고 경지(자연경) 달성";
-    if (!next.quest) return `다음 돌파: ${next.name} (수련치 ${next.reqExp} 필요)`;
+    if (!next.quest) return `다음 돌파: ${next.name} (Lv.${fmtNum(next.reqLv)} 필요)`;
     const doneMob = (state.kills[next.quest.killMob] || 0) >= 1;
     const doneSilver = state.silver >= next.quest.silverCost;
     return `${next.name} 퀘스트: ${next.quest.title} [토벌 ${doneMob ? "완료" : "미완료"}, 은량 ${doneSilver ? "충분" : "부족"}]`;
@@ -2064,14 +2113,17 @@
 
     const hpPct = (state.hp / st.maxHp) * 100;
     const mpPct = (state.mp / st.maxMp) * 100;
-    const expPct = next ? Math.min(100, (state.exp / next.reqExp) * 100) : 100;
+    const needExp = expToNextLevel(state.level);
+    const expPct = Math.min(100, (state.exp / Math.max(1, needExp)) * 100);
 
     document.getElementById("hdr-room").textContent = r.name;
     const sectEl = document.getElementById("hdr-sect");
     sectEl.textContent = sect.name;
     sectEl.className = sect.side === "ortho" ? "badge-ortho" : sect.side === "evil" ? "badge-evil" : "line-muted";
+    const lvlEl = document.getElementById("hdr-level");
+    if (lvlEl) lvlEl.textContent = `Lv.${fmtNum(state.level)}`;
     document.getElementById("hdr-realm").textContent = realm.name;
-    document.getElementById("hdr-silver").textContent = `은량 ${state.silver}냥`;
+    document.getElementById("hdr-silver").textContent = `은량 ${fmtShort(state.silver)}냥`;
 
     const fsmEl = document.getElementById("hdr-fsm");
     fsmEl.textContent = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "BREAKTHROUGH" ? "돌파중" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
@@ -2081,9 +2133,9 @@
     document.getElementById("bar-hp").style.width = `${hpPct}%`;
     document.getElementById("bar-mp").style.width = `${mpPct}%`;
     document.getElementById("bar-exp").style.width = `${expPct}%`;
-    document.getElementById("txt-hp").textContent = `${state.hp}/${st.maxHp}`;
-    document.getElementById("txt-mp").textContent = `${state.mp}/${st.maxMp}`;
-    document.getElementById("txt-exp").textContent = next ? `${state.exp}/${next.reqExp}` : "최고경지";
+    document.getElementById("txt-hp").textContent = `${fmtShort(state.hp)}/${fmtShort(st.maxHp)}`;
+    document.getElementById("txt-mp").textContent = `${fmtShort(state.mp)}/${fmtShort(st.maxMp)}`;
+    document.getElementById("txt-exp").textContent = `${Math.floor(expPct)}% (Lv.${fmtNum(state.level)})`;
 
     // 모바일/태블릿 축약 바
     const chp = document.getElementById("c-bar-hp");
@@ -2091,10 +2143,14 @@
     if (chp) chp.style.width = `${hpPct}%`;
     if (cmp) cmp.style.width = `${mpPct}%`;
 
-    document.getElementById("pill-atk").innerHTML = `공격 <b>${st.atk}</b>`;
-    document.getElementById("pill-def").innerHTML = `방어 <b>${st.def}</b>`;
+    document.getElementById("pill-atk").innerHTML = `공격 <b>${fmtShort(st.atk)}</b>`;
+    document.getElementById("pill-def").innerHTML = `방어 <b>${fmtShort(st.def)}</b>`;
     document.getElementById("pill-dodge").innerHTML = `회피 <b>${Math.round(st.dodge * 100)}%</b>`;
+    const naegiEl = document.getElementById("pill-naegi");
+    if (naegiEl) naegiEl.innerHTML = `내기 <b>${fmtShort(state.naegi)}</b>`;
     document.getElementById("pill-ins").innerHTML = `보험 <b>${state.insuranceCount}회</b>`;
+    const rankEl = document.getElementById("pill-rank");
+    if (rankEl) rankEl.innerHTML = `경지 <b>${realm.name.split("(")[0]}</b>`;
 
     const btInfo = getBreakthroughCheck();
     const qMiniEl = document.getElementById("txt-quest");
@@ -2195,8 +2251,9 @@
     tickRespawns();
     const r = ROOMS[state.roomId];
     const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
-    log(`[${REGIONS[r.region].name} · ${r.name}] ${r.desc}`);
-    log(`출구: ${formatExits(state.roomId)}`, "line-muted");
+    log(`【 ${REGIONS[r.region].name} · ${r.name} 】`, "line-room-title");
+    log(r.desc);
+    log(`[ 출 구 : ${formatExits(state.roomId)} ]`, "line-exits");
     const roomNpcs = getRoomNpcs(state.roomId);
     if (roomNpcs.length) {
       log(`인물: ${roomNpcs.map((n) => `${n.name}(${n.role})`).join(" · ")}`, "line-npc");
@@ -2213,7 +2270,7 @@
           const m = MONSTERS[e.mId];
           const pTag = m.isBoss ? (e.phase2 ? " [2페이즈]" : " [1페이즈]") : "";
           const aggTag = m.aggressive ? " [선공]" : "";
-          log(`  ${e.slot}. ${m.name}${pTag}${aggTag} (기혈 ${e.hp}/${m.hp})`, m.isBoss ? "line-purple" : "line-combat");
+          log(`  ${e.slot}. ${m.name}${pTag}${aggTag} (기혈 ${fmtShort(e.hp)}/${fmtShort(m.hp)})`, m.isBoss ? "line-purple" : "line-combat");
         });
       } else {
         const grouped = {};
@@ -2272,15 +2329,19 @@
   }
 
   function processMobDeath(e, m, silent = false) {
-    e.respawnAt = Date.now() + 14000;
+    const room = ROOMS[state.roomId];
+    e.respawnAt = Date.now() + (room?.respawnMs || 14000);
     e.charging = false;
     state.kills[e.mId] = (state.kills[e.mId] || 0) + 1;
-    const { exp, note } = calcExpWithPenalty(m.exp, m.tier);
-    state.exp += exp;
+    const base = calcExpWithPenalty(m.exp, m.tier);
+    const dgMult = room?.expMult || 1.0;
+    const exp = Math.max(1, Math.round(base.exp * dgMult));
+    const note = base.note + (dgMult > 1 ? ` [비경×${dgMult}]` : "");
     state.silver += m.silver;
     if (!silent) {
-      log(`  └ ${e.slot}.${m.name} 쓰러짐! (수련 +${exp}${note}, 은량 +${m.silver}냥)`, "line-gold");
+      log(`  └ ${e.slot}.${m.name} 쓰러짐! (경험치 +${fmtNum(exp)}${note}, 은량 +${fmtNum(m.silver)}냥)`, "line-gold");
     }
+    gainExp(exp, silent);
     const looted = [];
     for (const d of (m.drops || [])) {
       if (Math.random() < d.chance) {
@@ -2547,8 +2608,10 @@
 
     const now = Date.now(), rem = (cooldowns[sk.id] || 0) - now;
     if (rem > 0) { if (!isAuto) log(`${sk.name} 조식 중입니다. (${(rem / 1000).toFixed(1)}초)`, "line-muted"); return; }
-    const mpCost = form.mp ?? sk.mpCost;
-    if (state.mp < mpCost) { if (!isAuto) log(`내공이 부족합니다. (소모 ${mpCost})`, "line-muted"); return; }
+    const realmMult = REALMS[state.realmId]?.statMult || 1;
+    const rawMp = form.mp ?? sk.mpCost;
+    const mpCost = rawMp > 0 ? Math.min(Math.round(calcStats(state).maxMp * 0.10), Math.round(rawMp * Math.max(1, realmMult * 0.55))) : 0;
+    if (state.mp < mpCost) { if (!isAuto) log(`내공이 부족합니다. (소모 ${fmtNum(mpCost)})`, "line-muted"); return; }
     st.formCursor = (st.formCursor + 1) % forms.length;
 
     const sect = SECTS[state.sect] || SECTS.none;
@@ -2563,13 +2626,17 @@
 
     if (sk.type === "heal") {
       const mult = sect.healMult * (st.star >= 10 ? 1.15 : st.star >= 6 ? 1.05 : 1.0);
-      const hpG = Math.round((form.hp + st.star * 10) * mult);
-      const mpG = Math.round((form.mpGain + st.star * 12) * mult);
-      state.hp = Math.min(pStats.maxHp, state.hp + hpG);
-      state.mp = Math.min(pStats.maxMp, state.mp + mpG);
+      const hpG = Math.max(30, Math.round(pStats.maxHp * (form.hpPct || 0.25) * mult));
+      const mpG = Math.max(40, Math.round(pStats.maxMp * (form.mpPct || 0.38) * mult));
+      const naegiGain = Math.max(1, Math.round((form.naegiGain || 2) * (1 + state.realmId * 0.5)));
+      state.naegi = (state.naegi || 0) + naegiGain;
+      const newStats = calcStats(state);
+      state.hp = Math.min(newStats.maxHp, state.hp + hpG);
+      state.mp = Math.min(newStats.maxMp, state.mp + mpG);
       gainMastery(sk.id, 24);
       playSfx("heal");
-      log(`${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL.qi)}! (기혈 +${hpG}, 내공 +${mpG})`, "line-heal");
+      log(`🌀 ${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL.qi)}! (기혈 +${fmtShort(hpG)}, 내공 +${fmtShort(mpG)})`, "line-heal");
+      log(`  ✦ [내기 수련] 영구 내기 +${fmtNum(naegiGain)} (누적 내기 ${fmtNum(state.naegi)} → 최대내공·무공위력 영구 상승!)`, "line-naegi");
       tryResumeQinggong();
       return;
     }
@@ -2644,7 +2711,9 @@
 
       // 미세 변동(±7%)을 주어 전원 똑같은 데미지가 반복되는 단조로움 해소
       const variance = 0.93 + Math.random() * 0.14;
-      const dmg = Math.max(1, Math.round((form.power + st.star * 9 + pStats.atk) * sect.atkMult * alignMult * tierMult * aoePenalty * variance));
+      const skillScale = (sk.baseScale || 1.2) + (st.star - 1) * (sk.starStep || 0.1);
+      const naegiBonus = (state.naegi || 0) * (sk.naegiScale || 0.5) * (pStats.mult || 1);
+      const dmg = Math.max(1, Math.round((form.power * (pStats.mult || 1) + pStats.atk * skillScale + naegiBonus) * sect.atkMult * alignMult * tierMult * aoePenalty * variance));
       hitCount += 1;
       totalDmg += dmg;
       e.hp = Math.max(0, e.hp - dmg);
@@ -2664,12 +2733,12 @@
           killCount += 1; sumExp += res.exp; sumSilver += res.silver;
           if (res.looted.length) allLoot.push(...res.looted);
           const lootTag = res.looted.length ? ` · ${res.looted.join(", ")}` : "";
-          log(`  · ${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${dmg} · [격파${lootTag}])`, "line-aoe-item line-aoe-kill");
+          log(`  · ${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${fmtNum(dmg)} · [격파${lootTag}])`, "line-aoe-item line-aoe-kill");
         } else {
-          log(`  · ${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${dmg} · 기혈 ${e.hp}/${m.hp})`, `line-aoe-item ${inten.cls}`);
+          log(`  · ${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${fmtNum(dmg)} · 기혈 ${fmtShort(e.hp)}/${fmtShort(m.hp)})`, `line-aoe-item ${inten.cls}`);
         }
       } else {
-        log(`${autoTag}${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${dmg})`, inten.cls);
+        log(`${autoTag}${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${fmtNum(dmg)})`, inten.cls);
         if (e.hp === 0) {
           const res = processMobDeath(e, m, false);
           killCount += 1; sumExp += res.exp; sumSilver += res.silver;
@@ -2680,8 +2749,8 @@
     if (isSummaryMode) {
       const avgDmg = hitCount ? Math.round(totalDmg / hitCount) : 0;
       const detailParts = [];
-      if (hitCount) detailParts.push(`평균 -${avgDmg}`);
-      if (killCount) detailParts.push(`총 수련 +${sumExp}`, `은량 +${sumSilver}냥`);
+      if (hitCount) detailParts.push(`평균 -${fmtNum(avgDmg)}`);
+      if (killCount) detailParts.push(`총 경험치 +${fmtNum(sumExp)}`, `은량 +${fmtNum(sumSilver)}냥`);
       const detailTxt = detailParts.length ? ` (${detailParts.join(", ")})` : "";
       log(`  ▶ ${targets.length}체 결과: 명중 ${hitCount} · 막힘/흘림 ${deflectCount} · 격파 ${killCount}${detailTxt}`, "line-heavy");
 
@@ -2712,20 +2781,23 @@
     if (it.type === "medicine") {
       const mult = (SECTS[state.sect] || SECTS.none).healMult;
       removeItem(name, 1);
-      const hpG = Math.round(it.hp * mult), mpG = Math.round(it.mp * mult);
+      const hpBase = Math.max(it.hp || 0, Math.round(pStats.maxHp * (it.hpPct || 0)));
+      const mpBase = Math.max(it.mp || 0, Math.round(pStats.maxMp * (it.mpPct || 0)));
+      const hpG = Math.round(hpBase * mult), mpG = Math.round(mpBase * mult);
       state.hp = Math.min(pStats.maxHp, state.hp + hpG);
       state.mp = Math.min(pStats.maxMp, state.mp + mpG);
       playSfx("heal");
-      log(`${name} 복용! 음음음— 기혈 +${hpG}, 내공 +${mpG}`, "line-heal");
+      log(`${name} 복용! 음음음— 기혈 +${fmtShort(hpG)}, 내공 +${fmtShort(mpG)}`, "line-heal");
       tryResumeQinggong();
     } else if (it.type === "elixir") {
       removeItem(name, 1);
       state.permHp += it.permHp || 0; state.permMp += it.permMp || 0;
+      state.naegi = (state.naegi || 0) + (it.naegi || 10);
       const ns = calcStats(state);
-      state.hp = Math.min(ns.maxHp, state.hp + (it.permHp || 0));
-      state.mp = Math.min(ns.maxMp, state.mp + (it.permMp || 0));
+      state.hp = Math.min(ns.maxHp, state.hp + Math.round((it.permHp || 0) * ns.mult));
+      state.mp = Math.min(ns.maxMp, state.mp + Math.round((it.permMp || 0) * ns.mult));
       playSfx("heal");
-      log(`★ ${name} 복용! 최대기혈 +${it.permHp}, 최대내공 +${it.permMp} 영구 상승!`, "line-gold");
+      log(`★ ${name} 복용! 최대기혈·내공 및 영구 내기 +${it.naegi || 10} 상승!`, "line-gold");
     } else if (it.type === "scroll") {
       readScroll(name);
     } else {
@@ -2815,7 +2887,7 @@
     if (cmd === "/비급 개방") {
       stopRest(); stopCombat();
       const top = REALMS[REALMS.length - 1];
-      state.realmId = top.id; state.exp = top.reqExp; state.silver += 5000;
+      state.realmId = top.id; state.level = top.reqLv; state.exp = 0; state.naegi = Math.max(state.naegi || 0, 5000); state.silver += 500000;
       state.insuranceCount += 5;
       state.kills = { swordman:1, venom:1, boss:1 };
       for (const id of Object.keys(SKILLS)) state.skills[id] = { unlocked:true, star:10, mastery:100, formCursor:0 };
@@ -2917,19 +2989,19 @@
       if (state.fsm === "GRACE") return log("✖ 선공 적들이 주시 중이라 쉴 수 없습니다! 이동하거나 적을 정리하세요.", "line-combat");
       if (state.fsm === "REST") return log("이미 앉아 쉬고 있습니다.", "line-muted");
       state.fsm = "REST";
-      log("자세를 낮추고 앉아 호흡을 가다듬습니다... (3초마다 회복 / '일어나'로 기상)", "line-heal");
+      log("자세를 낮추고 앉아 빠르게 휴식을 취합니다... (2.5초마다 대량 회복 / 영구 내기 상승은 '운기조식')", "line-heal");
       restTimer = setInterval(() => {
         if (state.fsm !== "REST") { stopRest(); return; }
         const st = calcStats(state);
         if (state.hp >= st.maxHp && state.mp >= st.maxMp) {
           stopRest(); log("기혈과 내공이 가득 차 일어섰습니다.", "line-heal"); renderHUD(); save(); return;
         }
-        state.hp = Math.min(st.maxHp, state.hp + Math.max(12, Math.round(st.maxHp * 0.12)));
-        state.mp = Math.min(st.maxMp, state.mp + Math.max(12, Math.round(st.maxMp * 0.14)));
-        log(`음음음— 휴식 회복 (기혈 ${state.hp}/${st.maxHp}, 내공 ${state.mp}/${st.maxMp})`, "line-heal");
+        state.hp = Math.min(st.maxHp, state.hp + Math.max(20, Math.round(st.maxHp * 0.18)));
+        state.mp = Math.min(st.maxMp, state.mp + Math.max(20, Math.round(st.maxMp * 0.20)));
+        log(`음음음— 휴식 회복 (기혈 ${fmtShort(state.hp)}/${fmtShort(st.maxHp)}, 내공 ${fmtShort(state.mp)}/${fmtShort(st.maxMp)})`, "line-heal");
         tryResumeQinggong();
         renderHUD(); save();
-      }, 3000);
+      }, 2500);
     } else if (cmd === "중단" || cmd === "운기 중단" || cmd === "돌파 중단") {
       if (state.fsm === "BREAKTHROUGH") {
         clearBreakthrough("⚠️ 주화입마 직전 운기를 멈추었습니다! (수련치·은량 손실 없음)");
@@ -2970,7 +3042,8 @@
         const maxAoe = Math.max(...sk.forms.map((f) => f.aoe || 0));
         const aoeTxt = maxAoe >= 20 ? " [최대20체]" : maxAoe > 1 ? ` [최대${maxAoe}체]` : "";
         const fNames = unlockedForms(sk, st.star).map((f) => f.name).join(" / ");
-        log(`- ${sk.name} (${st.star}성${aoeTxt}) → ${fNames}`, "line-gold");
+        const gr = sk.grade ? `[${sk.grade}] ` : "";
+        log(`- ${gr}${sk.name} (${st.star}성${aoeTxt}) → ${fNames}`, "line-gold");
       });
       log("── 신법(경공) ──", "line-loot");
       Object.values(SKILLS).filter((sk) => sk.type === "qinggong").forEach((sk) => {
@@ -3085,9 +3158,10 @@
       if (state.fsm === "BREAKTHROUGH") return log("운기 돌파 중입니다. 잠시만 집중하세요.", "line-muted");
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 수련할 수 없습니다!", "line-combat");
       if (state.fsm === "REST") return log("쉬는 중에는 수련할 수 없습니다.", "line-muted");
-      const st = calcStats(state), gain = 20 + state.realmId * 18;
-      state.exp += gain; state.mp = Math.min(st.maxMp, state.mp + 20);
-      log(`수련치 +${gain} 획득. 음음음—`, "line-heal"); printPrompt();
+      const st = calcStats(state), gain = Math.max(25, Math.round(expToNextLevel(state.level) * 0.12));
+      state.mp = Math.min(st.maxMp, state.mp + Math.round(st.maxMp * 0.15));
+      log(`수련 경험치 +${fmtNum(gain)} 획득. 음음음—`, "line-heal");
+      gainExp(gain, false); printPrompt();
     } else if (cmd === "돌파") {
       startBreakthrough();
     } else {
@@ -3291,7 +3365,7 @@
 
   resetAllEnemies();
   startRespawnWatcher();
-  log(`무림의 꿈 ${APP_VERSION} (가부좌·운기조식 5단계 돌파 · 45방 단계별 확장 · 권역별 빠른이동) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (클래식 머드 · 1만 레벨 자연경 · 7단계 계급몹 · 수련비경 5층 · 운기 내기수련) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();
