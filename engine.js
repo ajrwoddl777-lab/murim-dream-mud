@@ -322,6 +322,24 @@
     return { maxHp, maxMp, atk, def, dodge: Math.min(maxDodge, dodge), qgActive: !!qg, mult };
   }
 
+  // v9.3 절정 이상 데미지 상향 & 중후반 몹 체력 밸런싱 (A안)
+  function getRealmDmgBoost(realmId) {
+    if (realmId >= 3) return 2.8;
+    if (realmId === 2) return 2.2;
+    if (realmId === 1) return 1.6;
+    return 1.25;
+  }
+
+  function applyV93MonsterBalance() {
+    for (const m of Object.values(MONSTERS)) {
+      if (!m || m._v93Scaled) continue;
+      m._v93Scaled = true;
+      if (m.tier >= 4) m.hp = Math.round(m.hp * 2.0);
+      else if (m.tier === 3) m.hp = Math.round(m.hp * 1.8);
+      else if (m.tier === 2) m.hp = Math.round(m.hp * 1.35);
+    }
+  }
+
   // v9.0 경험치 획득 & 레벨업 처리
   function gainExp(amt, silent = false) {
     const add = Math.max(0, Math.round(amt));
@@ -1138,7 +1156,7 @@
     const tm = MONSTERS[target.mId];
     const weaponName = state.equip.weapon || "맨손";
     const isCrit = Math.random() < 0.16;
-    const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * (isCrit ? 1.75 : 1.0)));
+    const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * getRealmDmgBoost(state.realmId) * (isCrit ? 1.75 : 1.0)));
     target.hp = Math.max(0, target.hp - baseAuto);
     const inten = describeIntensity(baseAuto, tm.hp);
     const sfxType = state.equip.weapon ? "sword" : "palm";
@@ -2086,11 +2104,8 @@
     }
 
     // 현재 방 출현 적 실시간 카드
-    const chargingAny = alive.some((e) => e.charging);
     parts.push(
-      `<div class="brief-sec-title"><span>출현 중인 적 (${alive.length}명)</span>` +
-      (chargingAny ? `<button type="button" class="btn-mini btn-mini-gold" data-rcmd="차단">⚡ 즉시 차단</button>` : "") +
-      `</div>`
+      `<div class="brief-sec-title"><span>출현 중인 적 (${alive.length}명)</span></div>`
     );
 
     if (!alive.length) {
@@ -2196,7 +2211,9 @@
         if (!list.length) continue;
         const inner = list.map((sk) => {
           const st = state.skills[sk.id];
-          return `<option value="${sk.id}">${sk.name} (${st.star}성)</option>`;
+          const curAoe = getCurrentSkillAoe(sk, st.star);
+          const aoeInfo = curAoe > 0 ? ` · ${curAoe}체` : "";
+          return `<option value="${sk.id}">${sk.name} (${st.star}성${aoeInfo})</option>`;
         }).join("");
         opts.push(`<optgroup label="[${catNames[catKey] || catKey}]">${inner}</optgroup>`);
       }
@@ -2255,7 +2272,9 @@
     const btns = [];
     pickedAtk.forEach((sk) => {
       const shortName = sk.aliases?.[0] || sk.name.slice(0, 2);
-      btns.push(`<button type="button" class="btn-qskill" data-qcmd="시전 ${escapeXml(sk.name)}" title="${escapeXml(sk.name)}">${escapeXml(shortName)}</button>`);
+      const aoeGuide = formatSkillAoeGuide(sk);
+      const tip = aoeGuide ? `${sk.name} (${aoeGuide})` : sk.name;
+      btns.push(`<button type="button" class="btn-qskill" data-qcmd="시전 ${escapeXml(sk.name)}" title="${escapeXml(tip)}">${escapeXml(shortName)}</button>`);
     });
     if (hasHeal) {
       btns.push(`<button type="button" class="btn-qskill-heal" data-qcmd="시전 운기조식" title="운기조식">운기</button>`);
@@ -2478,6 +2497,32 @@
   function unlockedForms(sk, star) {
     return sk.forms.filter((f) => star >= f.reqStar);
   }
+  function getSkillAoeSteps(sk) {
+    if (!sk || !Array.isArray(sk.forms) || !sk.forms.length) return [];
+    if (sk.type === "heal" || sk.type === "buff" || sk.type === "qinggong") return [];
+    const steps = [];
+    let lastAoe = -1;
+    for (const f of sk.forms) {
+      const aoe = f.aoe ?? sk.baseAoe ?? 1;
+      if (aoe !== lastAoe) {
+        steps.push({ star: f.reqStar || 1, aoe });
+        lastAoe = aoe;
+      }
+    }
+    return steps;
+  }
+  function formatSkillAoeGuide(sk) {
+    const steps = getSkillAoeSteps(sk);
+    if (!steps.length) return "";
+    if (steps.length === 1 && steps[0].aoe <= 1) return "단일 1체";
+    return steps.map((s) => `${s.star}성:${s.aoe}체`).join(" → ");
+  }
+  function getCurrentSkillAoe(sk, star) {
+    if (!sk || sk.type === "heal" || sk.type === "buff" || sk.type === "qinggong") return 0;
+    const forms = unlockedForms(sk, star);
+    if (!forms.length) return sk.baseAoe ?? 1;
+    return Math.max(...forms.map((f) => f.aoe ?? sk.baseAoe ?? 1));
+  }
   const MASTERY_REQ = [0, 120, 300, 650, 1200, 2100, 3500, 5600, 8500, 12000];
   function getMasteryReq(star) {
     return MASTERY_REQ[Math.max(1, Math.min(9, star))] || 12000;
@@ -2568,18 +2613,33 @@
 
     if (e.charging) {
       e.charging = false;
+      const qg = getQinggongInfo(state);
+      if (qg) {
+        const ultDodgeChance = Math.min(0.68, Math.max(0.28, pStats.dodge * 1.15));
+        if (Math.random() < ultDodgeChance) {
+          playSfx("guard");
+          gainMastery(qg.sk.id, 10);
+          log(`🌬️ [신법 필살기 회피!] ${qg.sk.name}(${qg.form.name})으로 ${e.slot}.${m.name}의 [${m.ultName}]을(를) 유려하게 흘려냈습니다!`, "line-heal");
+          return;
+        }
+      }
       const ultRaw = m.atk * (m.isBoss && e.phase2 ? 1.45 : 1.15);
       const ultMit = ultRaw - pStats.def * 0.4;
       const ultFloor = m.atk * prUlt * p2Mult;
       let dmg = Math.max(2, Math.round(Math.max(ultMit, ultFloor)));
-      if (isGuarding) {
-        dmg = Math.max(1, Math.round(dmg * 0.35));
+      if (qg) {
+        dmg = Math.max(1, Math.round(dmg * (isGuarding ? 0.35 : 0.5)));
         playSfx("guard");
-        log(`🛡️ [호신강기 방어!] ${e.slot}.${m.name}의 [${m.ultName}]을(를) 강기로 받아냈습니다! (HP -${dmg})`, "line-heal");
+        gainMastery(qg.sk.id, 6);
+        log(`🌬️ [신법 흘림!] ${qg.sk.name}(${qg.form.name})으로 ${e.slot}.${m.name}의 [${m.ultName}] 충격을 반감시켰습니다! (HP -${fmtNum(dmg)})`, "line-heal");
+      } else if (isGuarding) {
+        dmg = Math.max(1, Math.round(dmg * 0.4));
+        playSfx("guard");
+        log(`🛡️ [호신 방어!] ${e.slot}.${m.name}의 [${m.ultName}]을(를) 강기로 받아냈습니다! (HP -${fmtNum(dmg)})`, "line-heal");
       } else {
         playSfx("crit");
-          triggerEffect("flash-red");
-        log(`🔥 [필살기 피격!] ${e.slot}.${m.name}의 [${m.ultName}]이(가) 정면으로 작렬! 콰당— (HP -${dmg})`, "line-combat");
+        triggerEffect("flash-red");
+        log(`🔥 [필살기 피격!] ${e.slot}.${m.name}의 [${m.ultName}]이(가) 정면으로 작렬! 콰당— (HP -${fmtNum(dmg)})`, "line-combat");
       }
       state.hp = Math.max(0, state.hp - dmg);
       if (state.hp <= 0) handlePlayerDeath();
@@ -2590,7 +2650,7 @@
     if (!isPreemptive && Math.random() < (m.ultChance || 0.15)) {
       e.charging = true;
       playSfx("warn");
-      log(`⚠️ [필살기 예고] ${e.slot}.${m.name}${josa(m.name, ["이", "가"])} [${m.ultName}] 기운을 응축합니다! → '차단' 또는 '호신'!`, "line-warn");
+      log(`⚠️ [필살기 예고] ${e.slot}.${m.name}${josa(m.name, ["이", "가"])} [${m.ultName}] 기운을 응축합니다! (신법 활성 시 자동 회피·피해 반감)`, "line-warn");
       return;
     }
 
@@ -2658,7 +2718,7 @@
       const tm = MONSTERS[target.mId];
       const weaponName = state.equip.weapon || "맨손";
       const isCrit = Math.random() < 0.16;
-      const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * (isCrit ? 1.75 : 1.0)));
+      const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * getRealmDmgBoost(state.realmId) * (isCrit ? 1.75 : 1.0)));
       target.hp = Math.max(0, target.hp - baseAuto);
       const inten = describeIntensity(baseAuto, tm.hp);
       const sfxType = state.equip.weapon ? "sword" : "palm";
@@ -2695,45 +2755,6 @@
         runStaggeredCombatCycle();
       }
     });
-  }
-
-  function useInterrupt() {
-    if (state.fsm !== "COMBAT") return log("교전 중에만 '차단'을 사용할 수 있습니다.", "line-muted");
-    const now = Date.now(), rem = (cooldowns.interrupt || 0) - now;
-    if (rem > 0) return log(`차단 재사용 대기 중 (${(rem / 1000).toFixed(1)}초)`, "line-muted");
-    if (state.mp < 10) return log("내공이 부족합니다. (차단 소모 10)", "line-muted");
-
-    const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
-    const charger = alive.find((e) => e.charging);
-    state.mp -= 10;
-    cooldowns.interrupt = now + 4000;
-
-    if (charger) {
-      const m = MONSTERS[charger.mId];
-      const pStats = calcStats(state);
-      charger.charging = false;
-      const bonusDmg = Math.round(35 + pStats.atk * 1.4);
-      charger.hp = Math.max(0, charger.hp - bonusDmg);
-      playSfx("crit"); triggerEffect("flash-gold");
-      log(`⚡ [차단 성공!] ${charger.slot}.${m.name}의 혈도를 찔러 [${m.ultName}] 시전을 끊었습니다! (-${bonusDmg})`, "line-gold");
-      if (charger.hp === 0) {
-        processMobDeath(charger, m, false);
-        finishCombatIfCleared(state.roomId);
-      }
-    } else {
-      log("현재 필살기를 모으고 있는 적이 없어 혈도 타격이 빗나갔습니다.", "line-miss");
-    }
-  }
-
-  function useGuard() {
-    const now = Date.now(), rem = (cooldowns.guard || 0) - now;
-    if (rem > 0) return log(`호신강기 재사용 대기 중 (${(rem / 1000).toFixed(1)}초)`, "line-muted");
-    if (state.mp < 12) return log("내공이 부족합니다. (호신 소모 12)", "line-muted");
-    state.mp -= 12;
-    cooldowns.guard = now + 5000;
-    guardUntil = now + 4200;
-    playSfx("guard");
-    log("🛡️ [호신강기 전개!] 4초 동안 받는 피해가 크게 줄어듭니다!", "line-heal");
   }
 
   function useRecall(fromEmergency = false) {
@@ -2897,7 +2918,7 @@
       const hasSwordWep = !!(state.equip.weapon && /검|도/.test(state.equip.weapon));
       const hasFistSetup = !state.equip.weapon || !!(state.equip.acc && /아대/.test(state.equip.acc));
       const catBonus = (sk.category === "sword" && hasSwordWep) ? 1.20 : (sk.category === "fist" && hasFistSetup) ? 1.20 : 1.0;
-      const dmg = Math.max(1, Math.round((form.power * (pStats.mult || 1) + pStats.atk * skillScale + naegiBonus) * sect.atkMult * alignMult * tierMult * catBonus * aoePenalty * variance));
+      const dmg = Math.max(1, Math.round((form.power * (pStats.mult || 1) + pStats.atk * skillScale + naegiBonus) * sect.atkMult * alignMult * tierMult * catBonus * aoePenalty * getRealmDmgBoost(state.realmId) * variance));
       hitCount += 1;
       totalDmg += dmg;
       e.hp = Math.max(0, e.hp - dmg);
@@ -3164,10 +3185,9 @@
       }
     } else if (cmd === "도망" || cmd.startsWith("도망 ")) {
       attemptFlee(cmd.replace(/^도망\s*/, "").trim());
-    } else if (cmd === "차단" || cmd === "혈도") {
-      useInterrupt(); printPrompt();
-    } else if (cmd === "호신" || cmd === "호신강기" || cmd === "방어") {
-      useGuard(); printPrompt();
+    } else if (cmd === "차단" || cmd === "혈도" || cmd === "호신" || cmd === "호신강기" || cmd === "방어") {
+      log("🌬️ 차단·호신은 신법(경공)으로 통합되었습니다. '신법'을 켜두면 적 필살기를 자동으로 회피하거나 피해를 반감합니다.", "line-muted");
+      printPrompt();
     } else if (cmd === "쉬어" || cmd === "쉬") {
       if (state.fsm === "BREAKTHROUGH") return log("이미 경지 돌파 운기 중입니다. ('중단'으로 취소)", "line-muted");
       if (state.fsm === "MEDITATE") return log("이미 운기조식 중입니다. ('일어나'로 중단)", "line-muted");
@@ -3235,19 +3255,24 @@
         log(`── ${catNames[catKey] || catKey} ──`, catKey === "step" ? "line-loot" : "line-gold");
         list.forEach((sk) => {
           const st = state.skills[sk.id];
-          if (!st.unlocked) { log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted"); return; }
+          const aoeGuide = formatSkillAoeGuide(sk);
+          if (!st.unlocked) {
+            const aoeHint = aoeGuide ? ` · 타격[${aoeGuide}]` : "";
+            log(`- ${sk.name} [미습득 — 비급 연독 필요]${aoeHint}`, "line-muted");
+            return;
+          }
           const req = st.star < 10 ? getMasteryReq(st.star) : 0;
           const pct = st.star >= 10 ? "극의" : `${Math.min(99, Math.floor((st.mastery / req) * 100))}%`;
           if (sk.type === "qinggong") {
             const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
             const act = state.activeQinggongId === sk.id ? (qinggongSuspended ? " [내공대기]" : " [활성]") : "";
-            log(`- ${sk.name} (${st.star}성·${pct})${act} → 회피+${Math.round(f.dodge * 100)}%, 도망+${Math.round(f.flee * 100)}%, 유예+${(f.graceMs / 1000).toFixed(1)}초`, "line-loot");
+            log(`- ${sk.name} (${st.star}성·${pct})${act} → 회피+${Math.round(f.dodge * 100)}%, 필살기 자동회피/반감, 도망+${Math.round(f.flee * 100)}%, 유예+${(f.graceMs / 1000).toFixed(1)}초`, "line-loot");
           } else {
-            const maxAoe = Math.max(...sk.forms.map((f) => f.aoe || 0));
-            const aoeTxt = maxAoe >= 20 ? " [최대20체]" : maxAoe > 1 ? ` [최대${maxAoe}체]` : "";
+            const curAoe = getCurrentSkillAoe(sk, st.star);
+            const aoeTxt = aoeGuide ? ` [현재 ${curAoe}체 | ${aoeGuide}]` : "";
             const fNames = unlockedForms(sk, st.star).map((f) => f.name).join(" / ");
             const gr = sk.grade ? `[${sk.grade}] ` : "";
-            log(`- ${gr}${sk.name} (${st.star}성·${pct}${aoeTxt}) → ${fNames}`, "line-gold");
+            log(`- ${gr}${sk.name} (${st.star}성·${pct})${aoeTxt} → ${fNames}`, "line-gold");
           }
         });
       }
@@ -3397,14 +3422,25 @@
       return;
     }
     const list = GUIDE[guideCat].filter((x) => !q || (x.name + x.desc + (x.meta || "") + (x.usage || "")).toLowerCase().includes(q));
-    body.innerHTML = `<div class="guide-grid">` + list.map((x) => `
+    body.innerHTML = `<div class="guide-grid">` + list.map((x) => {
+      const skObj = guideCat === "skills" ? Object.values(SKILLS).find((s) => s.name === x.name) : null;
+      const aoeGuide = skObj ? formatSkillAoeGuide(skObj) : "";
+      const extraMeta = skObj
+        ? (skObj.type === "qinggong"
+            ? `<div class="line-loot" style="font-size:11.5px;">🌬️ 활성 시 적 필살기 자동 회피 / 충격 50% 감소</div>`
+            : aoeGuide
+              ? `<div class="line-loot" style="font-size:11.5px;">🎯 성급별 공격 대상: ${escapeXml(aoeGuide)}</div>`
+              : "")
+        : "";
+      return `
       <div class="g-card">
         <b>${x.name}</b>
         <span class="line-muted">${x.side ? `${x.side} · ${x.grade}` : (x.usage || x.meta || "")}</span>
         <div>${x.desc}</div>
-        ${guideCat === "skills" ? `<button onclick="window._murimCast('${x.name}')">${Object.values(SKILLS).find((s) => s.name === x.name)?.type === "qinggong" ? "신법 전환" : "시전 시도"}</button>` : ""}
-      </div>
-    `).join("") + `</div>`;
+        ${extraMeta}
+        ${guideCat === "skills" ? `<button onclick="window._murimCast('${x.name}')">${skObj?.type === "qinggong" ? "신법 전환" : "시전 시도"}</button>` : ""}
+      </div>`;
+    }).join("") + `</div>`;
   }
   window._murimCast = (name) => { setTab("game"); exec(`시전 ${name}`); };
   window._murimGo = (roomId) => { setTab("game"); travelToRoom(roomId); save(); renderHUD(); };
@@ -3564,6 +3600,11 @@
     describeRoom(false); renderHUD();
   };
 
+  // v9.3: 레거시 차단/호신 버튼 자동 숨김 + 중후반 몹 체력 밸런싱
+  document.querySelectorAll('.quick-bar button[data-cmd="차단"], .quick-bar button[data-cmd="호신"]').forEach((b) => {
+    b.style.display = "none";
+  });
+  applyV93MonsterBalance();
   resetAllEnemies();
   startRespawnWatcher();
   log(`무림의 꿈 ${APP_VERSION} (클래식 머드 · 1만 레벨 자연경 · 7단계 계급몹 · 수련비경 5층 · 운기 내기수련) 입장!`, "line-gold");
