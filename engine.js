@@ -587,7 +587,7 @@
     const rule = r.horde
       ? { min: r.horde.min, max: r.horde.max, pool: r.spawns }
       : (r.spawnRule || REGION_SPAWN_RULES[r.region] || { min:1, max:3, pool:r.spawns });
-    const cap = Math.min(20, rule.max);
+    const cap = Math.min(30, rule.max);
     const count = rule.min + Math.floor(Math.random() * (cap - rule.min + 1));
     const list = [];
     if (r.spawns.includes("boss")) {
@@ -780,7 +780,7 @@
     if (cls) d.className = cls;
     d.textContent = msg;
     el.appendChild(d);
-    while (el.children.length > 600) el.removeChild(el.firstChild);
+    while (el.children.length > 800) el.removeChild(el.firstChild);
     el.scrollTop = el.scrollHeight;
   }
 
@@ -1436,7 +1436,7 @@
     }
 
     logEl.appendChild(row);
-    while (logEl.children.length > 600) logEl.removeChild(logEl.firstChild);
+    while (logEl.children.length > 800) logEl.removeChild(logEl.firstChild);
     logEl.scrollTop = logEl.scrollHeight;
   }
 
@@ -2573,8 +2573,13 @@
     }
     gainExp(exp, silent);
     const looted = [];
+    const isTrainingDungeon = (room?.expMult || 1) > 1;
+    const dropBoost = isTrainingDungeon ? 1.0 : 1.5;
     for (const d of (m.drops || [])) {
-      if (Math.random() < d.chance) {
+      const itMeta = ITEMS[d.item];
+      const isGearOrScroll = itMeta && (itMeta.type === "equip" || itMeta.type === "scroll");
+      const effChance = Math.min(0.95, d.chance * (isGearOrScroll ? dropBoost : 1.0));
+      if (Math.random() < effChance) {
         addItem(d.item, 1);
         looted.push(d.item);
       }
@@ -2862,7 +2867,9 @@
 
     if (!isAuto) startCombat(1000);
 
-    const aoeLimit = forceAll ? Math.max(form.aoe, 5) : (form.aoe ?? sk.baseAoe ?? 1);
+    const rawAoe = form.aoe ?? sk.baseAoe ?? 1;
+    const scaledAoe = rawAoe >= 20 ? 30 : rawAoe;
+    const aoeLimit = forceAll ? Math.max(scaledAoe, 5) : scaledAoe;
     let targets = [];
     if (aoeLimit >= alive.length) {
       targets = alive;

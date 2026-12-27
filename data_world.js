@@ -1,6 +1,6 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v9.1";
+MURIM.APP_VERSION = "v9.4";
 MURIM.SAVE_KEY = "murim_dream_v9";
 MURIM.LEGACY_SAVE_KEY = "murim_dream_v8";
 MURIM.OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
@@ -19,7 +19,8 @@ MURIM.REGIONS = {
   abyss:  { name:"명경심연", color:"#f87171", labelX:225,  labelY:-1080 },
   dungeon:{ name:"수련비경", color:"#55ffff", labelX:495,  labelY:340 },
   shaolin:{ name:"소림사",   color:"#f59e0b", labelX:660,  labelY:-160 },
-  northsea:{ name:"북해빙궁", color:"#67e8f9", labelX:660,  labelY:-888 }
+  northsea:{ name:"북해빙궁", color:"#67e8f9", labelX:660,  labelY:-888 },
+  tomb:    { name:"지하 무덤", color:"#a855f7", labelX:330,  labelY:-520 }
 };
 
 // v9.0 레벨업 필요 경험치 (Lv.1=102 → Lv.10,000=약 6,370만)
@@ -192,6 +193,78 @@ MURIM.MONSTERS = {
       { item:"천겁신검", chance:0.20 }, { item:"현천보갑", chance:0.18 },
       { item:"강룡십팔장비급", chance:0.22 }, { item:"독고구검비급", chance:0.20 }, { item:"능파미보비급", chance:0.18 },
       { item:"음양속고구환단", chance:0.45 }
+    ]  },
+  jiangshi_white: {
+    name:"백강시", tier:2, hp:520, atk:60, exp:165, silver:135, isBoss:false, aggressive:false, sound:"palm",
+    ultName:"한기 할퀴기", ultChance:0.16,
+    drops:[
+      { item:"청심단", chance:0.24 }, { item:"철검", chance:0.06 }, { item:"철갑포", chance:0.05 },
+      { item:"낙화유수비급", chance:0.04 }, { item:"답설무흔비급", chance:0.04 }
+    ]
+  },
+  jiangshi_human: {
+    name:"인강시", tier:3, hp:780, atk:88, exp:250, silver:185, isBoss:false, aggressive:true, sound:"palm",
+    ultName:"시독 강타", ultChance:0.19,
+    drops:[
+      { item:"청심단", chance:0.22 }, { item:"백초환", chance:0.10 }, { item:"청동검", chance:0.055 },
+      { item:"호박노리개", chance:0.05 }, { item:"천마장풍비급", chance:0.045 }, { item:"귀영보비급", chance:0.04 }
+    ]
+  },
+  jiangshi_bronze: {
+    name:"동강시", tier:4, hp:1220, atk:130, exp:400, silver:285, isBoss:false, aggressive:true, sound:"palm",
+    ultName:"동피 철권", ultChance:0.20,
+    drops:[
+      { item:"백초환", chance:0.18 }, { item:"청동검", chance:0.05 }, { item:"청홍갑", chance:0.045 },
+      { item:"달마삼검비급", chance:0.04 }, { item:"혈천공비급", chance:0.04 }
+    ]
+  },
+  jiangshi_iron: {
+    name:"철강시", tier:5, hp:1780, atk:172, exp:590, silver:395, isBoss:false, aggressive:true, sound:"palm",
+    ultName:"철갑 파쇄장", ultChance:0.22,
+    drops:[
+      { item:"백초환", chance:0.22 }, { item:"화산명검", chance:0.045 }, { item:"청홍갑", chance:0.045 },
+      { item:"운기조식비급", chance:0.045 }, { item:"만천화우비급", chance:0.04 }
+    ]
+  },
+  jiangshi_silver: {
+    name:"은강시", tier:5, hp:1950, atk:185, exp:640, silver:430, isBoss:false, aggressive:true, sound:"sword",
+    ultName:"은조 찢기", ultChance:0.23,
+    drops:[
+      { item:"백초환", chance:0.24 }, { item:"화산명검", chance:0.05 }, { item:"음양속고구환단", chance:0.05 },
+      { item:"흡성대법비급", chance:0.04 }, { item:"답설무흔비급", chance:0.045 }
+    ]
+  },
+  jiangshi_blood: {
+    name:"혈강시", tier:6, hp:2480, atk:225, exp:870, silver:530, isBoss:false, aggressive:true, sound:"qi",
+    ultName:"혈시 흡혈파", ultChance:0.24,
+    drops:[
+      { item:"백초환", chance:0.25 }, { item:"혈마도", chance:0.045 }, { item:"태극옥패", chance:0.035 },
+      { item:"천마검비급", chance:0.04 }, { item:"태극무극진기비급", chance:0.035 }, { item:"능파미보비급", chance:0.035 }
+    ]
+  },
+  jiangshi_gold: {
+    name:"금강시", tier:7, hp:3350, atk:285, exp:1240, silver:720, isBoss:false, aggressive:true, sound:"palm",
+    ultName:"금강 멸혼장", ultChance:0.26,
+    drops:[
+      { item:"음양속고구환단", chance:0.09 }, { item:"현천보갑", chance:0.04 }, { item:"태극옥패", chance:0.04 },
+      { item:"강룡십팔장비급", chance:0.045 }, { item:"독고구검비급", chance:0.04 }, { item:"능파미보비급", chance:0.04 }
+    ]
+  },
+  jiangshi_heaven: {
+    name:"천강시", tier:8, hp:2200, atk:320, exp:1850, silver:1100, isBoss:false, aggressive:true, sound:"qi",
+    ultName:"천시 뇌격파", ultChance:0.28,
+    drops:[
+      { item:"음양속고구환단", chance:0.14 }, { item:"천겁신검", chance:0.045 }, { item:"현천보갑", chance:0.045 },
+      { item:"독고구검비급", chance:0.05 }, { item:"강룡십팔장비급", chance:0.05 }, { item:"능파미보비급", chance:0.05 }
+    ]
+  },
+  jiangshi_king: {
+    name:"고대 강시왕", tier:8, hp:9200, atk:440, exp:4200, silver:2200, isBoss:true, aggressive:true, sound:"palm",
+    ultName:"황릉 멸세진", ultChance:0.32,
+    drops:[
+      { item:"천겁신검", chance:0.24 }, { item:"현천보갑", chance:0.22 }, { item:"태극옥패", chance:0.20 },
+      { item:"독고구검비급", chance:0.24 }, { item:"강룡십팔장비급", chance:0.24 }, { item:"능파미보비급", chance:0.22 },
+      { item:"음양속고구환단", chance:0.50 }
     ]
   }
 };
@@ -265,7 +338,8 @@ MURIM.REGION_SPAWN_RULES = {
   jianghu: { min:2, max:4,  pool:["forest_boar","wolf","rogue"] },
   huashan: { min:3, max:6,  pool:["rogue","fort_scout","assassin","swordman"] },
   sichuan: { min:3, max:6,  pool:["venom_scout","venom","assassin"] },
-  abyss:   { min:5, max:7,  pool:["shade","blood_monk","abyss_general"] }
+  abyss:   { min:5, max:7,  pool:["shade","blood_monk","abyss_general"] },
+  tomb:    { min:8, max:24, pool:["jiangshi_white","jiangshi_human","jiangshi_bronze"] }
 };
 
 // 45방 — 전 전투 구역 2~4단계 분할 (안전 거점 8방·만마혈전터 1방 유지)
@@ -286,7 +360,7 @@ MURIM.ROOMS = {
   jh_ferry:    { region:"jianghu", name:"황하 나루",      mx:-165, my:-16,  safe:true,  exits:{ 동:"jh_bamboo", 서:"hs_gate" }, spawns:[], desc:"나룻배가 오가는 강변 거점." },
   jh_temple_1: { region:"jianghu", name:"백년 폐사찰 1",  mx:165,  my:-16,  safe:false, exits:{ 서:"jh_bamboo", 동:"jh_temple_2" }, spawns:["forest_boar","wolf"], spawnRule:{ min:2, max:3, pool:["forest_boar","forest_boar","wolf"] }, desc:"무너진 사찰 바깥 마당. 들짐승들이 무리 지어 배회한다. (이류 초중)" },
   jh_temple_2: { region:"jianghu", name:"백년 폐사찰 2",  mx:330,  my:-16,  safe:false, exits:{ 서:"jh_temple_1", 북:"jh_temple", 동:"sl_gate" }, spawns:["wolf","rogue"], spawnRule:{ min:2, max:4, pool:["wolf","rogue","rogue"] }, desc:"이끼 낀 대웅전 안쪽. 흑풍채 잔당이 폐사찰을 은신처로 삼았다. (이류 중후)" },
-  jh_temple:   { region:"jianghu", name:"백년 폐사찰 3",  mx:330,  my:-88,  safe:false, exits:{ 남:"jh_temple_2" }, spawns:["rogue","fort_scout"], spawnRule:{ min:3, max:4, pool:["rogue","fort_scout","fort_scout"] }, desc:"금간 불상 뒤 장군묘로 이어지는 심처다. 척후들이 석함을 지키고 있다. (일류 초)" },
+  jh_temple:   { region:"jianghu", name:"백년 폐사찰 3",  mx:330,  my:-88,  safe:false, exits:{ 남:"jh_temple_2", 북:"tm_f1" }, spawns:["rogue","fort_scout"], spawnRule:{ min:3, max:4, pool:["rogue","fort_scout","fort_scout"] }, desc:"금간 불상 뒤 장군묘로 이어지는 심처다. 척후들이 석함을 지키고 있다. (일류 초)" },
   jh_bamboo_2: { region:"jianghu", name:"창랑 대나무숲 2", mx:0,    my:-88,  safe:false, exits:{ 남:"jh_bamboo", 북:"jh_bamboo_3" }, spawns:["forest_boar","wolf"], spawnRule:{ min:2, max:4, pool:["forest_boar","wolf","wolf"] }, desc:"안개가 끼기 시작한 대숲 중턱. 야생 짐승들이 모습을 드러낸다. (이류 중)" },
   jh_bamboo_3: { region:"jianghu", name:"창랑 대나무숲 3", mx:0,    my:-160, safe:false, exits:{ 남:"jh_bamboo_2", 북:"jh_bamboo_4" }, spawns:["wolf","rogue"], spawnRule:{ min:3, max:4, pool:["wolf","rogue","rogue"] }, desc:"대잎 스치는 소리가 검기처럼 울리는 깊은 숲. 흑풍채 패거리가 잠복해 있다. (이류 후)" },
   jh_bamboo_4: { region:"jianghu", name:"창랑 대나무숲 4", mx:0,    my:-232, safe:false, exits:{ 남:"jh_bamboo_3", 북:"jh_fort" }, spawns:["rogue","fort_scout"], spawnRule:{ min:3, max:5, pool:["rogue","fort_scout","fort_scout"] }, desc:"흑풍채 산채로 이어지는 마지막 숲길. 척후들이 길을 감시한다. (일류 초)" },
@@ -324,7 +398,7 @@ MURIM.ROOMS = {
   ab_altar:    { region:"abyss",   name:"무극단 제단 2",  mx:330,  my:-888, safe:false, joinSect:"evil", exits:{ 서:"ab_altar_1", 북:"ab_trib_1", 동:"ns_entry" }, spawns:["blood_monk","abyss_general"], spawnRule:{ min:5, max:7, pool:["blood_monk","abyss_general","abyss_general"] }, desc:"사파의 중심 본전 제단. (명령: 문파 사파) (생사경)" },
   ab_trib_1:   { region:"abyss",   name:"천겁대 1",       mx:330,  my:-960, safe:false, exits:{ 남:"ab_altar", 북:"ab_trib" }, spawns:["blood_monk","abyss_general"], spawnRule:{ min:3, max:5, pool:["blood_monk","abyss_general"] }, desc:"검은 먹구름이 감도는 천겁대 진입 계단이다. (생사경 후)" },
   ab_trib:     { region:"abyss",   name:"천겁대 2",       mx:330,  my:-1032,safe:false, exits:{ 남:"ab_trib_1", 동:"ab_horde" }, spawns:["boss","blood_monk","abyss_general"], spawnRule:{ min:3, max:5, pool:["blood_monk","abyss_general"] }, desc:"천겁 마존이 도사리는 정상 결전지. 동쪽으로 만마혈전터가 열려 있다. (자연경 보스)" },
-  ab_horde:    { region:"abyss",   name:"만마혈전터",     mx:495,  my:-1032,safe:false, horde:{ min:15, max:20 }, exits:{ 서:"ab_trib" }, spawns:["shade","blood_monk","abyss_general","demon_r4","demon_r5","demon_r6","demon_r7"], desc:"사방에서 마교 혈마 대군(15~20명)이 몰려드는 초광역 격전지! 20체 광역 무공의 진가를 시험하라." },
+  ab_horde:    { region:"abyss",   name:"만마혈전터",     mx:495,  my:-1032,safe:false, horde:{ min:18, max:30 }, exits:{ 서:"ab_trib" }, spawns:["shade","blood_monk","abyss_general","demon_r4","demon_r5","demon_r6","demon_r7"], desc:"사방에서 마교 혈마 대군(15~20명)이 몰려드는 초광역 격전지! 20체 광역 무공의 진가를 시험하라." },
 
   // ── 수련비경 (경험치 던전 5단계: 빠른 리젠 5초, 다수 출현, 경험치 2.5~3배) ──
   dg_exp_1: { region:"dungeon", name:"수련비경 1층(입문)", mx:330, my:288, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 서:"ly_dojo", 동:"dg_exp_2" }, spawns:["thug_r1","thug_r2","thug_r3","thug_r4"], spawnRule:{ min:5, max:9, pool:["thug_r1","thug_r2","thug_r3","thug_r4"] }, desc:"[경험치 던전 · Lv.1~99] 저잣거리 건달 무리가 끝없이 몰려오는 초급 수련장. (경험치 2.5배 · 리젠 5초)" },
@@ -352,7 +426,14 @@ MURIM.ROOMS = {
   ns_hall:     { region:"northsea", name:"빙궁 수정대전",  mx:825,  my:-816, safe:false, exits:{ 남:"ns_gate", 북:"ns_vault" }, spawns:["ice_r5","ice_r6"], spawnRule:{ min:5, max:8, pool:["ice_r5","ice_r6"] }, desc:"수정처럼 빛나는 빙궁 본전. 빙궁 부두목급 강자들이 몰려든다. (생사경 말)" },
   ns_vault:    { region:"northsea", name:"만년 빙정고",    mx:825,  my:-888, safe:false, exits:{ 남:"ns_hall", 북:"ns_throne" }, spawns:["ice_r6","ice_r7"], spawnRule:{ min:5, max:8, pool:["ice_r6","ice_r7"] }, desc:"극음의 영기가 응축된 빙궁 보물고. 두목급 빙궁 무사가 지킨다. (자연경 초)" },
   ns_throne:   { region:"northsea", name:"빙궁주 옥좌",    mx:825,  my:-960, safe:false, exits:{ 남:"ns_vault", 북:"ns_summit" }, spawns:["ice_r6","ice_r7","abyss_general"], spawnRule:{ min:6, max:9, pool:["ice_r6","ice_r7","abyss_general"] }, desc:"북해빙궁의 중심 옥좌. 한기만으로도 뼈가 시린 최상위 격전지다. (자연경 중)" },
-  ns_summit:   { region:"northsea", name:"북해 극빙절정",  mx:825,  my:-1032,safe:false, horde:{ min:12, max:18 }, exits:{ 남:"ns_throne" }, spawns:["ice_r5","ice_r6","ice_r7","demon_r6","demon_r7"], desc:"천하 최북단의 극빙 절정! 빙궁·마교 최정예 대군(12~18명)이 쏟아지는 자연경 최종 사냥터다." }
+  ns_summit:   { region:"northsea", name:"북해 극빙절정",  mx:825,  my:-1032,safe:false, horde:{ min:16, max:28 }, exits:{ 남:"ns_throne" }, spawns:["ice_r5","ice_r6","ice_r7","demon_r6","demon_r7"], desc:"천하 최북단의 극빙 절정! 빙궁·마교 최정예 대군(16~28명)이 쏟아지는 자연경 최종 사냥터다." },
+
+  // ── 지하 무덤 (고대 황릉 1~5층, 일류~자연경 · 강시 대군 최대 30체) ──
+  tm_f1: { region:"tomb", name:"지하 무덤 1층", mx:330, my:-160, safe:false, exits:{ 남:"jh_temple", 북:"tm_f2" }, spawns:["jiangshi_white","jiangshi_human"], spawnRule:{ min:8, max:18, pool:["jiangshi_white","jiangshi_white","jiangshi_human"] }, desc:"백년 폐사찰 지하로 통하는 음산한 묘실 1층. 백강시와 인강시 무리가 관을 열고 일어선다. (일류~절정 · 8~18체)" },
+  tm_f2: { region:"tomb", name:"지하 무덤 2층", mx:330, my:-232, safe:false, exits:{ 남:"tm_f1", 북:"tm_f3" }, spawns:["jiangshi_human","jiangshi_bronze"], spawnRule:{ min:10, max:22, pool:["jiangshi_human","jiangshi_bronze","jiangshi_bronze"] }, desc:"시독과 냉기가 자욱한 지하 2층 회랑. 인강시와 단단한 동강시들이 줄지어 몰려든다. (절정~초절정 · 10~22체)" },
+  tm_f3: { region:"tomb", name:"지하 무덤 3층", mx:330, my:-304, safe:false, exits:{ 남:"tm_f2", 북:"tm_f4" }, spawns:["jiangshi_iron","jiangshi_silver"], spawnRule:{ min:12, max:26, pool:["jiangshi_iron","jiangshi_iron","jiangshi_silver"] }, desc:"고대 무장들의 석관이 늘어선 지하 3층. 철강시와 날렵한 은강시 대군이 사방을 에워싼다. (화경 · 12~26체)" },
+  tm_f4: { region:"tomb", name:"지하 무덤 4층", mx:330, my:-376, safe:false, exits:{ 남:"tm_f3", 북:"tm_f5" }, spawns:["jiangshi_blood","jiangshi_gold"], spawnRule:{ min:15, max:30, pool:["jiangshi_blood","jiangshi_blood","jiangshi_gold"] }, desc:"붉은 부적이 찢겨 나간 지하 4층 제단실. 혈강시와 금강시가 최대 30체까지 쏟아진다. (현경~생사경 · 15~30체)" },
+  tm_f5: { region:"tomb", name:"지하 무덤 5층(황릉)", mx:330, my:-448, safe:false, horde:{ min:18, max:30 }, exits:{ 남:"tm_f4" }, spawns:["jiangshi_king","jiangshi_heaven","jiangshi_gold"], desc:"고대 강시왕이 잠든 지하 5층 최심부 황릉! 천강시·금강시 대군(18~30체)과 강시왕이 도사리는 최상위 보물 던전이다. (자연경)" }
 };
 
 MURIM.QUICK_DESTS = [
@@ -415,7 +496,13 @@ MURIM.QUICK_DESTS = [
   { id:"ns_plain",    region:"northsea", label:"만년 설원 (현경~생사경)" },
   { id:"ns_hall",     region:"northsea", label:"빙궁 수정대전 (생사경 말)" },
   { id:"ns_throne",   region:"northsea", label:"빙궁주 옥좌 (자연경)" },
-  { id:"ns_summit",   region:"northsea", label:"북해 극빙절정 (12~18명 대군)" }
+  { id:"ns_summit",   region:"northsea", label:"북해 극빙절정 (16~28명 대군)" },
+  // 지하 무덤 (강시 1~5층)
+  { id:"tm_f1",       region:"tomb",     label:"지하 무덤 1층 (백강시·인강시 · 일류~절정)" },
+  { id:"tm_f2",       region:"tomb",     label:"지하 무덤 2층 (인강시·동강시 · 초절정)" },
+  { id:"tm_f3",       region:"tomb",     label:"지하 무덤 3층 (철강시·은강시 · 화경)" },
+  { id:"tm_f4",       region:"tomb",     label:"지하 무덤 4층 (혈강시·금강시 · 최대30체)" },
+  { id:"tm_f5",       region:"tomb",     label:"지하 무덤 5층 (천강시·강시왕 · 자연경)" }
 ];
 
 MURIM.GUIDE = {

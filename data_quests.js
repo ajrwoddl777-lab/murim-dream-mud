@@ -1321,3 +1321,512 @@ MURIM.QUESTS = {
     }
   }
 };
+// =====================================================================
+// v9.4 대규모 기연·임무 확장 (+20편, 총 30편)
+// 기존 10편 및 세이브 데이터와 100% 호환되며, 지하 무덤·소림사·북해빙궁·수련비경 전역 연동
+// =====================================================================
+
+// 1. 신규 NPC 3명 (안전 거점 배치)
+Object.assign(MURIM.NPCS, {
+  taoist_cheongun: {
+    id: "taoist_cheongun",
+    name: "청운도사",
+    aliases: ["청운", "도사", "퇴마사"],
+    roomId: "sl_gate",
+    role: "퇴마·정화 도사",
+    desc: "부적과 목검을 지닌 도사. 소림사 타락승 정화와 지하 무덤 강시 토벌을 의뢰한다.",
+    talkBranches: [
+      // 지하 무덤 5층 완료
+      {
+        when: { flag: "q_tomb_f5_s1", notFlag: "q_tomb_f5_done", minKills: { jiangshi_heaven: 5, jiangshi_king: 1 } },
+        lines: [
+          "천강시와 고대 강시왕까지 모두 성불시키다니… 실로 천하제일의 퇴마 대협이오!",
+          "황릉에서 거둔 신병 [천겁신검]과 영약 [음양속고구환단] 2알을 바치겠소!"
+        ],
+        setFlags: ["q_tomb_f5_done"],
+        completeQuest: "tomb_f5_king",
+        reward: { exp: 5000000, silver: 150000, items: [{ name: "천겁신검", qty: 1 }, { name: "음양속고구환단", qty: 2 }] }
+      },
+      // 지하 무덤 4층 완료
+      {
+        when: { flag: "q_tomb_f4_s1", notFlag: "q_tomb_f4_done", minKills: { jiangshi_blood: 6, jiangshi_gold: 4 } },
+        lines: [
+          "혈강시와 금강시 무리를 제압하셨군! 이제 최심부 5층의 [천강시] 5체와 [고대 강시왕] 1체만 남았소."
+        ],
+        setFlags: ["q_tomb_f4_done", "q_tomb_f5_s1"],
+        completeQuest: "tomb_f4_seal",
+        startQuest: "tomb_f5_king",
+        reward: { exp: 1200000, silver: 45000, items: [{ name: "능파미보비급", qty: 1 }, { name: "음양속고구환단", qty: 1 }] }
+      },
+      // 지하 무덤 3층 완료
+      {
+        when: { flag: "q_tomb_f3_s1", notFlag: "q_tomb_f3_done", minKills: { jiangshi_iron: 6, jiangshi_silver: 4 } },
+        lines: [
+          "철강시와 은강시를 뚫어내셨구려! 다음은 지하 무덤 4층의 [혈강시] 6체와 [금강시] 4체를 정화해 주시오."
+        ],
+        setFlags: ["q_tomb_f3_done", "q_tomb_f4_s1"],
+        completeQuest: "tomb_f3_iron",
+        startQuest: "tomb_f4_seal",
+        reward: { exp: 350000, silver: 18000, items: [{ name: "태극무극진기비급", qty: 1 }, { name: "백초환", qty: 3 }] }
+      },
+      // 지하 무덤 2층 완료
+      {
+        when: { flag: "q_tomb_f2_s1", notFlag: "q_tomb_f2_done", minKills: { jiangshi_human: 5, jiangshi_bronze: 5 } },
+        lines: [
+          "시독의 회랑을 깨끗이 정리하셨소! 이제 지하 무덤 3층의 [철강시] 6체, [은강시] 4체를 부탁하오."
+        ],
+        setFlags: ["q_tomb_f2_done", "q_tomb_f3_s1"],
+        completeQuest: "tomb_f2_corridor",
+        startQuest: "tomb_f3_iron",
+        reward: { exp: 80000, silver: 6500, items: [{ name: "달마삼검비급", qty: 1 }, { name: "백초환", qty: 2 }] }
+      },
+      // 지하 무덤 1층 완료
+      {
+        when: { flag: "q_tomb_f1_s1", notFlag: "q_tomb_f1_done", minKills: { jiangshi_white: 5 } },
+        lines: [
+          "백강시 무리를 잘 막아 주셨소! 이 기세로 지하 무덤 2층의 [인강시] 5체와 [동강시] 5체도 정화해 주시게."
+        ],
+        setFlags: ["q_tomb_f1_done", "q_tomb_f2_s1"],
+        completeQuest: "tomb_f1_awake",
+        startQuest: "tomb_f2_corridor",
+        reward: { exp: 18000, silver: 2500, items: [{ name: "답설무흔비급", qty: 1 }, { name: "백초환", qty: 2 }] }
+      },
+      // 소림 천불봉 완료
+      {
+        when: { flag: "q_sl_peak_s1", notFlag: "q_sl_peak_done", minKills: { shaolin_r7: 2 } },
+        lines: [
+          "타락승 두목들까지 모두 제도하셨구려! 소림사의 명예가 회복되었소."
+        ],
+        setFlags: ["q_sl_peak_done"],
+        completeQuest: "shaolin_peak_clean",
+        reward: { exp: 420000, silver: 22000, items: [{ name: "청홍갑", qty: 1 }, { name: "음양속고구환단", qty: 2 }] }
+      },
+      // 소림 장경각 완료
+      {
+        when: { flag: "q_sl_lib_s1", notFlag: "q_sl_lib_done", minKills: { shaolin_r5: 4, shaolin_r6: 3 } },
+        lines: [
+          "장경각의 타락승 총관과 부두목을 물리쳐 주셨소! 이제 달마동·천불봉의 [소림 타락승 두목] 2명을 정화해 주시오."
+        ],
+        setFlags: ["q_sl_lib_done", "q_sl_peak_s1"],
+        completeQuest: "shaolin_lib_guard",
+        startQuest: "shaolin_peak_clean",
+        reward: { exp: 160000, silver: 9500, items: [{ name: "달마삼검비급", qty: 1 }, { name: "백초환", qty: 3 }] }
+      },
+      // 소림 석계단 완료
+      {
+        when: { flag: "q_sl_step_s1", notFlag: "q_sl_step_done", minKills: { shaolin_r1: 4, shaolin_r3: 4 } },
+        lines: [
+          "석계단과 나한당의 기운이 한결 맑아졌소! 다음은 장경각의 [소림 타락승 총관] 4명과 [부두목] 3명을 정리해 주시게."
+        ],
+        setFlags: ["q_sl_step_done", "q_sl_lib_s1"],
+        completeQuest: "shaolin_step_trial",
+        startQuest: "shaolin_lib_guard",
+        reward: { exp: 55000, silver: 4200, items: [{ name: "금강불괴비급", qty: 1 }, { name: "청심단", qty: 3 }] }
+      },
+      // 최초 의뢰 수주 (지하 무덤 1층 + 소림 석계단 동시 개방)
+      {
+        when: { notFlag: "q_tomb_f1_s1" },
+        lines: [
+          "큰일이오! 서쪽 [백년 폐사찰 3] 북쪽에서 [지하 무덤]이 열려 강시들이 쏟아지고, 이곳 소림사에도 타락승들이 들끓고 있소.",
+          "먼저 [지하 무덤 1층]의 [백강시] 5체와 [숭산 석계단]의 [소림 타락승 졸개] 4명·[부조장] 4명을 정화해 주시오!"
+        ],
+        setFlags: ["q_tomb_f1_s1", "q_sl_step_s1"],
+        startQuest: "tomb_f1_awake"
+      },
+      {
+        lines: [
+          "지하 무덤과 소림사 정화 임무가 진행 중이오. '임무' 창에서 남은 토벌 수를 확인한 뒤 다시 말을 걸어 주시게!"
+        ]
+      }
+    ],
+    deliver: []
+  },
+
+  north_scout: {
+    id: "north_scout",
+    name: "빙원척후",
+    aliases: ["척후", "북해척후", "설원척후"],
+    roomId: "ns_entry",
+    role: "북해 빙원 척후대장",
+    desc: "털가죽 망토를 두른 북해 빙원의 척후. 북해빙궁 최심부 공략 의뢰를 맡고 있다.",
+    talkBranches: [
+      {
+        when: { flag: "q_ns_summit_s1", notFlag: "q_ns_summit_done", minKills: { ice_r7: 2, demon_r7: 2 } },
+        lines: [
+          "북해 극빙절정의 빙궁 두목과 마교 혈마 두목까지 모두 쓸어버리시다니! 천하무적이십니다!",
+          "북해 최고의 보갑 [현천보갑]과 [음양속고구환단] 2알을 드리겠습니다!"
+        ],
+        setFlags: ["q_ns_summit_done"],
+        completeQuest: "north_summit_clear",
+        reward: { exp: 6500000, silver: 200000, items: [{ name: "현천보갑", qty: 1 }, { name: "음양속고구환단", qty: 2 }] }
+      },
+      {
+        when: { flag: "q_ns_hall_s1", notFlag: "q_ns_hall_done", minKills: { ice_r5: 5, ice_r6: 3 } },
+        lines: [
+          "수정대전의 정예들을 돌파하셨군요! 이제 최북단 [북해 극빙절정]의 [북해 빙궁무사 두목] 2명과 [마교 혈마 두목] 2명을 토벌해 주십시오."
+        ],
+        setFlags: ["q_ns_hall_done", "q_ns_summit_s1"],
+        completeQuest: "north_hall_break",
+        startQuest: "north_summit_clear",
+        reward: { exp: 2200000, silver: 80000, items: [{ name: "능파미보비급", qty: 1 }, { name: "음양속고구환단", qty: 1 }] }
+      },
+      {
+        when: { flag: "q_ns_plain_s1", notFlag: "q_ns_plain_done", minKills: { ice_r1: 5, ice_r3: 4 } },
+        lines: [
+          "만년 설원과 빙하 협곡을 뚫어내셨군요! 다음은 [빙궁 수정대전]의 [총관] 5명과 [부두목] 3명을 격파해 주십시오."
+        ],
+        setFlags: ["q_ns_plain_done", "q_ns_hall_s1"],
+        completeQuest: "north_plain_patrol",
+        startQuest: "north_hall_break",
+        reward: { exp: 950000, silver: 35000, items: [{ name: "음양속고구환단", qty: 1 }, { name: "백초환", qty: 3 }] }
+      },
+      {
+        when: { notFlag: "q_ns_plain_s1" },
+        lines: [
+          "이곳 북해 빙원은 현경 이상 고수만 버틸 수 있는 극한의 땅입니다.",
+          "먼저 [만년 설원]과 [빙하 협곡]의 [북해 빙궁무사 졸개] 5명·[부조장] 4명을 제압해 실력을 보여 주십시오!"
+        ],
+        setFlags: ["q_ns_plain_s1"],
+        startQuest: "north_plain_patrol"
+      },
+      {
+        lines: [
+          "북해빙궁 공략 임무가 진행 중입니다. 목표를 채운 뒤 다시 보고해 주십시오!"
+        ]
+      }
+    ],
+    deliver: []
+  },
+
+  dungeon_instructor: {
+    id: "dungeon_instructor",
+    name: "수련교관",
+    aliases: ["교관", "비경교관", "무관교관"],
+    roomId: "ly_dojo",
+    role: "수련비경 총교관",
+    desc: "동쪽 수련비경 1~5층의 시험을 주관하는 엄격한 무관 교관.",
+    talkBranches: [
+      {
+        when: { flag: "q_dg_top_s1", notFlag: "q_dg_top_done", minKills: { demon_r6: 5, demon_r7: 3 } },
+        lines: [
+          "수련비경 5층의 마교 혈마 부두목과 두목까지 정복했구나! 이제 강호에 너를 막을 자는 없다!"
+        ],
+        setFlags: ["q_dg_top_done"],
+        completeQuest: "dungeon_top_master",
+        reward: { exp: 5000000, silver: 120000, items: [{ name: "음양속고구환단", qty: 3 }] }
+      },
+      {
+        when: { flag: "q_dg_mid_s1", notFlag: "q_dg_mid_done", minKills: { bandit_r5: 3, sichuan_r6: 3 } },
+        lines: [
+          "수련비경 2~3층 시험을 훌륭히 통과했다! 최종 시험으로 [수련비경 5층]의 [마교 혈마 부두목] 5명, [두목] 3명을 격파해 오너라!"
+        ],
+        setFlags: ["q_dg_mid_done", "q_dg_top_s1"],
+        completeQuest: "dungeon_mid_trial",
+        startQuest: "dungeon_top_master",
+        reward: { exp: 65000, silver: 12000, items: [{ name: "백초환", qty: 3 }, { name: "강룡십팔장비급", qty: 1 }] }
+      },
+      {
+        when: { notFlag: "q_dg_mid_s1" },
+        lines: [
+          "동쪽 [수련비경]은 레벨업의 성지다! 2~3층에서 [흑풍채 산적 총관] 3명과 [독사단 무사 부두목] 3명을 쓰러뜨리고 보고하거라."
+        ],
+        setFlags: ["q_dg_mid_s1"],
+        startQuest: "dungeon_mid_trial"
+      },
+      {
+        lines: [
+          "수련비경 시험을 마친 뒤 다시 말을 걸거라. 경험치와 은량으로 넉넉히 보답하마!"
+        ]
+      }
+    ],
+    deliver: []
+  }
+});
+
+// 2. 기존 NPC들에 신규 토벌 기연 분기 보강 (가장 앞단에 체크되지 않도록 조건부 추가)
+MURIM.NPCS.innkeeper.talkBranches.unshift(
+  {
+    when: { flag: "q_ly_alley_s1", notFlag: "q_ly_alley_done", minKills: { thug_r1: 3, thug_r2: 2 } },
+    lines: [
+      "오오, 저잣거리 건달들을 깔끔하게 혼내 주셨군요! 덕분에 객잔 장사가 한결 편해졌습니다!",
+      "사례로 [초상비비급]과 은량 250냥을 드리겠습니다."
+    ],
+    setFlags: ["q_ly_alley_done"],
+    completeQuest: "luoyang_alley_peace",
+    reward: { exp: 320, silver: 250, items: [{ name: "초상비비급", qty: 1 }, { name: "금창약", qty: 2 }] }
+  },
+  {
+    when: { flag: "q_drunk_done", notFlag: "q_ly_alley_s1" },
+    lines: [
+      "협객님, 부탁 하나만 더 드리겠습니다. [낙양 저잣거리 2]의 [저잣거리 건달 졸개] 3명과 [행동대원] 2명이 행패를 부리고 있습니다. 혼쭐을 내주시면 사례하겠습니다!"
+    ],
+    setFlags: ["q_ly_alley_s1"],
+    startQuest: "luoyang_alley_peace"
+  }
+);
+
+MURIM.NPCS.dojo_master.talkBranches.unshift(
+  {
+    when: { flag: "q_ly_boss_s1", notFlag: "q_ly_boss_done", minKills: { thug_r7: 1 } },
+    lines: [
+      "낙양 북문 뒷골목의 건달 두목을 쓰러뜨렸구나! 훌륭하다! 이 [금강석아대]를 받아 가거라."
+    ],
+    setFlags: ["q_ly_boss_done"],
+    completeQuest: "luoyang_back_boss",
+    reward: { exp: 650, silver: 500, items: [{ name: "금강석아대", qty: 1 }, { name: "청심단", qty: 2 }] }
+  },
+  {
+    when: { flag: "met_dojo", notFlag: "q_ly_boss_s1" },
+    lines: [
+      "실전 감각을 익히려면 [낙양 저잣거리 4]의 [저잣거리 건달 두목]을 1회 제압하고 돌아오너라. 좋은 장비를 내어 주마!"
+    ],
+    setFlags: ["q_ly_boss_s1"],
+    startQuest: "luoyang_back_boss"
+  }
+);
+
+MURIM.NPCS.old_ferryman.talkBranches.unshift(
+  {
+    when: { flag: "q_bamboo_boar_s1", notFlag: "q_bamboo_boar_done", minKills: { forest_boar: 3, wolf: 3 } },
+    lines: [
+      "대나무숲의 야생 멧돼지와 산늑대를 쫓아내 주셨구먼! 이제 나루터 길이 안전해졌네."
+    ],
+    setFlags: ["q_bamboo_boar_done"],
+    completeQuest: "bamboo_beast_hunt",
+    reward: { exp: 1400, silver: 850, items: [{ name: "청심단", qty: 3 }] }
+  },
+  {
+    when: { flag: "q_ferry_done", notFlag: "q_bamboo_boar_s1" },
+    lines: [
+      "협객, [창랑 대나무숲]에 [야생 멧돼지] 3마리와 [산늑대] 3마리가 날뛰어 길손들이 무서워하네. 좀 정리해 주겠나?"
+    ],
+    setFlags: ["q_bamboo_boar_s1"],
+    startQuest: "bamboo_beast_hunt"
+  }
+);
+
+MURIM.NPCS.escort_master.talkBranches.unshift(
+  {
+    when: { flag: "q_fort_clear_s1", notFlag: "q_fort_clear_done", minKills: { bandit_r5: 2, bandit_r7: 1 } },
+    lines: [
+      "흑풍채 산적 총관과 두목까지 베어 넘기셨구려! 표국의 큰 근심이 사라졌소!"
+    ],
+    setFlags: ["q_fort_clear_done"],
+    completeQuest: "fort_inner_purge",
+    reward: { exp: 12000, silver: 4500, items: [{ name: "철갑포", qty: 1 }, { name: "백초환", qty: 2 }] }
+  },
+  {
+    when: { flag: "q_temple_ghost_s1", notFlag: "q_temple_ghost_done", minKills: { rogue: 4, fort_scout: 3 } },
+    lines: [
+      "백년 폐사찰의 흑풍채 잔당을 소탕하셨소! 여력이 되면 [흑풍채 내성 3]의 [산적 총관] 2명과 [두목] 1명도 정리해 주시오."
+    ],
+    setFlags: ["q_temple_ghost_done", "q_fort_clear_s1"],
+    completeQuest: "temple_rogue_clean",
+    startQuest: "fort_inner_purge",
+    reward: { exp: 3200, silver: 1800, items: [{ name: "답설무흔비급", qty: 1 }, { name: "청심단", qty: 2 }] }
+  },
+  {
+    when: { flag: "q_bandit_done", notFlag: "q_temple_ghost_s1" },
+    lines: [
+      "산채 토벌에 이어 [백년 폐사찰]에 숨어든 [흑풍채 객잔자] 4명과 [흑풍채 척후] 3명도 소탕해 주시면 후히 사례하겠소!"
+    ],
+    setFlags: ["q_temple_ghost_s1"],
+    startQuest: "temple_rogue_clean"
+  }
+);
+
+MURIM.NPCS.tang_elder.talkBranches.unshift(
+  {
+    when: { flag: "q_sichuan_clan_s1", notFlag: "q_sichuan_clan_done", minKills: { sichuan_r5: 3, sichuan_r7: 1 } },
+    lines: [
+      "독사단 총관과 두목까지 정리해 주셨군! 사천의 독안개가 한결 잦아들겠네."
+    ],
+    setFlags: ["q_sichuan_clan_done"],
+    completeQuest: "sichuan_clan_purge",
+    reward: { exp: 45000, silver: 8000, items: [{ name: "귀영보비급", qty: 1 }, { name: "백초환", qty: 3 }] }
+  },
+  {
+    when: { flag: "q_sichuan_done", notFlag: "q_sichuan_clan_s1" },
+    lines: [
+      "당문의 외곽을 어지럽히는 [독사단 무사 총관] 3명과 [두목] 1명을 색출해 처치해 주겠나?"
+    ],
+    setFlags: ["q_sichuan_clan_s1"],
+    startQuest: "sichuan_clan_purge"
+  }
+);
+
+MURIM.NPCS.hs_leader.talkBranches.unshift(
+  {
+    when: { flag: "q_cliff_sword_s1", notFlag: "q_cliff_sword_done", minKills: { cliff_r4: 4, cliff_r7: 1 } },
+    lines: [
+      "종남 검객 고수들과의 비무에서 승리하셨구려! 정파의 위상을 드높였소!"
+    ],
+    setFlags: ["q_cliff_sword_done"],
+    completeQuest: "cliff_sword_duel",
+    reward: { exp: 280000, silver: 18000, items: [{ name: "음양속고구환단", qty: 1 }, { name: "화산매화검비급", qty: 1 }] }
+  },
+  {
+    when: { flag: "q_hs_done", notFlag: "q_cliff_sword_s1" },
+    lines: [
+      "검술을 더 벼리고 싶다면 [종남 검객 조장] 4명과 [두목] 1명과 겨뤄 이기고 돌아오시게."
+    ],
+    setFlags: ["q_cliff_sword_s1"],
+    startQuest: "cliff_sword_duel"
+  }
+);
+
+// 3. 신규 탐색 지점 4곳 (지하 무덤·소림사·북해빙궁)
+Object.assign(MURIM.SEARCH_SPOTS, {
+  tm_f1: {
+    id: "srch_tm_f1",
+    label: "부서진 고대 목관",
+    lines: ["지하 무덤 1층의 낡은 목관 틈에서 퇴마 부적과 함께 숨겨진 은량 1,200냥과 백초환을 발견했습니다!"],
+    setFlags: ["found_tm_f1"],
+    reward: { silver: 1200, exp: 3500, items: [{ name: "백초환", qty: 2 }] }
+  },
+  tm_f3: {
+    id: "srch_tm_f3",
+    label: "무장 석관의 병기함",
+    lines: ["지하 무덤 3층 고대 무장의 석관 옆 병기함을 열자 빛바랜 [화산명검]과 은량 4,500냥이 나왔습니다!"],
+    setFlags: ["found_tm_f3"],
+    reward: { silver: 4500, exp: 25000, items: [{ name: "화산명검", qty: 1 }] }
+  },
+  sl_lib: {
+    id: "srch_sl_lib",
+    label: "장경각 최상단 서가",
+    lines: ["먼지 쌓인 장경각 서가 뒤편에서 [달마삼검비급]과 [음양속고구환단]을 발견했습니다!"],
+    setFlags: ["found_sl_lib"],
+    reward: { exp: 35000, items: [{ name: "달마삼검비급", qty: 1 }, { name: "음양속고구환단", qty: 1 }] }
+  },
+  ns_vault: {
+    id: "srch_ns_vault",
+    label: "만년 빙정고 보물함",
+    lines: ["얼음 결계를 깨고 보물함을 열자 [태극옥패]와 [음양속고구환단] 2알, 은량 30,000냥이 쏟아졌습니다!"],
+    setFlags: ["found_ns_vault"],
+    reward: { silver: 30000, exp: 450000, items: [{ name: "태극옥패", qty: 1 }, { name: "음양속고구환단", qty: 2 }] }
+  }
+});
+
+// 4. 신규 기연 20편 등록 (기존 10편 + 신규 20편 = 총 30편)
+Object.assign(MURIM.QUESTS, {
+  luoyang_alley_peace: {
+    id: "luoyang_alley_peace", title: "저잣거리 치안 유지", category: "입문 토벌", recommendedRealm: "삼류",
+    startHint: "[낙양 객잔] '점소이'와 대화(취선노인 기연 완료 후).", doneFlag: "q_ly_alley_done",
+    rewardSummary: "초상비비급, 금창약 ×2, 경험치 +320, 은량 +250냥",
+    stepHint: (f, i, k) => f.q_ly_alley_done ? "완료" : `건달 졸개(${k?.thug_r1||0}/3) · 행동대원(${k?.thug_r2||0}/2) → 점소이 보고`
+  },
+  luoyang_back_boss: {
+    id: "luoyang_back_boss", title: "북문 뒷골목 소탕", category: "입문 토벌", recommendedRealm: "삼류 말",
+    startHint: "[청풍 무관] '관장'과 대화.", doneFlag: "q_ly_boss_done",
+    rewardSummary: "금강석아대, 청심단 ×2, 경험치 +650, 은량 +500냥",
+    stepHint: (f, i, k) => f.q_ly_boss_done ? "완료" : `저잣거리 건달 두목(${k?.thug_r7||0}/1) → 관장 보고`
+  },
+  bamboo_beast_hunt: {
+    id: "bamboo_beast_hunt", title: "창랑 대숲의 야수", category: "외곽 토벌", recommendedRealm: "이류",
+    startHint: "[황하 나루] '노사공'과 대화(오소리 기연 후).", doneFlag: "q_bamboo_boar_done",
+    rewardSummary: "청심단 ×3, 경험치 +1,400, 은량 +850냥",
+    stepHint: (f, i, k) => f.q_bamboo_boar_done ? "완료" : `야생 멧돼지(${k?.forest_boar||0}/3) · 산늑대(${k?.wolf||0}/3) → 노사공 보고`
+  },
+  temple_rogue_clean: {
+    id: "temple_rogue_clean", title: "폐사찰의 불청객", category: "외곽 토벌", recommendedRealm: "이류~일류",
+    startHint: "[낙양 표국] '표두'와 대화(산적소굴 기연 후).", doneFlag: "q_temple_ghost_done",
+    rewardSummary: "답설무흔비급, 청심단 ×2, 경험치 +3,200, 은량 +1,800냥",
+    stepHint: (f, i, k) => f.q_temple_ghost_done ? "완료" : `흑풍채 객잔자(${k?.rogue||0}/4) · 척후(${k?.fort_scout||0}/3) → 표두 보고`
+  },
+  fort_inner_purge: {
+    id: "fort_inner_purge", title: "흑풍채 내성 소탕", category: "외곽 토벌", recommendedRealm: "일류~절정",
+    startHint: "[낙양 표국] '표두'와 대화(폐사찰 토벌 후).", doneFlag: "q_fort_clear_done",
+    rewardSummary: "철갑포, 백초환 ×2, 경험치 +12,000, 은량 +4,500냥",
+    stepHint: (f, i, k) => f.q_fort_clear_done ? "완료" : `흑풍채 산적 총관(${k?.bandit_r5||0}/2) · 두목(${k?.bandit_r7||0}/1) → 표두 보고`
+  },
+  tomb_f1_awake: {
+    id: "tomb_f1_awake", title: "지하 무덤의 각성", category: "무덤 기연", recommendedRealm: "일류~절정",
+    startHint: "[숭산 소림산문] '청운도사'와 대화.", doneFlag: "q_tomb_f1_done",
+    rewardSummary: "답설무흔비급, 백초환 ×2, 경험치 +18,000, 은량 +2,500냥",
+    stepHint: (f, i, k) => f.q_tomb_f1_done ? "완료" : `[지하 무덤 1층] 백강시(${k?.jiangshi_white||0}/5) → 청운도사 보고`
+  },
+  tomb_f2_corridor: {
+    id: "tomb_f2_corridor", title: "시독의 회랑 정화", category: "무덤 기연", recommendedRealm: "절정~초절정",
+    startHint: "지하 무덤 1층 기연 완료 시 자동 연계.", doneFlag: "q_tomb_f2_done",
+    rewardSummary: "달마삼검비급, 백초환 ×2, 경험치 +80,000, 은량 +6,500냥",
+    stepHint: (f, i, k) => f.q_tomb_f2_done ? "완료" : `[지하 무덤 2층] 인강시(${k?.jiangshi_human||0}/5) · 동강시(${k?.jiangshi_bronze||0}/5) → 청운도사 보고`
+  },
+  tomb_f3_iron: {
+    id: "tomb_f3_iron", title: "철갑과 은조의 무덤", category: "무덤 기연", recommendedRealm: "화경",
+    startHint: "지하 무덤 2층 기연 완료 시 자동 연계.", doneFlag: "q_tomb_f3_done",
+    rewardSummary: "태극무극진기비급, 백초환 ×3, 경험치 +350,000, 은량 +18,000냥",
+    stepHint: (f, i, k) => f.q_tomb_f3_done ? "완료" : `[지하 무덤 3층] 철강시(${k?.jiangshi_iron||0}/6) · 은강시(${k?.jiangshi_silver||0}/4) → 청운도사 보고`
+  },
+  tomb_f4_seal: {
+    id: "tomb_f4_seal", title: "찢어진 붉은 부적", category: "무덤 기연", recommendedRealm: "현경~생사경",
+    startHint: "지하 무덤 3층 기연 완료 시 자동 연계.", doneFlag: "q_tomb_f4_done",
+    rewardSummary: "능파미보비급, 음양속고구환단, 경험치 +120만, 은량 +45,000냥",
+    stepHint: (f, i, k) => f.q_tomb_f4_done ? "완료" : `[지하 무덤 4층] 혈강시(${k?.jiangshi_blood||0}/6) · 금강시(${k?.jiangshi_gold||0}/4) → 청운도사 보고`
+  },
+  tomb_f5_king: {
+    id: "tomb_f5_king", title: "고대 강시왕 토벌", category: "무덤 최종", recommendedRealm: "자연경",
+    startHint: "지하 무덤 4층 기연 완료 시 자동 연계.", doneFlag: "q_tomb_f5_done",
+    rewardSummary: "천겁신검, 음양속고구환단 ×2, 경험치 +500만, 은량 +15만냥",
+    stepHint: (f, i, k) => f.q_tomb_f5_done ? "완료" : `[지하 무덤 5층] 천강시(${k?.jiangshi_heaven||0}/5) · 고대 강시왕(${k?.jiangshi_king||0}/1) → 청운도사 보고`
+  },
+  shaolin_step_trial: {
+    id: "shaolin_step_trial", title: "숭산 석계단의 시련", category: "소림 기연", recommendedRealm: "절정~초절정",
+    startHint: "[숭산 소림산문] '청운도사'와 대화.", doneFlag: "q_sl_step_done",
+    rewardSummary: "금강불괴비급, 청심단 ×3, 경험치 +55,000, 은량 +4,200냥",
+    stepHint: (f, i, k) => f.q_sl_step_done ? "완료" : `소림 타락승 졸개(${k?.shaolin_r1||0}/4) · 부조장(${k?.shaolin_r3||0}/4) → 청운도사 보고`
+  },
+  shaolin_lib_guard: {
+    id: "shaolin_lib_guard", title: "장경각의 타락승", category: "소림 기연", recommendedRealm: "화경",
+    startHint: "숭산 석계단 기연 완료 시 자동 연계.", doneFlag: "q_sl_lib_done",
+    rewardSummary: "달마삼검비급, 백초환 ×3, 경험치 +160,000, 은량 +9,500냥",
+    stepHint: (f, i, k) => f.q_sl_lib_done ? "완료" : `소림 타락승 총관(${k?.shaolin_r5||0}/4) · 부두목(${k?.shaolin_r6||0}/3) → 청운도사 보고`
+  },
+  shaolin_peak_clean: {
+    id: "shaolin_peak_clean", title: "천불봉의 정화", category: "소림 최종", recommendedRealm: "화경 말~현경",
+    startHint: "장경각 기연 완료 시 자동 연계.", doneFlag: "q_sl_peak_done",
+    rewardSummary: "청홍갑, 음양속고구환단 ×2, 경험치 +420,000, 은량 +22,000냥",
+    stepHint: (f, i, k) => f.q_sl_peak_done ? "완료" : `[달마동·천불봉] 소림 타락승 두목(${k?.shaolin_r7||0}/2) → 청운도사 보고`
+  },
+  sichuan_clan_purge: {
+    id: "sichuan_clan_purge", title: "독사단 간부 색출", category: "사천 토벌", recommendedRealm: "절정~초절정",
+    startHint: "[당가 별채] '당가장로'와 대화(촉중 기연 후).", doneFlag: "q_sichuan_clan_done",
+    rewardSummary: "귀영보비급, 백초환 ×3, 경험치 +45,000, 은량 +8,000냥",
+    stepHint: (f, i, k) => f.q_sichuan_clan_done ? "완료" : `독사단 무사 총관(${k?.sichuan_r5||0}/3) · 두목(${k?.sichuan_r7||0}/1) → 당가장로 보고`
+  },
+  cliff_sword_duel: {
+    id: "cliff_sword_duel", title: "종남 검객과의 비무", category: "정파 심화", recommendedRealm: "화경",
+    startHint: "[화산 장문전] '장문인'과 대화(매화검결 기연 후).", doneFlag: "q_cliff_sword_done",
+    rewardSummary: "음양속고구환단, 화산매화검비급, 경험치 +280,000, 은량 +18,000냥",
+    stepHint: (f, i, k) => f.q_cliff_sword_done ? "완료" : `종남 검객 조장(${k?.cliff_r4||0}/4) · 두목(${k?.cliff_r7||0}/1) → 장문인 보고`
+  },
+  north_plain_patrol: {
+    id: "north_plain_patrol", title: "만년 설원의 순찰", category: "북해 기연", recommendedRealm: "현경~생사경",
+    startHint: "[북해 빙원 초입] '빙원척후'와 대화.", doneFlag: "q_ns_plain_done",
+    rewardSummary: "음양속고구환단, 백초환 ×3, 경험치 +95만, 은량 +35,000냥",
+    stepHint: (f, i, k) => f.q_ns_plain_done ? "완료" : `북해 빙궁무사 졸개(${k?.ice_r1||0}/5) · 부조장(${k?.ice_r3||0}/4) → 빙원척후 보고`
+  },
+  north_hall_break: {
+    id: "north_hall_break", title: "빙궁 수정대전 돌파", category: "북해 기연", recommendedRealm: "생사경",
+    startHint: "만년 설원 기연 완료 시 자동 연계.", doneFlag: "q_ns_hall_done",
+    rewardSummary: "능파미보비급, 음양속고구환단, 경험치 +220만, 은량 +80,000냥",
+    stepHint: (f, i, k) => f.q_ns_hall_done ? "완료" : `북해 빙궁무사 총관(${k?.ice_r5||0}/5) · 부두목(${k?.ice_r6||0}/3) → 빙원척후 보고`
+  },
+  north_summit_clear: {
+    id: "north_summit_clear", title: "북해 극빙절정 제패", category: "북해 최종", recommendedRealm: "자연경",
+    startHint: "수정대전 기연 완료 시 자동 연계.", doneFlag: "q_ns_summit_done",
+    rewardSummary: "현천보갑, 음양속고구환단 ×2, 경험치 +650만, 은량 +20만냥",
+    stepHint: (f, i, k) => f.q_ns_summit_done ? "완료" : `빙궁무사 두목(${k?.ice_r7||0}/2) · 마교 혈마 두목(${k?.demon_r7||0}/2) → 빙원척후 보고`
+  },
+  dungeon_mid_trial: {
+    id: "dungeon_mid_trial", title: "수련비경 중급 제패", category: "비경 시험", recommendedRealm: "일류~절정",
+    startHint: "[청풍 무관] '수련교관'과 대화.", doneFlag: "q_dg_mid_done",
+    rewardSummary: "강룡십팔장비급, 백초환 ×3, 경험치 +65,000, 은량 +12,000냥",
+    stepHint: (f, i, k) => f.q_dg_mid_done ? "완료" : `흑풍채 산적 총관(${k?.bandit_r5||0}/3) · 독사단 부두목(${k?.sichuan_r6||0}/3) → 수련교관 보고`
+  },
+  dungeon_top_master: {
+    id: "dungeon_top_master", title: "수련비경 천겁의 증명", category: "비경 최종", recommendedRealm: "자연경",
+    startHint: "수련비경 중급 제패 완료 시 자동 연계.", doneFlag: "q_dg_top_done",
+    rewardSummary: "음양속고구환단 ×3, 경험치 +500만, 은량 +12만냥",
+    stepHint: (f, i, k) => f.q_dg_top_done ? "완료" : `[수련비경 5층] 마교 혈마 부두목(${k?.demon_r6||0}/5) · 두목(${k?.demon_r7||0}/3) → 수련교관 보고`
+  }
+});
