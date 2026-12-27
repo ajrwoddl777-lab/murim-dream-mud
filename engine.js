@@ -103,13 +103,8 @@
   }
 
   function triggerEffect(kind) {
-    const app = document.querySelector(".app");
+    // v8.6: 화면 흔들림 제거, 로그 배경 플래시만 유지
     const logEl = document.getElementById("log");
-    if (kind === "shake-light" || kind === "shake-heavy") {
-      app.classList.remove("shake-light", "shake-heavy");
-      void app.offsetWidth;
-      app.classList.add(kind);
-    }
     if (kind === "flash-red" || kind === "flash-gold") {
       logEl.classList.remove("flash-red", "flash-gold");
       void logEl.offsetWidth;
@@ -284,6 +279,10 @@
   let cooldowns = {};
   let restTimer = null;
   let guardUntil = 0;
+  let graceTimer = null;
+  let graceSessionId = 0;
+  let respawnWatchTimer = null;
+  const AGGRO_GRACE_MS = 3500;
   let fullMapZoomPct = 100;
   let sideMapMode = "local"; // local | full
   let activeLeftTab = "quests"; // quests | equip | bag
@@ -318,7 +317,7 @@
     }
     const rule = r.horde
       ? { min: r.horde.min, max: r.horde.max, pool: r.spawns }
-      : (REGION_SPAWN_RULES[r.region] || { min:1, max:3, pool:r.spawns });
+      : (r.spawnRule || REGION_SPAWN_RULES[r.region] || { min:1, max:3, pool:r.spawns });
     const cap = Math.min(20, rule.max);
     const count = rule.min + Math.floor(Math.random() * (cap - rule.min + 1));
     const list = [];
@@ -339,6 +338,8 @@
 
   function tickRespawns() {
     const now = Date.now();
+    let curRespawnedNames = [];
+    let curFullReset = false;
     for (const [id, list] of Object.entries(roomEnemies)) {
       const r = ROOMS[id];
       if (!r || r.safe || !list.length) continue;
@@ -346,8 +347,12 @@
       const ready = list.some((e) => e.hp <= 0 && e.respawnAt && now >= e.respawnAt);
       if (allDead && ready) {
         rollRoomEnemies(id);
+        if (id === state.roomId) {
+          curFullReset = true;
+          curRespawnedNames = (roomEnemies[id] || []).map((e) => MONSTERS[e.mId].name);
+        }
       } else if (ready) {
-        const rule = r.horde ? { pool: r.spawns } : REGION_SPAWN_RULES[r.region];
+        const rule = r.horde ? { pool: r.spawns } : (r.spawnRule || REGION_SPAWN_RULES[r.region]);
         const nonBossPool = (rule?.pool || r.spawns).filter((m) => m !== "boss");
         for (const e of list) {
           if (e.hp <= 0 && e.respawnAt && now >= e.respawnAt) {
@@ -358,10 +363,123 @@
             e.turn = 0;
             e.charging = false;
             e.respawnAt = 0;
+            if (id === state.roomId) curRespawnedNames.push(MONSTERS[nextId].name);
           }
         }
       }
     }
+    return { respawned: curRespawnedNames.length > 0, fullReset: curFullReset, names: curRespawnedNames };
+  }
+
+  function isOverlayBlockingAggro() {
+    const guideOn = document.getElementById("view-guide")?.classList.contains("on");
+    const mapOn = document.getElementById("map-modal")?.classList.contains("on");
+    return !!(guideOn || mapOn);
+  }
+
+  function isMobIntimidated(m, room) {
+    if (!m.aggressive || m.isBoss || room?.horde) return false;
+    return (state.realmId - m.tier) >= 2;
+  }
+
+  function clearAggroGrace() {
+    graceSessionId += 1;
+    if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; }
+    if (state.fsm === "GRACE") state.fsm = "IDLE";
+  }
+
+  function refreshAggroGraceForInteraction() {
+    if (state.fsm !== "GRACE") return;
+    const roomId = state.roomId;
+    const roomSnap = roomId;
+    const sid = ++graceSessionId;
+    if (graceTimer) clearTimeout(graceTimer);
+    graceTimer = setTimeout(() => {
+      if (sid !== graceSessionId || state.roomId !== roomSnap || state.fsm !== "GRACE" || isOverlayBlockingAggro()) return;
+      engageAggroFromGrace(roomSnap);
+    }, 5500);
+  }
+
+  function engageAggroFromGrace(roomId) {
+    graceTimer = null;
+    if (state.roomId !== roomId || state.fsm !== "GRACE" || isOverlayBlockingAggro()) return;
+    const r = ROOMS[roomId];
+    const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
+    const eligible = alive.filter((e) => MONSTERS[e.mId].aggressive && !isMobIntimidated(MONSTERS[e.mId], r)).slice(0, 2);
+    if (!eligible.length) {
+      state.fsm = "IDLE";
+      renderHUD(); save();
+      return;
+    }
+    state.fsm = "COMBAT";
+    log(`⚔️ [선공 돌입] ${eligible.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ")}이(가) 기습을 걸며 달려듭니다!`, "line-warn");
+    renderHUD(); save();
+    eligible.forEach((e, i) => {
+      scheduleCombatStep(i * 420, () => {
+        if (state.fsm !== "COMBAT" || e.hp <= 0) return;
+        executeSingleEnemyAction(e, i > 0, true);
+        renderHUD(); save();
+      });
+    });
+    scheduleCombatStep(eligible.length * 420 + 500, runStaggeredCombatCycle);
+  }
+
+  function evaluateRoomAggro(roomId, reason = "enter") {
+    const r = ROOMS[roomId];
+    if (!r || r.safe || state.fsm === "COMBAT" || isOverlayBlockingAggro()) return;
+    const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
+    const rawAgg = alive.filter((e) => MONSTERS[e.mId].aggressive);
+    if (!rawAgg.length) {
+      clearAggroGrace();
+      return;
+    }
+    const eligible = rawAgg.filter((e) => !isMobIntimidated(MONSTERS[e.mId], r));
+    const intimidatedCount = rawAgg.length - eligible.length;
+
+    if (!eligible.length) {
+      clearAggroGrace();
+      if (intimidatedCount > 0 && (reason === "enter" || reason === "respawn")) {
+        log(`  (기세 압도: 내 경지가 높아 하위 선공 적 ${intimidatedCount}명이 선뜻 덤비지 못합니다.)`, "line-muted");
+      }
+      return;
+    }
+
+    if (state.fsm === "GRACE") return; // 이미 경계 유예 카운트다운 중이면 유지
+    if (state.fsm === "REST") {
+      stopRest();
+      log("⚠️ 주변의 살기가 느껴져 휴식을 멈추고 몸을 일으켰습니다!", "line-warn");
+    }
+
+    const targets = eligible.slice(0, 2);
+    state.fsm = "GRACE";
+    const reasonTag = reason === "respawn" ? "리젠 경계" : "경계 유예";
+    log(`⚠️ [${reasonTag} 3.5초] 선공 적(${targets.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ")})이 당신을 주시합니다! 지금 이동·대화·뒤져를 하면 싸우지 않고 지나갈 수 있습니다.`, "line-warn");
+    if (graceTimer) clearTimeout(graceTimer);
+    const sid = ++graceSessionId;
+    const roomSnap = roomId;
+    graceTimer = setTimeout(() => {
+      if (sid !== graceSessionId || state.roomId !== roomSnap || state.fsm !== "GRACE" || isOverlayBlockingAggro()) return;
+      engageAggroFromGrace(roomSnap);
+    }, AGGRO_GRACE_MS);
+  }
+
+  function startRespawnWatcher() {
+    if (respawnWatchTimer) clearInterval(respawnWatchTimer);
+    respawnWatchTimer = setInterval(() => {
+      const r = ROOMS[state.roomId];
+      if (!r || r.safe) return;
+      const res = tickRespawns();
+      if (!res.respawned) return;
+      if (res.fullReset) {
+        log(`↺ [재출현] 사라졌던 적들이 다시 모습을 드러냈습니다! (총 ${res.names.length}명)`, "line-combat");
+      } else {
+        log(`↺ [재출현] ${res.names.join(", ")}이(가) 다시 나타났습니다!`, "line-combat");
+      }
+      if (state.fsm !== "COMBAT" && !isOverlayBlockingAggro()) {
+        evaluateRoomAggro(state.roomId, "respawn");
+      }
+      renderHUD();
+    }, 1500);
   }
 
   function save() { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }
@@ -378,7 +496,7 @@
   function printPrompt() {
     const st = calcStats(state);
     const guardTag = Date.now() < guardUntil ? " [호신강기]" : "";
-    const fsmLabel = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "REST" ? "휴식중" : "평상";
+    const fsmLabel = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
     log(`<${fsmLabel}${guardTag} | 기혈 ${state.hp}/${st.maxHp} · 내공 ${state.mp}/${st.maxMp} · 공 ${st.atk} 방 ${st.def} · 은량 ${state.silver}냥>`, "line-prompt");
   }
 
@@ -389,6 +507,7 @@
 
   function stopCombat() {
     clearCombatQueue();
+    clearAggroGrace();
     if (state.fsm === "COMBAT") state.fsm = "IDLE";
   }
 
@@ -408,6 +527,7 @@
 
   function startCombat(delayFirstMs = 950) {
     stopRest();
+    clearAggroGrace();
     if (state.fsm === "COMBAT" && pendingTimeouts.length > 0) return;
     state.fsm = "COMBAT";
     renderHUD();
@@ -547,6 +667,7 @@
   function handleTalk(npcQuery) {
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 대화할 수 없습니다! 먼저 교전을 마치거나 '도망'하세요.", "line-combat");
     if (state.fsm === "REST") return log("쉬는 중에는 대화할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+    refreshAggroGraceForInteraction();
 
     const { npc, list } = findNpcInRoom(state.roomId, npcQuery);
     if (!list.length) return log("이곳에는 대화할 인물이 없습니다.", "line-muted");
@@ -574,6 +695,7 @@
   function handleDeliver(argText) {
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 물품을 전달할 수 없습니다!", "line-combat");
     if (state.fsm === "REST") return log("쉬는 중에는 물품을 전달할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+    refreshAggroGraceForInteraction();
 
     const roomNpcs = getRoomNpcs(state.roomId);
     if (!roomNpcs.length) return log("이곳에는 물품을 전달할 인물이 없습니다.", "line-muted");
@@ -645,6 +767,7 @@
   function handleSearch() {
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 주변을 뒤질 수 없습니다! 먼저 적을 정리하세요.", "line-combat");
     if (state.fsm === "REST") return log("쉬는 중에는 탐색할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
+    refreshAggroGraceForInteraction();
 
     const sp = SEARCH_SPOTS[state.roomId];
     if (!sp) return log("이곳에서는 특별히 숨겨진 흔적이 보이지 않습니다.", "line-muted");
@@ -706,6 +829,7 @@
       log("쉬는 중에는 이동할 수 없습니다. 먼저 '일어나'를 입력하세요.", "line-muted");
       return false;
     }
+    clearAggroGrace();
     return true;
   }
 
@@ -825,13 +949,13 @@
     for (const [id, r] of Object.entries(ROOMS)) {
       const p = getWorldPos(id);
       const x = p.wx - curPos.wx, y = p.wy - curPos.wy;
-      if (Math.abs(x) > vw / 2 + 56 || Math.abs(y) > vh / 2 + 26) continue;
+      if (Math.abs(x) > vw / 2 + 68 || Math.abs(y) > vh / 2 + 26) continue;
 
       const isCur = id === state.roomId;
       const isAdj = adjIds.has(id);
       const isVis = visited.has(id);
       const regColor = REGIONS[r.region].color;
-      const bw = 112, bh = 36;
+      const bw = 132, bh = 36;
       const fill = isCur ? "#2a2311" : isAdj ? "#162638" : "#121821";
       const stroke = isCur ? "#fbbf24" : isAdj ? regColor : isVis ? regColor : "#475569";
       const dash = (!isCur && !isVis && !isAdj) ? 'stroke-dasharray="3 3"' : (!isCur && !isVis && isAdj ? 'stroke-dasharray="5 3"' : "");
@@ -876,7 +1000,7 @@
       }
     }
 
-    const bw = 118, bh = 34;
+    const bw = 132, bh = 34;
     for (const [id, r] of Object.entries(ROOMS)) {
       const p = getWorldPos(id);
       const isCur = id === state.roomId;
@@ -896,7 +1020,7 @@
         `</g>`
       );
     }
-    return { viewBox: "-595 -495 975 875", html: parts.join(""), visitedCount: visited.size };
+    return { viewBox: "-610 -700 1010 1250", html: parts.join(""), visitedCount: visited.size };
   }
 
   function renderSideMap() {
@@ -919,7 +1043,7 @@
     const lbl = document.getElementById("map-legend-text");
     if (lbl) {
       lbl.textContent = sideMapMode === "full"
-        ? `전체 22방 · 방문 ${state.visitedRooms.length}/${Object.keys(ROOMS).length} · 방 클릭 이동`
+        ? `전체 ${Object.keys(ROOMS).length}방 · 방문 ${state.visitedRooms.length}/${Object.keys(ROOMS).length} · 방 클릭 이동`
         : "주변 확대 · 노란 뱃지는 출구 방향";
     }
   }
@@ -944,11 +1068,16 @@
   }
 
   function openFullMap() {
+    clearAggroGrace();
     document.getElementById("map-modal").classList.add("on");
     renderFullMap();
   }
   function closeFullMap() {
     document.getElementById("map-modal").classList.remove("on");
+    if (state.fsm === "IDLE" && !isOverlayBlockingAggro()) {
+      evaluateRoomAggro(state.roomId, "enter");
+      renderHUD();
+    }
   }
 
   function closeSideDrawersOnMobile() {
@@ -1155,11 +1284,19 @@
       alive.forEach((e) => {
         const m = MONSTERS[e.mId];
         const pct = Math.max(0, Math.min(100, (e.hp / m.hp) * 100));
-        const cardCls = e.charging ? "enemy-card is-charging" : m.isBoss ? "enemy-card is-boss" : "enemy-card";
+        const cardCls = e.charging ? "enemy-card is-charging" : (state.fsm === "GRACE" && m.aggressive && !isMobIntimidated(m, r)) ? "enemy-card is-grace" : m.isBoss ? "enemy-card is-boss" : "enemy-card";
         const tags = [];
         if (m.isBoss) tags.push(`<span class="tag-mini tag-boss">${e.phase2 ? "2페이즈" : "보스"}</span>`);
         if (e.charging) tags.push(`<span class="tag-mini tag-ult">⚠️필살기</span>`);
-        if (m.aggressive) tags.push(`<span class="tag-mini tag-agg">선공</span>`);
+        if (m.aggressive) {
+          if (isMobIntimidated(m, r)) {
+            tags.push(`<span class="tag-mini tag-intimidated">위압</span>`);
+          } else if (state.fsm === "GRACE") {
+            tags.push(`<span class="tag-mini tag-grace">경계</span>`);
+          } else {
+            tags.push(`<span class="tag-mini tag-agg">선공</span>`);
+          }
+        }
 
         parts.push(
           `<div class="${cardCls}">` +
@@ -1267,7 +1404,7 @@
     document.getElementById("hdr-silver").textContent = `은량 ${state.silver}냥`;
 
     const fsmEl = document.getElementById("hdr-fsm");
-    fsmEl.textContent = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "REST" ? "휴식중" : "평상";
+    fsmEl.textContent = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "GRACE" ? "경계중" : state.fsm === "REST" ? "휴식중" : "평상";
     fsmEl.className = `badge-fsm fsm-${state.fsm}`;
 
     // 좌측 상태 바
@@ -1306,7 +1443,6 @@
     guardUntil = 0;
     const st = calcStats(state);
     playSfx("hit");
-    triggerEffect("shake-heavy");
     triggerEffect("flash-red");
     log("✖ 기혈이 바닥나 정신을 잃고 쓰러졌습니다!", "line-combat");
 
@@ -1368,21 +1504,8 @@
         log(`  ▶ 대군 포진(${alive.length}명): ${summary}`, "line-heavy");
       }
 
-      const agg = triggerAggro ? alive.filter((e) => MONSTERS[e.mId].aggressive).slice(0, 2) : [];
-      if (agg.length) {
-        stopRest();
-        state.fsm = "COMBAT";
-        log(`⚠️ 선공 적(${agg.map((e) => `${e.slot}.${MONSTERS[e.mId].name}`).join(", ")})이 당신을 발견하고 먼저 달려듭니다!`, "line-warn");
-        scheduleCombatStep(450, () => {
-          agg.forEach((e, i) => {
-            scheduleCombatStep(i * 420, () => {
-              if (state.fsm !== "COMBAT" || e.hp <= 0) return;
-              executeSingleEnemyAction(e, i > 0, true);
-              renderHUD(); save();
-            });
-          });
-          scheduleCombatStep(agg.length * 420 + 500, runStaggeredCombatCycle);
-        });
+      if (triggerAggro) {
+        evaluateRoomAggro(state.roomId, "enter");
       }
     } else if (state.fsm === "COMBAT") {
       stopCombat();
@@ -1462,7 +1585,6 @@
     if (m.isBoss && !e.phase2 && e.hp <= m.hp * 0.5) {
       e.phase2 = true;
       playSfx("warn");
-      triggerEffect("shake-heavy");
       log("⚡ [2페이즈 각성] 천겁 마존의 눈동자가 핏빛으로 물들며 하늘에서 검은 겁뢰가 쏟아집니다!", "line-purple");
     }
 
@@ -1483,8 +1605,7 @@
         log(`🛡️ [호신강기 방어!] ${e.slot}.${m.name}의 [${m.ultName}]을(를) 강기로 받아냈습니다! (HP -${dmg})`, "line-heal");
       } else {
         playSfx("crit");
-        triggerEffect("shake-heavy");
-        triggerEffect("flash-red");
+          triggerEffect("flash-red");
         log(`🔥 [필살기 피격!] ${e.slot}.${m.name}의 [${m.ultName}]이(가) 정면으로 작렬! 콰당— (HP -${dmg})`, "line-combat");
       }
       state.hp = Math.max(0, state.hp - dmg);
@@ -1557,7 +1678,7 @@
       const sfxText = pick(SOUND_POOL[sfxType]);
 
       if (isCrit) {
-        playSfx("crit"); triggerEffect("shake-light"); triggerEffect("flash-gold");
+        playSfx("crit"); triggerEffect("flash-gold");
         log(`💥 [치명타!] ${weaponName}으로 ${target.slot}.${tm.name}${josa(tm.name, ["을", "를"])} ${inten.label} 후려쳤습니다! ${sfxText} (-${baseAuto})`, "line-gold");
       } else {
         playSfx(sfxType);
@@ -1606,7 +1727,7 @@
       charger.charging = false;
       const bonusDmg = Math.round(35 + pStats.atk * 1.4);
       charger.hp = Math.max(0, charger.hp - bonusDmg);
-      playSfx("crit"); triggerEffect("shake-light"); triggerEffect("flash-gold");
+      playSfx("crit"); triggerEffect("flash-gold");
       log(`⚡ [차단 성공!] ${charger.slot}.${m.name}의 혈도를 찔러 [${m.ultName}] 시전을 끊었습니다! (-${bonusDmg})`, "line-gold");
       if (charger.hp === 0) {
         processMobDeath(charger, m, false);
@@ -1645,6 +1766,7 @@
       return;
     }
     stopRest();
+    clearAggroGrace();
     state.roomId = "ly_inn";
     playSfx("heal");
     log("🌀 [귀환] 푸른 빛과 함께 낙양 객잔으로 돌아왔습니다.", "line-gold");
@@ -1732,10 +1854,9 @@
 
     gainMastery(sk.id, 26);
     if (st.star >= 10 || targets.length >= 4) {
-      playSfx("crit"); triggerEffect("shake-heavy"); triggerEffect("flash-gold");
+      playSfx("crit"); triggerEffect("flash-gold");
     } else {
-      playSfx(sk.sound); triggerEffect("shake-light");
-    }
+      playSfx(sk.sound);     }
 
     // v8.5: 1~20체 전원 생동감 있는 무협 진행 문장 출력 + 하단 합계/전리품 요약
     const isMulti = targets.length > 1;
@@ -1979,6 +2100,7 @@
       useGuard(); printPrompt();
     } else if (cmd === "쉬어" || cmd === "쉬") {
       if (state.fsm === "COMBAT") return log("✖ 교전 중에는 앉아 쉴 수 없습니다!", "line-combat");
+      if (state.fsm === "GRACE") return log("✖ 선공 적들이 주시 중이라 쉴 수 없습니다! 이동하거나 적을 정리하세요.", "line-combat");
       if (state.fsm === "REST") return log("이미 앉아 쉬고 있습니다.", "line-muted");
       state.fsm = "REST";
       log("자세를 낮추고 앉아 호흡을 가다듬습니다... (3초마다 회복 / '일어나'로 기상)", "line-heal");
@@ -1997,7 +2119,7 @@
       if (state.fsm !== "REST") return log("이미 서 있습니다.", "line-muted");
       stopRest(); log("자리에서 털고 일어섰습니다.", "line-muted"); printPrompt();
     } else if (cmd === "봐") {
-      describeRoom(false);
+      describeRoom(state.fsm !== "COMBAT");
     } else if (cmd === "비교" || cmd.startsWith("비교 ")) {
       const slot = Number(cmd.replace(/^비교\s*/, "").trim()) || 1;
       const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
@@ -2168,15 +2290,22 @@
   window._murimGo = (roomId) => { setTab("game"); travelToRoom(roomId); save(); renderHUD(); };
 
   function setTab(tab) {
-    if (tab === "guide" && state.fsm === "COMBAT") {
-      clearCombatQueue();
-      log("(안내서 열람 중 실시간 공방이 일시 정지되었습니다. 강호 탭에서 '공격'으로 재개하세요.)", "line-muted");
+    if (tab === "guide") {
+      clearAggroGrace();
+      if (state.fsm === "COMBAT") {
+        clearCombatQueue();
+        log("(안내서 열람 중 실시간 공방이 일시 정지되었습니다. 강호 탭에서 '공격'으로 재개하세요.)", "line-muted");
+      }
     }
     document.getElementById("tab-game").classList.toggle("on", tab === "game");
     document.getElementById("tab-guide").classList.toggle("on", tab === "guide");
     document.getElementById("view-game").classList.toggle("on", tab === "game");
     document.getElementById("view-guide").classList.toggle("on", tab === "guide");
     if (tab === "guide") renderGuide();
+    else if (state.fsm === "IDLE" && !isOverlayBlockingAggro()) {
+      evaluateRoomAggro(state.roomId, "enter");
+      renderHUD();
+    }
   }
 
   // ---------- 이벤트 바인딩 ----------
@@ -2289,7 +2418,8 @@
   };
 
   resetAllEnemies();
-  log(`무림의 꿈 ${APP_VERSION} (와이드 3열 UI · 기연 10편 완성 · 생동감 광역 진행 문장) 입장!`, "line-gold");
+  startRespawnWatcher();
+  log(`무림의 꿈 ${APP_VERSION} (단계별 사냥터 31방 · 경계 유예 3.5초/위압 · 리젠 재선공 · 흔들림 제거) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();
