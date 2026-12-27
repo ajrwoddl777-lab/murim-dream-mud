@@ -379,3 +379,19 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
   .log { padding:10px 11px; font-size:13px; }
   .line-aoe-item { font-size:12.5px; }
 }
+/* v8.7 비급 만렙/장비 착용중/경지제한 배지 및 스탯 비교 */
+.badge-disabled {
+  display:inline-flex; align-items:center; justify-content:center;
+  padding:2px 6px; font-size:10.5px; border-radius:4px;
+  border:1px solid #3f4856; background:#151b23; color:#8b949e;
+  white-space:nowrap; user-select:none;
+}
+.badge-equipped { border-color:#2c6e53; background:#10251c; color:#6ee7b7; font-weight:700; }
+.badge-maxed { border-color:#6b4e9e; background:#1c1329; color:#c4b5fd; font-weight:700; }
+.badge-req { border-color:#7f1d1d; background:#261215; color:#fca5a5; }
+.stat-diff { font-size:10.5px; line-height:1.35; display:flex; flex-wrap:wrap; gap:5px; }
+.diff-up { color:#34d399; font-weight:600; }
+.diff-down { color:#f87171; }
+.diff-eq { color:#8b949e; }
+.s-card-btns { display:inline-flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.btn-mini-sell { border-color:#854d0e; background:#221908; color:#fcd34d; }

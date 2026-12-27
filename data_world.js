@@ -1,6 +1,6 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v8.6";
+MURIM.APP_VERSION = "v8.7";
 MURIM.SAVE_KEY = "murim_dream_v8";
 MURIM.LEGACY_SAVE_KEY = "murim_dream_20rooms_v6";
 MURIM.OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
@@ -31,139 +31,151 @@ MURIM.REALMS = [
   { id:8, name:"자연경(自然境)", reqExp:43000, maxHp:5400, maxMp:4700, atkBonus:460, defBonus:160,quest:{ title:"천겁의 경지 증명", killMob:"boss",     silverCost:1500 } }
 ];
 
-// 18종 몬스터 — 단계별로 완만하게 강해지는 밸런스 곡선
+// 19종 몬스터 (v8.7 정밀 조율) — T0→T8 단조 증가, T7 정예 보강, 상위 장비·비급 드랍률 완화
 MURIM.MONSTERS = {
   alley_rat: {
-    name:"시정 부랑아", tier:0, hp:42, atk:8, exp:18, silver:12, isBoss:false, aggressive:false, sound:"palm",
+    name:"시정 부랑아", tier:0, hp:45, atk:9, exp:18, silver:12, isBoss:false, aggressive:false, sound:"palm",
     ultName:"밀치기", ultChance:0.08,
-    drops:[ { item:"금창약", chance:0.30 }, { item:"목검", chance:0.15 } ]
+    drops:[ { item:"금창약", chance:0.28 }, { item:"목검", chance:0.09 } ]
   },
   wild_dog: {
-    name:"들개", tier:0, hp:58, atk:9, exp:24, silver:14, isBoss:false, aggressive:false, sound:"palm",
+    name:"들개", tier:0, hp:68, atk:11, exp:24, silver:16, isBoss:false, aggressive:false, sound:"palm",
     ultName:"목덜미 물어뜯기", ultChance:0.10,
-    drops:[ { item:"금창약", chance:0.25 }, { item:"모시머리띠", chance:0.14 } ]
+    drops:[ { item:"금창약", chance:0.24 }, { item:"모시머리띠", chance:0.07 } ]
   },
   bandit: {
-    name:"떠돌이 왈패", tier:0, hp:78, atk:12, exp:32, silver:22, isBoss:false, aggressive:false, sound:"palm",
+    name:"떠돌이 왈패", tier:0, hp:95, atk:15, exp:32, silver:24, isBoss:false, aggressive:false, sound:"palm",
     ultName:"난타 몽둥이질", ultChance:0.12,
     drops:[
-      { item:"금창약", chance:0.35 }, { item:"목검", chance:0.18 },
-      { item:"무명도복", chance:0.14 }, { item:"삼재검법비급", chance:0.08 }, { item:"일지관수비급", chance:0.08 }
+      { item:"금창약", chance:0.30 }, { item:"목검", chance:0.08 },
+      { item:"무명도복", chance:0.06 }, { item:"삼재검법비급", chance:0.045 }, { item:"일지관수비급", chance:0.04 }
     ]
   },
   brawler: {
-    name:"주점 싸움꾼", tier:0, hp:102, atk:15, exp:44, silver:30, isBoss:false, aggressive:false, sound:"palm",
+    name:"주점 싸움꾼", tier:0, hp:125, atk:19, exp:40, silver:32, isBoss:false, aggressive:false, sound:"palm",
     ultName:"주먹 연타", ultChance:0.13,
     drops:[
-      { item:"금창약", chance:0.32 }, { item:"무명도복", chance:0.16 },
-      { item:"모시머리띠", chance:0.12 }, { item:"삼재검법비급", chance:0.08 }
+      { item:"금창약", chance:0.28 }, { item:"무명도복", chance:0.07 },
+      { item:"모시머리띠", chance:0.06 }, { item:"삼재검법비급", chance:0.04 }
     ]
   },
   street_thug: {
-    name:"뒷골목 무뢰배", tier:0, hp:128, atk:18, exp:58, silver:38, isBoss:false, aggressive:true, sound:"palm",
+    name:"뒷골목 무뢰배", tier:0, hp:158, atk:24, exp:48, silver:40, isBoss:false, aggressive:true, sound:"palm",
     ultName:"기습 발차기", ultChance:0.14,
     drops:[
-      { item:"금창약", chance:0.32 }, { item:"청심단", chance:0.14 },
-      { item:"철검", chance:0.08 }, { item:"일지관수비급", chance:0.07 }
+      { item:"금창약", chance:0.28 }, { item:"청심단", chance:0.14 },
+      { item:"철검", chance:0.04 }, { item:"일지관수비급", chance:0.04 }
     ]
   },
   forest_boar: {
-    name:"야생 멧돼지", tier:1, hp:155, atk:21, exp:74, silver:42, isBoss:false, aggressive:false, sound:"palm",
+    name:"야생 멧돼지", tier:1, hp:195, atk:29, exp:62, silver:48, isBoss:false, aggressive:false, sound:"palm",
     ultName:"어금니 돌진", ultChance:0.14,
     drops:[
-      { item:"금창약", chance:0.28 }, { item:"청심단", chance:0.16 }, { item:"금강석아대", chance:0.08 }
+      { item:"금창약", chance:0.26 }, { item:"청심단", chance:0.15 }, { item:"금강석아대", chance:0.04 }
     ]
   },
   wolf: {
-    name:"산늑대", tier:1, hp:185, atk:24, exp:95, silver:48, isBoss:false, aggressive:true, sound:"palm",
+    name:"산늑대", tier:1, hp:250, atk:35, exp:78, silver:56, isBoss:false, aggressive:true, sound:"palm",
     ultName:"광포한 도약", ultChance:0.15,
-    drops:[ { item:"청심단", chance:0.20 }, { item:"금강석아대", chance:0.10 }, { item:"금강불괴비급", chance:0.06 } ]
+    drops:[ { item:"청심단", chance:0.18 }, { item:"금강석아대", chance:0.045 }, { item:"금강불괴비급", chance:0.035 } ]
   },
   rogue: {
-    name:"흑풍채 객잔자", tier:1, hp:220, atk:28, exp:115, silver:70, isBoss:false, aggressive:true, sound:"sword",
+    name:"흑풍채 객잔자", tier:1, hp:315, atk:42, exp:95, silver:74, isBoss:false, aggressive:true, sound:"sword",
     ultName:"흑풍 발도참", ultChance:0.18,
     drops:[
-      { item:"금창약", chance:0.32 }, { item:"청심단", chance:0.18 }, { item:"철검", chance:0.16 },
-      { item:"경공신발", chance:0.10 }, { item:"화산매화검비급", chance:0.06 }, { item:"낙화유수비급", chance:0.07 }
+      { item:"금창약", chance:0.26 }, { item:"청심단", chance:0.16 }, { item:"철검", chance:0.05 },
+      { item:"경공신발", chance:0.04 }, { item:"화산매화검비급", chance:0.035 }, { item:"낙화유수비급", chance:0.035 }
     ]
   },
   fort_scout: {
-    name:"흑풍채 척후", tier:2, hp:290, atk:36, exp:160, silver:95, isBoss:false, aggressive:true, sound:"sword",
+    name:"흑풍채 척후", tier:2, hp:390, atk:49, exp:120, silver:98, isBoss:false, aggressive:true, sound:"sword",
     ultName:"쾌검 견제", ultChance:0.19,
     drops:[
-      { item:"청심단", chance:0.26 }, { item:"철검", chance:0.14 },
-      { item:"경공신발", chance:0.12 }, { item:"낙화유수비급", chance:0.08 }
+      { item:"청심단", chance:0.24 }, { item:"철검", chance:0.05 },
+      { item:"경공신발", chance:0.045 }, { item:"낙화유수비급", chance:0.04 }
     ]
   },
   venom_scout: {
-    name:"촉중 약초도둑", tier:2, hp:340, atk:42, exp:195, silver:110, isBoss:false, aggressive:false, sound:"qi",
+    name:"촉중 약초도둑", tier:2, hp:470, atk:57, exp:145, silver:118, isBoss:false, aggressive:false, sound:"qi",
     ultName:"독가루 투척", ultChance:0.20,
     drops:[
-      { item:"청심단", chance:0.28 }, { item:"호박노리개", chance:0.10 },
-      { item:"철갑포", chance:0.08 }, { item:"탄지신공비급", chance:0.06 }
+      { item:"청심단", chance:0.26 }, { item:"호박노리개", chance:0.04 },
+      { item:"철갑포", chance:0.04 }, { item:"탄지신공비급", chance:0.035 }
     ]
   },
   bandit_chief: {
-    name:"흑풍채 두목급", tier:2, hp:410, atk:50, exp:240, silver:135, isBoss:false, aggressive:true, sound:"palm",
+    name:"흑풍채 두목급", tier:2, hp:555, atk:66, exp:170, silver:145, isBoss:false, aggressive:true, sound:"palm",
     ultName:"철퇴 내려찍기", ultChance:0.21,
     drops:[
-      { item:"청심단", chance:0.26 }, { item:"백초환", chance:0.08 },
-      { item:"철갑포", chance:0.12 }, { item:"천마장풍비급", chance:0.08 }
+      { item:"청심단", chance:0.24 }, { item:"백초환", chance:0.08 },
+      { item:"철갑포", chance:0.045 }, { item:"천마장풍비급", chance:0.04 }
     ]
   },
   assassin: {
-    name:"독침 자객", tier:3, hp:470, atk:72, exp:310, silver:150, isBoss:false, aggressive:true, sound:"sword",
+    name:"독침 자객", tier:3, hp:660, atk:96, exp:230, silver:168, isBoss:false, aggressive:true, sound:"sword",
     ultName:"암영 급소찌르기", ultChance:0.24,
-    drops:[ { item:"호박노리개", chance:0.14 }, { item:"천마장풍비급", chance:0.08 }, { item:"탄지신공비급", chance:0.07 } ]
+    drops:[
+      { item:"청심단", chance:0.22 }, { item:"호박노리개", chance:0.045 },
+      { item:"천마장풍비급", chance:0.04 }, { item:"탄지신공비급", chance:0.035 }
+    ]
   },
   venom: {
-    name:"촉중 독사수", tier:3, hp:560, atk:68, exp:340, silver:165, isBoss:false, aggressive:true, sound:"qi",
+    name:"촉중 독사수", tier:3, hp:810, atk:80, exp:255, silver:180, isBoss:false, aggressive:true, sound:"qi",
     ultName:"만독 분사", ultChance:0.22,
     drops:[
-      { item:"청심단", chance:0.30 }, { item:"백초환", chance:0.12 }, { item:"청동검", chance:0.14 },
-      { item:"철갑포", chance:0.12 }, { item:"혈천공비급", chance:0.07 }, { item:"만천화우비급", chance:0.06 },
-      { item:"음양속고구환단", chance:0.06 }
+      { item:"청심단", chance:0.26 }, { item:"백초환", chance:0.10 }, { item:"청동검", chance:0.045 },
+      { item:"철갑포", chance:0.04 }, { item:"혈천공비급", chance:0.035 }, { item:"만천화우비급", chance:0.03 },
+      { item:"음양속고구환단", chance:0.035 }
     ]
   },
   cliff_guard: {
-    name:"종남 수호무사", tier:4, hp:860, atk:96, exp:580, silver:260, isBoss:false, aggressive:true, sound:"sword",
+    name:"종남 수호무사", tier:4, hp:1180, atk:126, exp:385, silver:270, isBoss:false, aggressive:true, sound:"sword",
     ultName:"파운검결", ultChance:0.23,
     drops:[
-      { item:"백초환", chance:0.22 }, { item:"청동검", chance:0.12 },
-      { item:"청홍갑", chance:0.08 }, { item:"달마삼검비급", chance:0.07 }
+      { item:"백초환", chance:0.18 }, { item:"청동검", chance:0.045 },
+      { item:"청홍갑", chance:0.035 }, { item:"달마삼검비급", chance:0.035 }
     ]
   },
   swordman: {
-    name:"검총 수호령", tier:5, hp:1220, atk:128, exp:880, silver:360, isBoss:false, aggressive:false, sound:"sword",
+    name:"검총 수호령", tier:5, hp:1720, atk:168, exp:575, silver:380, isBoss:false, aggressive:false, sound:"sword",
     ultName:"검강 일섬", ultChance:0.24,
     drops:[
-      { item:"백초환", chance:0.28 }, { item:"화산명검", chance:0.12 }, { item:"청홍갑", chance:0.12 },
-      { item:"달마삼검비급", chance:0.08 }, { item:"운기조식비급", chance:0.10 }
+      { item:"백초환", chance:0.22 }, { item:"화산명검", chance:0.035 }, { item:"청홍갑", chance:0.035 },
+      { item:"달마삼검비급", chance:0.04 }, { item:"운기조식비급", chance:0.04 }
     ]
   },
   shade: {
-    name:"심연 잔영", tier:6, hp:880, atk:105, exp:540, silver:220, isBoss:false, aggressive:true, sound:"qi",
-    ultName:"영혼 잠식파", ultChance:0.22,
+    name:"심연 잔영", tier:6, hp:2120, atk:200, exp:760, silver:450, isBoss:false, aggressive:true, sound:"qi",
+    ultName:"영혼 잠식파", ultChance:0.23,
     drops:[
-      { item:"백초환", chance:0.22 }, { item:"혈마도", chance:0.10 }, { item:"태극옥패", chance:0.09 },
-      { item:"흡성대법비급", chance:0.07 }, { item:"태극무극진기비급", chance:0.07 }
+      { item:"백초환", chance:0.20 }, { item:"혈마도", chance:0.03 }, { item:"태극옥패", chance:0.025 },
+      { item:"흡성대법비급", chance:0.035 }, { item:"태극무극진기비급", chance:0.03 }
     ]
   },
   blood_monk: {
-    name:"혈마승", tier:6, hp:1380, atk:145, exp:960, silver:410, isBoss:false, aggressive:true, sound:"palm",
+    name:"혈마승", tier:6, hp:2520, atk:228, exp:880, silver:520, isBoss:false, aggressive:true, sound:"palm",
     ultName:"혈마 대수인", ultChance:0.25,
     drops:[
-      { item:"음양속고구환단", chance:0.15 }, { item:"현천보갑", chance:0.09 },
-      { item:"천마검비급", chance:0.07 }, { item:"강룡십팔장비급", chance:0.06 }
+      { item:"백초환", chance:0.24 }, { item:"음양속고구환단", chance:0.06 },
+      { item:"혈마도", chance:0.03 }, { item:"천마검비급", chance:0.035 }, { item:"강룡십팔장비급", chance:0.03 }
+    ]
+  },
+  abyss_general: {
+    name:"심연 마장", tier:7, hp:3200, atk:275, exp:1180, silver:680, isBoss:false, aggressive:true, sound:"sword",
+    ultName:"혈옥 파천참", ultChance:0.27,
+    drops:[
+      { item:"백초환", chance:0.28 }, { item:"음양속고구환단", chance:0.08 },
+      { item:"현천보갑", chance:0.03 }, { item:"태극옥패", chance:0.03 },
+      { item:"천마검비급", chance:0.04 }, { item:"독고구검비급", chance:0.035 }
     ]
   },
   boss: {
-    name:"천겁 마존", tier:8, hp:3000, atk:250, exp:2800, silver:1100, isBoss:true, aggressive:true, sound:"palm",
+    name:"천겁 마존", tier:8, hp:8800, atk:420, exp:3800, silver:1800, isBoss:true, aggressive:true, sound:"palm",
     ultName:"천겁 멸세뢰", ultChance:0.32,
     drops:[
-      { item:"천겁신검", chance:0.35 }, { item:"현천보갑", chance:0.30 },
-      { item:"강룡십팔장비급", chance:0.40 }, { item:"독고구검비급", chance:0.35 },
-      { item:"음양속고구환단", chance:0.60 }
+      { item:"천겁신검", chance:0.20 }, { item:"현천보갑", chance:0.18 },
+      { item:"강룡십팔장비급", chance:0.22 }, { item:"독고구검비급", chance:0.20 },
+      { item:"음양속고구환단", chance:0.45 }
     ]
   }
 };
@@ -174,7 +186,7 @@ MURIM.REGION_SPAWN_RULES = {
   jianghu: { min:2, max:4,  pool:["forest_boar","wolf","rogue"] },
   huashan: { min:3, max:6,  pool:["rogue","fort_scout","assassin","swordman"] },
   sichuan: { min:3, max:6,  pool:["venom_scout","venom","assassin"] },
-  abyss:   { min:5, max:8,  pool:["shade","venom","swordman","blood_monk"] }
+  abyss:   { min:5, max:7,  pool:["shade","blood_monk","abyss_general"] }
 };
 
 // 31방 — 저잣거리 1~4, 창랑 대나무숲 1~4, 촉중 입구 1~협곡 2, 흑풍채 산채 1~내성 2, 종남 절벽 1~설선 2
@@ -216,10 +228,10 @@ MURIM.ROOMS = {
   // ── 명경심연 (최북단: 절벽 1 → 설선 2 → 빙굴 → 제단 → 천겁대 → 만마혈전터) ──
   ab_cliff:    { region:"abyss",   name:"종남 절벽 1",    mx:-15,  my:-396, safe:false, exits:{ 남:"jh_fort_2", 북:"ab_cliff_2" }, spawns:["assassin","cliff_guard"], spawnRule:{ min:4, max:6, pool:["assassin","cliff_guard","cliff_guard"] }, desc:"구름 아래로 강호가 내려다보이는 경계 절벽이다. (절정~초절정)" },
   ab_cliff_2:  { region:"abyss",   name:"종남 설선 2",    mx:-15,  my:-468, safe:false, exits:{ 남:"ab_cliff", 북:"ab_ice" }, spawns:["cliff_guard","swordman"], spawnRule:{ min:4, max:7, pool:["cliff_guard","swordman","swordman"] }, desc:"만년설이 덮이기 시작하는 고지대. 화경급 수호령이 길을 막는다. (화경)" },
-  ab_ice:      { region:"abyss",   name:"만년 빙굴",      mx:-15,  my:-540, safe:false, exits:{ 남:"ab_cliff_2", 동:"ab_altar" }, spawns:["venom","swordman","shade","blood_monk"], spawnRule:{ min:5, max:7, pool:["venom","swordman","shade","blood_monk"] }, desc:"푸른 한기가 내공을 단련시키는 동굴이다. (현경)" },
-  ab_altar:    { region:"abyss",   name:"무극단 제단",    mx:145,  my:-540, safe:false, joinSect:"evil", exits:{ 서:"ab_ice", 북:"ab_trib" }, spawns:["shade","blood_monk"], spawnRule:{ min:5, max:8, pool:["shade","shade","blood_monk"] }, desc:"사파 제단. (명령: 문파 사파) (현경~생사경)" },
-  ab_trib:     { region:"abyss",   name:"천겁대",         mx:145,  my:-612, safe:false, exits:{ 남:"ab_altar", 동:"ab_horde" }, spawns:["boss","shade","blood_monk"], spawnRule:{ min:4, max:6, pool:["shade","blood_monk"] }, desc:"천겁 마존이 도사리는 결전지. 동쪽으로 만마혈전터가 열려 있다. (자연경 보스)" },
-  ab_horde:    { region:"abyss",   name:"만마혈전터",     mx:305,  my:-612, safe:false, horde:{ min:15, max:20 }, exits:{ 서:"ab_trib" }, spawns:["shade","blood_monk","venom","swordman"], desc:"사방에서 마교 대군(15~20명)이 몰려드는 초광역 격전지! 20체 광역 무공의 진가를 시험하라." }
+  ab_ice:      { region:"abyss",   name:"만년 빙굴",      mx:-15,  my:-540, safe:false, exits:{ 남:"ab_cliff_2", 동:"ab_altar" }, spawns:["swordman","shade","blood_monk"], spawnRule:{ min:4, max:6, pool:["swordman","shade","shade","blood_monk"] }, desc:"푸른 한기가 내공을 단련시키는 동굴이다. (현경)" },
+  ab_altar:    { region:"abyss",   name:"무극단 제단",    mx:145,  my:-540, safe:false, joinSect:"evil", exits:{ 서:"ab_ice", 북:"ab_trib" }, spawns:["shade","blood_monk","abyss_general"], spawnRule:{ min:5, max:7, pool:["shade","blood_monk","abyss_general"] }, desc:"사파 제단. (명령: 문파 사파) (현경~생사경)" },
+  ab_trib:     { region:"abyss",   name:"천겁대",         mx:145,  my:-612, safe:false, exits:{ 남:"ab_altar", 동:"ab_horde" }, spawns:["boss","blood_monk","abyss_general"], spawnRule:{ min:3, max:5, pool:["blood_monk","abyss_general"] }, desc:"천겁 마존이 도사리는 결전지. 동쪽으로 만마혈전터가 열려 있다. (자연경 보스)" },
+  ab_horde:    { region:"abyss",   name:"만마혈전터",     mx:305,  my:-612, safe:false, horde:{ min:15, max:20 }, exits:{ 서:"ab_trib" }, spawns:["shade","blood_monk","abyss_general","swordman"], desc:"사방에서 마교 대군(15~20명)이 몰려드는 초광역 격전지! 20체 광역 무공의 진가를 시험하라." }
 };
 
 MURIM.QUICK_DESTS = [
@@ -273,9 +285,10 @@ MURIM.GUIDE = {
     { name:"귀환", usage:"귀환", desc:"낙양 객잔으로 즉시 귀환합니다. (실시간교전 중엔 내공 20 소모, 75% 확률 비상 귀환)" },
     { name:"실시간 공방 / 차단 / 호신", usage:"공격, 시전 <무공>, 차단, 호신, 도망", desc:"경계 유예(3.5초) 중에는 싸우지 않고 이동·대화·뒤져가 가능합니다." },
     { name:"대화 / 전달 / 뒤져 / 임무", usage:"대화 [NPC], 전달 <NPC> <물품>, 뒤져, 임무", desc:"NPC와 대화해 기연을 받고, 요구 물품을 전하거나 숨겨진 장소를 뒤져 단서를 찾으세요." },
-    { name:"장비 / 비급 / 보험", usage:"소지품, 장비, 입어/벗어, 연독 <비급>, 입금/조회", desc:"기연 물품([기연·귀속])은 상점 판매·사망 드랍에서 자동 보호됩니다." }
+    { name:"장비 / 비급 / 중복정리 / 보험", usage:"입어/벗어, 연독, 판매 <품명> [수량|전체], 중복정리", desc:"10성 만렙 비급 연독과 동일 장비 재착용이 차단되며, 회춘당 [중복정리]로 여분 장비·만렙 비급을 일괄 판매합니다." }
   ],
   events: [
+    { name:"v8.7 중복 차단 · 경지 제한 · 밸런스 정밀 조율", meta:"T7 심연 마장 · 최소 관통", desc:"10성 만렙 비급 연독과 동일 장비 재착용을 차단하고, 장비 경지 제한(reqRealm)과 전당포 [중복정리] 일괄판매를 추가했습니다. T0~T8 몬스터 수치를 단조 증가로 재조정하고 최소 관통 비율(12~25%)을 적용해 후반 전투 긴장감을 보강했습니다." },
     { name:"v8.6 단계별 사냥터 (31방) & 경계 유예", meta:"리젠 선공 · 흔들림 제거", desc:"저잣거리 1→2→3→4, 창랑 대나무숲 1~4, 촉중 입구 1→협곡 2, 흑풍채 산채 1→내성 2, 종남 절벽 1→설선 2로 난이도가 완만히 오릅니다. 선공몹은 3.5초 경계 유예를 주며, 2단계 이상 낮은 일반 선공몹은 기세에 눌려 덤비지 않습니다. 적 리젠 시 자동 감시·재선공하며 화면 흔들림을 제거했습니다." },
     { name:"v8.5 와이드 3열 UI & 기연 10편 완성", meta:"생동감 광역 로그", desc:"PC 와이드 화면의 양옆 여백을 캐릭터/장비/소지품/임무(좌)와 상시 지도/현장 브리핑(우)으로 채웠으며, 기연 시나리오가 총 10편으로 확장되었습니다." },
     { name:"경지·초식 명중 판정 (고증형)", meta:"필중 & 받아넘김", desc:"2단계 이상 하위 적이나 자연경의 하위 적 공격은 100% 필중합니다. 동급·보스 강적만 3~5% 확률로 흘려내거나 받아넘깁니다." }

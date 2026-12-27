@@ -545,6 +545,82 @@
     return true;
   }
 
+  // ---------- v8.7 장비 스탯 비교 & 전당포 중복정리 ----------
+  function formatEquipDiffHtml(itemName) {
+    const it = ITEMS[itemName];
+    if (!it || it.type !== "equip") return "";
+    const curName = state.equip[it.slot];
+    if (curName === itemName) return `<div class="stat-diff"><span class="diff-eq">현재 착용 중인 장비</span></div>`;
+    const cur = curName ? ITEMS[curName] : null;
+    const fields = [
+      { key:"atk",   label:"공",   fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
+      { key:"def",   label:"방",   fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
+      { key:"maxHp", label:"기혈", fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
+      { key:"maxMp", label:"내공", fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
+      { key:"dodge", label:"회피", fmt:(v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%` }
+    ];
+    const chunks = [];
+    fields.forEach((f) => {
+      const diff = (it[f.key] || 0) - (cur ? (cur[f.key] || 0) : 0);
+      if (Math.abs(diff) < 1e-6) return;
+      const cls = diff > 0 ? "diff-up" : "diff-down";
+      chunks.push(`<span class="${cls}">${f.label}${f.fmt(diff)}</span>`);
+    });
+    if (!chunks.length) return `<div class="stat-diff"><span class="diff-eq">능력치 변동 없음</span></div>`;
+    return `<div class="stat-diff"><span class="line-muted">${cur ? `대비(${escapeXml(curName)}):` : "미착용 대비:"}</span>${chunks.join("")}</div>`;
+  }
+
+  function isScrollMaxed(itemName) {
+    const it = ITEMS[itemName];
+    if (!it || it.type !== "scroll") return false;
+    const skSt = state.skills[it.skillId];
+    return !!(skSt && skSt.unlocked && skSt.star >= 10);
+  }
+
+  function bulkSellDuplicates() {
+    if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 중복정리가 가능합니다.", "line-muted");
+    let soldUnits = 0;
+    let totalSilver = 0;
+    const soldLines = [];
+
+    for (const [name, qty] of Object.entries({ ...state.inventory })) {
+      const it = ITEMS[name];
+      if (!it || qty <= 0) continue;
+      if (it.type === "quest" || it.soulbound) continue;
+      if (it.type === "medicine" || it.type === "elixir") continue;
+
+      let sellQty = 0;
+      if (it.type === "scroll") {
+        // 10성 만렙 비급만 일괄 판매 (미습득·1~9성 비급 보존)
+        if (isScrollMaxed(name)) sellQty = qty;
+      } else if (it.type === "equip") {
+        if (state.equip[it.slot] === name) {
+          sellQty = qty; // 이미 착용 중이면 가방 안 동일 장비 전량 판매
+        } else if (qty > 1) {
+          sellQty = qty - 1; // 미착용 장비는 1개 남기고 여분 판매
+        }
+      }
+      if (sellQty <= 0) continue;
+      const unitPrice = Math.max(5, Math.floor((it.price || 10) * 0.5));
+      const gain = unitPrice * sellQty;
+      removeItem(name, sellQty);
+      state.silver += gain;
+      soldUnits += sellQty;
+      totalSilver += gain;
+      soldLines.push(`${name} ×${sellQty}(+${gain}냥)`);
+    }
+
+    if (!soldUnits) {
+      log("정리할 중복 장비나 만렙 비급이 없습니다. (기연·약품·미습득/수련중 비급·장비 각 1점은 보호됨)", "line-muted");
+      return;
+    }
+    playSfx("heal");
+    triggerEffect("flash-gold");
+    log(`★ [중복정리 완료] 총 ${soldUnits}점 판매 → 은량 +${totalSilver}냥`, "line-gold");
+    log(`  내역: ${soldLines.join(", ")}`, "line-muted");
+  }
+
+
   // ---------- v8.4 시나리오 · NPC · 기연 퀘스트 엔진 ----------
   function getRoomNpcs(roomId) {
     return Object.values(NPCS).filter((n) => n.roomId === roomId);
@@ -1193,21 +1269,44 @@
           const list = entries.filter(([k]) => ITEMS[k]?.type === g.key);
           if (!list.length) return;
           parts.push(`<div class="item-group-title">${g.title}</div>`);
+          const inShop = !!ROOMS[state.roomId].shop;
           list.forEach(([k, qty]) => {
             const it = ITEMS[k];
-            let btnHtml = "";
+            const btns = [];
+            let extraHtml = "";
             if (g.key === "medicine" || g.key === "elixir") {
-              btnHtml = `<button type="button" class="btn-mini btn-mini-cyan" data-act="먹어 ${escapeXml(k)}">복용</button>`;
+              btns.push(`<button type="button" class="btn-mini btn-mini-cyan" data-act="먹어 ${escapeXml(k)}">복용</button>`);
             } else if (g.key === "scroll") {
-              btnHtml = `<button type="button" class="btn-mini btn-mini-purple" data-act="연독 ${escapeXml(k)}">연독</button>`;
+              const skSt = state.skills[it.skillId];
+              if (skSt && skSt.unlocked && skSt.star >= 10) {
+                btns.push(`<span class="badge-disabled badge-maxed">만렙</span>`);
+              } else {
+                const stTag = skSt && skSt.unlocked ? ` (${skSt.star}성)` : " (신규)";
+                btns.push(`<button type="button" class="btn-mini btn-mini-purple" data-act="연독 ${escapeXml(k)}">연독${stTag}</button>`);
+              }
             } else if (g.key === "equip") {
-              btnHtml = `<button type="button" class="btn-mini btn-mini-gold" data-act="입어 ${escapeXml(k)}">착용</button>`;
+              const isEq = state.equip[it.slot] === k;
+              const reqRealm = it.reqRealm ?? 0;
+              extraHtml = formatEquipDiffHtml(k);
+              if (isEq) {
+                btns.push(`<span class="badge-disabled badge-equipped">착용중</span>`);
+              } else if (state.realmId < reqRealm) {
+                const rShort = REALMS[reqRealm].name.split("(")[0];
+                btns.push(`<span class="badge-disabled badge-req">${escapeXml(rShort)} 필요</span>`);
+              } else {
+                btns.push(`<button type="button" class="btn-mini btn-mini-gold" data-act="입어 ${escapeXml(k)}">착용</button>`);
+              }
+            }
+            if (inShop && g.key !== "quest" && !it.soulbound) {
+              btns.push(`<button type="button" class="btn-mini btn-mini-sell" data-act="판매 ${escapeXml(k)}">판매</button>`);
             }
             const nameCls = g.key === "quest" ? "line-qitem" : g.key === "scroll" ? "line-loot" : "";
+            const reqMeta = g.key === "equip" && (it.reqRealm ?? 0) > 0 ? ` · 요구:${REALMS[it.reqRealm].name.split("(")[0]}` : "";
             parts.push(
               `<div class="s-card">` +
-              `<div class="s-card-head"><b class="${nameCls}">${escapeXml(k)} ×${qty}</b>${btnHtml}</div>` +
-              `<div class="s-card-desc">${escapeXml(it.desc || "")}</div>` +
+              `<div class="s-card-head"><b class="${nameCls}">${escapeXml(k)} ×${qty}</b><span class="s-card-btns">${btns.join("")}</span></div>` +
+              `<div class="s-card-desc">${escapeXml((it.desc || "") + reqMeta)}</div>` +
+              extraHtml +
               `</div>`
             );
           });
@@ -1257,7 +1356,7 @@
 
     // 상점·표국 바로가기 힌트
     if (r.shop) {
-      parts.push(`<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-gold" data-rcmd="목록">상점 목록 보기</button></div>`);
+      parts.push(`<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-gold" data-rcmd="목록">상점 목록</button><button type="button" class="btn-mini btn-mini-cyan" data-rcmd="중복정리">중복정리(일괄판매)</button></div>`);
     }
     if (r.escort) {
       const unitCost = 100 + state.realmId * 50;
@@ -1595,10 +1694,16 @@
       return;
     }
 
+    const prNorm = m.tier <= 1 ? 0.12 : m.tier <= 4 ? 0.18 : 0.25;
+    const prUlt  = m.tier <= 1 ? 0.25 : m.tier <= 4 ? 0.35 : 0.45;
+    const p2Mult = (m.isBoss && e.phase2) ? 1.25 : 1.0;
+
     if (e.charging) {
       e.charging = false;
       const ultRaw = m.atk * (m.isBoss && e.phase2 ? 1.45 : 1.15);
-      let dmg = Math.max(2, Math.round(ultRaw - pStats.def * 0.4));
+      const ultMit = ultRaw - pStats.def * 0.4;
+      const ultFloor = m.atk * prUlt * p2Mult;
+      let dmg = Math.max(2, Math.round(Math.max(ultMit, ultFloor)));
       if (isGuarding) {
         dmg = Math.max(1, Math.round(dmg * 0.35));
         playSfx("guard");
@@ -1626,7 +1731,9 @@
       return;
     }
     const mult = m.isBoss && e.phase2 ? 0.58 : 0.36;
-    let dmg = Math.max(1, Math.round(m.atk * mult - pStats.def * 0.45));
+    const normMit = m.atk * mult - pStats.def * 0.45;
+    const normFloor = m.atk * prNorm * p2Mult;
+    let dmg = Math.max(1, Math.round(Math.max(normMit, normFloor)));
     if (isGuarding) dmg = Math.max(1, Math.round(dmg * 0.45));
     state.hp = Math.max(0, state.hp - dmg);
     const eInten = describeIntensity(dmg, pStats.maxHp);
@@ -1982,6 +2089,9 @@
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 비급을 연독할 수 없습니다.", "line-combat");
 
     const sk = SKILLS[it.skillId], st = state.skills[it.skillId];
+    if (st.unlocked && st.star >= 10) {
+      return log(`✖ [${sk.name}]은(는) 이미 10성 극의(만렙)에 도달해 더 이상 [${name}]을(를) 연독할 수 없습니다. (전당포 '판매'/'중복정리'로 환전 가능)`, "line-muted");
+    }
     removeItem(name, 1);
     playSfx("heal");
     if (!st.unlocked) {
@@ -1998,6 +2108,13 @@
     if (!it || it.type !== "equip") return log(`${name}은(는) 착용할 수 있는 장비가 아닙니다.`, "line-muted");
     if ((state.inventory[name] || 0) <= 0) return log(`${name}${josa(name, ["이", "가"])} 소지품에 없습니다.`, "line-muted");
     const prev = state.equip[it.slot];
+    if (prev === name) {
+      return log(`이미 [${SLOT_NAMES[it.slot]}]에 [${name}]을(를) 착용 중입니다.`, "line-muted");
+    }
+    const reqRealm = it.reqRealm ?? 0;
+    if (state.realmId < reqRealm) {
+      return log(`✖ [${name}]은(는) ${REALMS[reqRealm].name} 이상 경지부터 착용할 수 있습니다. (현재: ${REALMS[state.realmId].name})`, "line-combat");
+    }
     removeItem(name, 1);
     if (prev) addItem(prev, 1);
     state.equip[it.slot] = name;
@@ -2154,7 +2271,7 @@
           const t = ITEMS[k]?.type;
           const badge = t === "quest" ? "[기연·귀속] " : t === "scroll" ? "[비급] " : "";
           const cls = t === "quest" ? "line-qitem" : t === "scroll" ? "line-loot" : "";
-          log(`- ${badge}${k} × ${v} (${ITEMS[k]?.desc || ""})`, cls);
+          const extraTag = t === "scroll" && isScrollMaxed(k) ? " [만렙]" : t === "equip" && state.equip[ITEMS[k].slot] === k ? " [착용중]" : t === "equip" && state.realmId < (ITEMS[k].reqRealm ?? 0) ? ` [${REALMS[ITEMS[k].reqRealm].name.split("(")[0]} 필요]` : ""; log(`- ${badge}${k} × ${v}${extraTag} (${ITEMS[k]?.desc || ""})`, cls);
         });
       }
     } else if (cmd === "장비") {
@@ -2205,14 +2322,31 @@
       if (state.silver < it.price) return log("은량이 부족합니다.", "line-muted");
       state.silver -= it.price; addItem(name, 1);
       log(`${name} 1개를 구매했습니다.`, "line-heal"); printPrompt();
+    } else if (cmd === "중복정리" || cmd === "일괄정리" || cmd === "중복판매") {
+      bulkSellDuplicates(); printPrompt();
     } else if (cmd.startsWith("판매 ")) {
       if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 판매할 수 있습니다.", "line-muted");
-      const name = cmd.replace(/^판매\s*/, "").trim(), it = ITEMS[name];
-      if (!it || (state.inventory[name] || 0) <= 0) return log("소지품에 해당 물품이 없습니다.", "line-muted");
+      const tokens = cmd.replace(/^판매\s*/, "").trim().split(/\s+/).filter(Boolean);
+      const last = tokens[tokens.length - 1];
+      let sellAll = false, reqQty = 1, name = "";
+      if (tokens.length >= 2 && last === "전체") {
+        sellAll = true;
+        name = tokens.slice(0, -1).join(" ");
+      } else if (tokens.length >= 2 && /^\d+$/.test(last)) {
+        reqQty = Math.max(1, Math.floor(Number(last)));
+        name = tokens.slice(0, -1).join(" ");
+      } else {
+        name = tokens.join(" ");
+      }
+      const it = ITEMS[name];
+      const owned = state.inventory[name] || 0;
+      if (!it || owned <= 0) return log("소지품에 해당 물품이 없습니다.", "line-muted");
       if (it.type === "quest" || it.soulbound) return log(`✖ [${name}]은(는) 기연 임무 물품이라 판매할 수 없습니다.`, "line-combat");
-      const sellPrice = Math.max(5, Math.floor(it.price * 0.5));
-      removeItem(name, 1); state.silver += sellPrice;
-      log(`${name} 1개를 판매해 은량 +${sellPrice}냥을 받았습니다.`, "line-gold"); printPrompt();
+      const sellQty = sellAll ? owned : Math.min(owned, reqQty);
+      const unitPrice = Math.max(5, Math.floor(it.price * 0.5));
+      const totalGain = unitPrice * sellQty;
+      removeItem(name, sellQty); state.silver += totalGain;
+      log(`${name} ${sellQty}개를 판매해 은량 +${totalGain}냥을 받았습니다.`, "line-gold"); printPrompt();
     } else if (cmd === "대화" || cmd.startsWith("대화 ") || cmd === "말" || cmd.startsWith("말 ") || cmd === "인사" || cmd.startsWith("인사 ")) {
       handleTalk(cmd.replace(/^(대화|말|인사)\s*/, ""));
     } else if (cmd === "전달" || cmd.startsWith("전달 ") || cmd === "줘" || cmd.startsWith("줘 ")) {
@@ -2245,7 +2379,7 @@
       log(`✦ ${next.name} 경지 돌파 성공! (기혈 ${st.maxHp}, 내공 ${st.maxMp})`, "line-gold");
       printPrompt();
     } else {
-      log("명령어: 북/남/동/서, 이동 <장소>, 지도, 귀환, 대화/전달/뒤져/임무, 자동무공 <무공>, 시전 <무공>, 차단, 호신, 도망, 쉬어/일어나, 장비, 소지품, 입어/벗어/연독", "line-muted");
+      log("명령어: 북/남/동/서, 이동 <장소>, 지도, 귀환, 대화/전달/뒤져/임무, 자동무공 <무공>, 시전 <무공>, 차단, 호신, 도망, 쉬어/일어나, 장비, 소지품, 입어/벗어/연독, 판매 [수량|전체], 중복정리", "line-muted");
     }
     save();
     renderHUD();
@@ -2419,7 +2553,7 @@
 
   resetAllEnemies();
   startRespawnWatcher();
-  log(`무림의 꿈 ${APP_VERSION} (단계별 사냥터 31방 · 경계 유예 3.5초/위압 · 리젠 재선공 · 흔들림 제거) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (만렙비급·중복장비 차단 · 경지제한/중복정리 · T0~T8 밸런스·심연 마장) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();
