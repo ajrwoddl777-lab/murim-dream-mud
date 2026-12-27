@@ -210,7 +210,7 @@
         sk[id] = {
           unlocked: p.skills[id].unlocked !== undefined ? !!p.skills[id].unlocked : !!SKILLS[id].unlockedByDefault,
           star: Math.max(1, Math.min(10, Number(p.skills[id].star) || 1)),
-          mastery: Math.max(0, Math.min(100, Number(p.skills[id].mastery) || 0)),
+          mastery: Math.max(0, Number(p.skills[id].mastery) || 0),
           formCursor: Math.max(0, Number(p.skills[id].formCursor) || 0)
         };
       }
@@ -1618,7 +1618,7 @@
         `</g>`
       );
     }
-    return { viewBox: "-760 -1120 1355 1600", html: parts.join(""), visitedCount: visited.size };
+    return { viewBox: "-760 -1120 1720 1620", html: parts.join(""), visitedCount: visited.size };
   }
 
   function renderSideMap() {
@@ -2019,10 +2019,16 @@
     const sig = unlockedList.map((sk) => `${sk.id}:${state.skills[sk.id].star}`).join("|");
     if (sig !== lastAutoSelSig || sel.options.length === 0) {
       lastAutoSelSig = sig;
+      const catNames = M.SKILL_CAT_NAMES || {};
       const opts = [`<option value="none">평타만 (자동무공 끔)</option>`];
-      for (const sk of unlockedList) {
-        const st = state.skills[sk.id];
-        opts.push(`<option value="${sk.id}">${sk.name} (${st.star}성)</option>`);
+      for (const catKey of ["sword", "fist", "finger", "qi"]) {
+        const list = unlockedList.filter((sk) => (sk.category || "qi") === catKey);
+        if (!list.length) continue;
+        const inner = list.map((sk) => {
+          const st = state.skills[sk.id];
+          return `<option value="${sk.id}">${sk.name} (${st.star}성)</option>`;
+        }).join("");
+        opts.push(`<optgroup label="[${catNames[catKey] || catKey}]">${inner}</optgroup>`);
       }
       sel.innerHTML = opts.join("");
     }
@@ -2301,15 +2307,23 @@
   function unlockedForms(sk, star) {
     return sk.forms.filter((f) => star >= f.reqStar);
   }
-  function gainMastery(id, amt) {
+  const MASTERY_REQ = [0, 120, 300, 650, 1200, 2100, 3500, 5600, 8500, 12000];
+  function getMasteryReq(star) {
+    return MASTERY_REQ[Math.max(1, Math.min(9, star))] || 12000;
+  }
+
+  function gainMastery(id, amt, isScroll = false) {
     const st = state.skills[id], sk = SKILLS[id];
     if (!st || !st.unlocked || st.star >= 10) return;
     const prevForms = unlockedForms(sk, st.star).length;
-    st.mastery += amt;
-    while (st.mastery >= 100 && st.star < 10) {
-      st.mastery -= 100;
+    const add = isScroll ? Math.max(amt, Math.round(getMasteryReq(st.star) * 0.35)) : amt;
+    st.mastery += add;
+    while (st.star < 10) {
+      const req = getMasteryReq(st.star);
+      if (st.mastery < req) break;
+      st.mastery -= req;
       st.star += 1;
-      log(`★ ${sk.name} 숙련도가 ${st.star}성에 도달했습니다!`, "line-gold");
+      log(`★ ${sk.name} 숙련도가 ${st.star}성에 도달했습니다! (다음 성급 필요 숙련 ${st.star < 10 ? fmtNum(getMasteryReq(st.star)) : "극의"})`, "line-gold");
     }
     const nowForms = unlockedForms(sk, st.star).length;
     if (nowForms > prevForms) {
@@ -2414,7 +2428,7 @@
       const qg = getQinggongInfo(state);
       if (qg) {
         log(`🌬️ ${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${part}${josa(part, ["을", "를"])} 노렸으나 ${qg.sk.name}(${qg.form.name})로 ${qg.form.text} 피했습니다!`, "line-miss");
-        gainMastery(qg.sk.id, 12);
+        gainMastery(qg.sk.id, 4);
       } else {
         log(`${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${part}${josa(part, ["을", "를"])} 노렸으나 ${pick(SOUND_POOL.miss)} 피했습니다!`, "line-miss");
       }
@@ -2562,7 +2576,7 @@
       if (Math.random() < chance) {
         stopCombat();
         state.roomId = "ly_inn";
-        if (qg) gainMastery(qg.sk.id, 18);
+        if (qg) gainMastery(qg.sk.id, 5);
         playSfx("heal");
         log(`🌀 [비상 귀환 성공!${qg ? ` · ${qg.sk.name}` : ""}] 허공을 가르는 귀환진과 함께 낙양 객잔으로 복귀했습니다!`, "line-gold");
         describeRoom(false);
@@ -2633,7 +2647,7 @@
       const newStats = calcStats(state);
       state.hp = Math.min(newStats.maxHp, state.hp + hpG);
       state.mp = Math.min(newStats.maxMp, state.mp + mpG);
-      gainMastery(sk.id, 24);
+      gainMastery(sk.id, 5);
       playSfx("heal");
       log(`🌀 ${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL.qi)}! (기혈 +${fmtShort(hpG)}, 내공 +${fmtShort(mpG)})`, "line-heal");
       log(`  ✦ [내기 수련] 영구 내기 +${fmtNum(naegiGain)} (누적 내기 ${fmtNum(state.naegi)} → 최대내공·무공위력 영구 상승!)`, "line-naegi");
@@ -2644,7 +2658,7 @@
     if (sk.type === "buff") {
       guardUntil = Math.max(guardUntil, now + (form.guardMs || 5500));
       state.hp = Math.min(pStats.maxHp, state.hp + (form.hp || 50));
-      gainMastery(sk.id, 24);
+      gainMastery(sk.id, 5);
       playSfx("guard");
       log(`🛡️ ${sk.name} [${form.name}] ${form.text} (호신강기 + 기혈 +${form.hp})`, "line-heal");
       return;
@@ -2653,7 +2667,7 @@
     const roomId = state.roomId;
     const alive = (roomEnemies[roomId] || []).filter((e) => e.hp > 0);
     if (!alive.length) {
-      gainMastery(sk.id, 10);
+      gainMastery(sk.id, 2);
       playSfx(sk.sound);
       return log(`허공에 ${sk.name} [${form.name}]을(를) 펼쳤습니다. ${pick(SOUND_POOL[sk.sound])}`, "line-muted");
     }
@@ -2675,7 +2689,7 @@
     const aoePenalty = targets.length > 1 ? 0.85 : 1.0;
     const autoTag = isAuto ? "[자동무공] " : "";
 
-    gainMastery(sk.id, 26);
+    gainMastery(sk.id, 5);
     if (st.star >= 10 || targets.length >= 4) {
       playSfx("crit"); triggerEffect("flash-gold");
     } else {
@@ -2713,7 +2727,10 @@
       const variance = 0.93 + Math.random() * 0.14;
       const skillScale = (sk.baseScale || 1.2) + (st.star - 1) * (sk.starStep || 0.1);
       const naegiBonus = (state.naegi || 0) * (sk.naegiScale || 0.5) * (pStats.mult || 1);
-      const dmg = Math.max(1, Math.round((form.power * (pStats.mult || 1) + pStats.atk * skillScale + naegiBonus) * sect.atkMult * alignMult * tierMult * aoePenalty * variance));
+      const hasSwordWep = !!(state.equip.weapon && /검|도/.test(state.equip.weapon));
+      const hasFistSetup = !state.equip.weapon || !!(state.equip.acc && /아대/.test(state.equip.acc));
+      const catBonus = (sk.category === "sword" && hasSwordWep) ? 1.20 : (sk.category === "fist" && hasFistSetup) ? 1.20 : 1.0;
+      const dmg = Math.max(1, Math.round((form.power * (pStats.mult || 1) + pStats.atk * skillScale + naegiBonus) * sect.atkMult * alignMult * tierMult * catBonus * aoePenalty * variance));
       hitCount += 1;
       totalDmg += dmg;
       e.hp = Math.max(0, e.hp - dmg);
@@ -2823,7 +2840,7 @@
       log(`✦ [${name}]을(를) 연독하여 새 무공 [${sk.name}]을(를) 깨우쳤습니다!`, "line-gold");
     } else {
       log(`✦ [${name}]을(를) 연독하여 [${sk.name}]의 깨달음을 얻었습니다!`, "line-gold");
-      gainMastery(it.skillId, it.masteryGain || 120);
+      gainMastery(it.skillId, it.masteryGain || 120, true);
     }
   }
 
@@ -2869,7 +2886,7 @@
       stopAutoHunt("도망 이탈로 자동사냥을 종료했습니다.");
       stopCombat();
       state.roomId = nextId;
-      if (qg) gainMastery(qg.sk.id, 18);
+      if (qg) gainMastery(qg.sk.id, 5);
       if (!state.visitedRooms.includes(nextId)) state.visitedRooms.push(nextId);
       log(`💨 ${qg ? `${qg.sk.name}(${qg.form.name})으로 ` : ""}[${chosenDir}]쪽으로 몸을 날려 가까스로 도망쳤습니다!`, "line-heal");
       describeRoom(false);
@@ -3035,24 +3052,30 @@
       const verdict = diff >= 2 ? "손쉽게 제압 가능" : diff >= 0 ? "비등하거나 해볼 만함" : diff === -1 ? "주의가 필요한 강적" : "목숨이 위태로운 초강적";
       log(`[비교] ${target.slot}.${m.name} (권장:${REALMS[m.tier].name}, 기혈 ${target.hp}/${m.hp}, 필살기:${m.ultName}) → ${verdict}`, "line-gold");
     } else if (cmd === "무공") {
-      log("── 전투·회복 무공 ──", "line-gold");
-      Object.values(SKILLS).filter((sk) => sk.type !== "qinggong").forEach((sk) => {
-        const st = state.skills[sk.id];
-        if (!st.unlocked) { log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted"); return; }
-        const maxAoe = Math.max(...sk.forms.map((f) => f.aoe || 0));
-        const aoeTxt = maxAoe >= 20 ? " [최대20체]" : maxAoe > 1 ? ` [최대${maxAoe}체]` : "";
-        const fNames = unlockedForms(sk, st.star).map((f) => f.name).join(" / ");
-        const gr = sk.grade ? `[${sk.grade}] ` : "";
-        log(`- ${gr}${sk.name} (${st.star}성${aoeTxt}) → ${fNames}`, "line-gold");
-      });
-      log("── 신법(경공) ──", "line-loot");
-      Object.values(SKILLS).filter((sk) => sk.type === "qinggong").forEach((sk) => {
-        const st = state.skills[sk.id];
-        if (!st.unlocked) { log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted"); return; }
-        const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
-        const act = state.activeQinggongId === sk.id ? (qinggongSuspended ? " [내공대기]" : " [활성]") : "";
-        log(`- ${sk.name} (${st.star}성)${act} → 회피+${Math.round(f.dodge * 100)}%, 도망+${Math.round(f.flee * 100)}%, 유예+${(f.graceMs / 1000).toFixed(1)}초`, "line-loot");
-      });
+      const catNames = M.SKILL_CAT_NAMES || {};
+      for (const catKey of ["sword", "fist", "finger", "qi", "step"]) {
+        const list = Object.values(SKILLS).filter((sk) => (sk.category || "qi") === catKey);
+        if (!list.length) continue;
+        log(`── ${catNames[catKey] || catKey} ──`, catKey === "step" ? "line-loot" : "line-gold");
+        list.forEach((sk) => {
+          const st = state.skills[sk.id];
+          if (!st.unlocked) { log(`- ${sk.name} [미습득 — 비급 연독 필요]`, "line-muted"); return; }
+          const req = st.star < 10 ? getMasteryReq(st.star) : 0;
+          const pct = st.star >= 10 ? "극의" : `${Math.min(99, Math.floor((st.mastery / req) * 100))}%`;
+          if (sk.type === "qinggong") {
+            const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
+            const act = state.activeQinggongId === sk.id ? (qinggongSuspended ? " [내공대기]" : " [활성]") : "";
+            log(`- ${sk.name} (${st.star}성·${pct})${act} → 회피+${Math.round(f.dodge * 100)}%, 도망+${Math.round(f.flee * 100)}%, 유예+${(f.graceMs / 1000).toFixed(1)}초`, "line-loot");
+          } else {
+            const maxAoe = Math.max(...sk.forms.map((f) => f.aoe || 0));
+            const aoeTxt = maxAoe >= 20 ? " [최대20체]" : maxAoe > 1 ? ` [최대${maxAoe}체]` : "";
+            const fNames = unlockedForms(sk, st.star).map((f) => f.name).join(" / ");
+            const gr = sk.grade ? `[${sk.grade}] ` : "";
+            log(`- ${gr}${sk.name} (${st.star}성·${pct}${aoeTxt}) → ${fNames}`, "line-gold");
+          }
+        });
+      }
+      log("(무기 보너스: 검/도 착용 시 검법 +20%, 맨손·아대 시 권법·장법 +20%)", "line-muted");
       printPrompt();
     } else if (cmd.startsWith("시전 ")) {
       castSkill(cmd.replace(/^시전\s*/, ""), false); printPrompt();

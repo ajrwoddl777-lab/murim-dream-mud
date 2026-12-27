@@ -302,3 +302,26 @@ MURIM.SKILLS.basic_qigong.forms = [
   { reqStar:7,  name:"3식·대주천",   mp:0, hpPct:0.40, mpPct:0.65, naegiGain:12, text:"전신의 혈도를 일시에 열며" },
   { reqStar:10, name:"4식·환골탈태", mp:0, hpPct:0.55, mpPct:0.85, naegiGain:25, text:"【극의】 천지의 정기를 단전에 영구히 새기며" }
 ];
+
+
+// v9.1 무공 계열(검법/권장/지암/기공/신법) 분류 및 무기 시너지
+MURIM.SKILL_CAT_NAMES = {
+  sword: "검법(劍法)",
+  fist:  "권법·장법(拳掌)",
+  finger:"지법·암기(指暗)",
+  qi:    "기공·호신(氣功)",
+  step:  "신법·경공(身法)"
+};
+
+MURIM.SKILL_CAT_MAP = {
+  samjae_sword:"sword", huashan_plum:"sword", nakhwa_yusu:"sword",
+  dalma_sword:"sword", cheonma_sword:"sword", dokgo_sword:"sword",
+  cheonma_palm:"fist", dragon_palm:"fist",
+  ilji_gwansu:"finger", tanji_shingong:"finger", mancheon_hwau:"finger",
+  geumgang_body:"qi", blood_cloud:"qi", heupseong:"qi", taiji_supreme:"qi", basic_qigong:"qi",
+  chosangbi:"step", dapseol:"step", gwiyeongbo:"step", neungpa:"step"
+};
+
+for (const [id, cat] of Object.entries(MURIM.SKILL_CAT_MAP)) {
+  if (MURIM.SKILLS[id]) MURIM.SKILLS[id].category = cat;
+}

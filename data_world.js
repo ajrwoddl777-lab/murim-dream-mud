@@ -1,6 +1,6 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v9.0";
+MURIM.APP_VERSION = "v9.1";
 MURIM.SAVE_KEY = "murim_dream_v9";
 MURIM.LEGACY_SAVE_KEY = "murim_dream_v8";
 MURIM.OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
@@ -17,7 +17,9 @@ MURIM.REGIONS = {
   jianghu:{ name:"강호외곽", color:"#c084fc", labelX:165,  labelY:-232 },
   huashan:{ name:"화산파",   color:"#38bdf8", labelX:-412, labelY:-356 },
   abyss:  { name:"명경심연", color:"#f87171", labelX:225,  labelY:-1080 },
-  dungeon:{ name:"수련비경", color:"#55ffff", labelX:495,  labelY:340 }
+  dungeon:{ name:"수련비경", color:"#55ffff", labelX:495,  labelY:340 },
+  shaolin:{ name:"소림사",   color:"#f59e0b", labelX:660,  labelY:-160 },
+  northsea:{ name:"북해빙궁", color:"#67e8f9", labelX:660,  labelY:-888 }
 };
 
 // v9.0 레벨업 필요 경험치 (Lv.1=102 → Lv.10,000=약 6,370만)
@@ -232,7 +234,9 @@ MURIM.FACTION_BASES = [
   { prefix:"bandit", label:"흑풍채 산적",   tier:2, baseHp:1800,    baseAtk:210,    baseExp:1100,    baseSil:240,   sound:"sword", ult:"흑풍 쾌검참",   drops:[{item:"청심단",chance:0.25},{item:"낙화유수비급",chance:0.04},{item:"철갑포",chance:0.04}] },
   { prefix:"sichuan",label:"독사단 무사",   tier:3, baseHp:14000,   baseAtk:950,    baseExp:9200,    baseSil:780,   sound:"qi",    ult:"만독 비침",     drops:[{item:"백초환",chance:0.15},{item:"만천화우비급",chance:0.035},{item:"혈천공비급",chance:0.035}] },
   { prefix:"cliff",  label:"종남 검객",     tier:5, baseHp:240000,  baseAtk:11500,  baseExp:180000,  baseSil:4200,  sound:"sword", ult:"파운 검강",     drops:[{item:"백초환",chance:0.25},{item:"달마삼검비급",chance:0.04},{item:"화산명검",chance:0.03}] },
-  { prefix:"demon",  label:"마교 혈마",     tier:7, baseHp:1800000, baseAtk:115000, baseExp:3200000, baseSil:28000, sound:"palm",  ult:"천마 혈뢰장",   drops:[{item:"음양속고구환단",chance:0.10},{item:"천마검비급",chance:0.04},{item:"독고구검비급",chance:0.035},{item:"강룡십팔장비급",chance:0.035}] }
+  { prefix:"demon",  label:"마교 혈마",     tier:7, baseHp:1800000, baseAtk:115000, baseExp:3200000, baseSil:28000, sound:"palm",  ult:"천마 혈뢰장",   drops:[{item:"음양속고구환단",chance:0.10},{item:"천마검비급",chance:0.04},{item:"독고구검비급",chance:0.035},{item:"강룡십팔장비급",chance:0.035}] },
+  { prefix:"shaolin",label:"소림 타락승",   tier:4, baseHp:52000,   baseAtk:3400,   baseExp:42000,   baseSil:1800,  sound:"palm",  ult:"나한 금강권",   drops:[{item:"백초환",chance:0.20},{item:"달마삼검비급",chance:0.04},{item:"금강불괴비급",chance:0.045},{item:"탄지신공비급",chance:0.04}] },
+  { prefix:"ice",    label:"북해 빙궁무사", tier:7, baseHp:2400000, baseAtk:145000, baseExp:4500000, baseSil:36000, sound:"qi",    ult:"만년 빙하장",   drops:[{item:"음양속고구환단",chance:0.12},{item:"태극무극진기비급",chance:0.04},{item:"능파미보비급",chance:0.035},{item:"현천보갑",chance:0.03}] }
 ];
 
 for (const fb of MURIM.FACTION_BASES) {
@@ -281,7 +285,7 @@ MURIM.ROOMS = {
   jh_bamboo:   { region:"jianghu", name:"창랑 대나무숲 1", mx:0,    my:-16,  safe:false, exits:{ 남:"ly_market_4", 서:"jh_ferry", 동:"jh_temple_1", 북:"jh_bamboo_2" }, spawns:["street_thug","forest_boar"], spawnRule:{ min:2, max:3, pool:["street_thug","forest_boar","forest_boar"] }, desc:"성문 밖 대나무숲 초입. 서쪽 황하 나루, 동쪽 백년 폐사찰 1로 갈라진다. (이류 초)" },
   jh_ferry:    { region:"jianghu", name:"황하 나루",      mx:-165, my:-16,  safe:true,  exits:{ 동:"jh_bamboo", 서:"hs_gate" }, spawns:[], desc:"나룻배가 오가는 강변 거점." },
   jh_temple_1: { region:"jianghu", name:"백년 폐사찰 1",  mx:165,  my:-16,  safe:false, exits:{ 서:"jh_bamboo", 동:"jh_temple_2" }, spawns:["forest_boar","wolf"], spawnRule:{ min:2, max:3, pool:["forest_boar","forest_boar","wolf"] }, desc:"무너진 사찰 바깥 마당. 들짐승들이 무리 지어 배회한다. (이류 초중)" },
-  jh_temple_2: { region:"jianghu", name:"백년 폐사찰 2",  mx:330,  my:-16,  safe:false, exits:{ 서:"jh_temple_1", 북:"jh_temple" }, spawns:["wolf","rogue"], spawnRule:{ min:2, max:4, pool:["wolf","rogue","rogue"] }, desc:"이끼 낀 대웅전 안쪽. 흑풍채 잔당이 폐사찰을 은신처로 삼았다. (이류 중후)" },
+  jh_temple_2: { region:"jianghu", name:"백년 폐사찰 2",  mx:330,  my:-16,  safe:false, exits:{ 서:"jh_temple_1", 북:"jh_temple", 동:"sl_gate" }, spawns:["wolf","rogue"], spawnRule:{ min:2, max:4, pool:["wolf","rogue","rogue"] }, desc:"이끼 낀 대웅전 안쪽. 흑풍채 잔당이 폐사찰을 은신처로 삼았다. (이류 중후)" },
   jh_temple:   { region:"jianghu", name:"백년 폐사찰 3",  mx:330,  my:-88,  safe:false, exits:{ 남:"jh_temple_2" }, spawns:["rogue","fort_scout"], spawnRule:{ min:3, max:4, pool:["rogue","fort_scout","fort_scout"] }, desc:"금간 불상 뒤 장군묘로 이어지는 심처다. 척후들이 석함을 지키고 있다. (일류 초)" },
   jh_bamboo_2: { region:"jianghu", name:"창랑 대나무숲 2", mx:0,    my:-88,  safe:false, exits:{ 남:"jh_bamboo", 북:"jh_bamboo_3" }, spawns:["forest_boar","wolf"], spawnRule:{ min:2, max:4, pool:["forest_boar","wolf","wolf"] }, desc:"안개가 끼기 시작한 대숲 중턱. 야생 짐승들이 모습을 드러낸다. (이류 중)" },
   jh_bamboo_3: { region:"jianghu", name:"창랑 대나무숲 3", mx:0,    my:-160, safe:false, exits:{ 남:"jh_bamboo_2", 북:"jh_bamboo_4" }, spawns:["wolf","rogue"], spawnRule:{ min:3, max:4, pool:["wolf","rogue","rogue"] }, desc:"대잎 스치는 소리가 검기처럼 울리는 깊은 숲. 흑풍채 패거리가 잠복해 있다. (이류 후)" },
@@ -317,7 +321,7 @@ MURIM.ROOMS = {
   ab_ice_2:    { region:"abyss",   name:"만년 빙굴 2",    mx:0,    my:-816, safe:false, exits:{ 남:"ab_ice_1", 북:"ab_ice" }, spawns:["shade","blood_monk"], spawnRule:{ min:4, max:6, pool:["shade","shade","blood_monk"] }, desc:"푸른 얼음 기둥이 줄지은 한기 회랑이다. (현경)" },
   ab_ice:      { region:"abyss",   name:"만년 빙굴 3",    mx:0,    my:-888, safe:false, exits:{ 남:"ab_ice_2", 동:"ab_altar_1" }, spawns:["shade","blood_monk"], spawnRule:{ min:4, max:6, pool:["shade","blood_monk"] }, desc:"빙굴 최심부 빙정실. 빙굴은자가 좌선하고 있다. (현경)" },
   ab_altar_1:  { region:"abyss",   name:"무극단 제단 1",  mx:165,  my:-888, safe:false, exits:{ 서:"ab_ice", 동:"ab_altar" }, spawns:["shade","blood_monk"], spawnRule:{ min:4, max:6, pool:["shade","blood_monk","blood_monk"] }, desc:"붉은 횃불이 타오르는 제단 진입 회랑이다. (현경~생사경)" },
-  ab_altar:    { region:"abyss",   name:"무극단 제단 2",  mx:330,  my:-888, safe:false, joinSect:"evil", exits:{ 서:"ab_altar_1", 북:"ab_trib_1" }, spawns:["blood_monk","abyss_general"], spawnRule:{ min:5, max:7, pool:["blood_monk","abyss_general","abyss_general"] }, desc:"사파의 중심 본전 제단. (명령: 문파 사파) (생사경)" },
+  ab_altar:    { region:"abyss",   name:"무극단 제단 2",  mx:330,  my:-888, safe:false, joinSect:"evil", exits:{ 서:"ab_altar_1", 북:"ab_trib_1", 동:"ns_entry" }, spawns:["blood_monk","abyss_general"], spawnRule:{ min:5, max:7, pool:["blood_monk","abyss_general","abyss_general"] }, desc:"사파의 중심 본전 제단. (명령: 문파 사파) (생사경)" },
   ab_trib_1:   { region:"abyss",   name:"천겁대 1",       mx:330,  my:-960, safe:false, exits:{ 남:"ab_altar", 북:"ab_trib" }, spawns:["blood_monk","abyss_general"], spawnRule:{ min:3, max:5, pool:["blood_monk","abyss_general"] }, desc:"검은 먹구름이 감도는 천겁대 진입 계단이다. (생사경 후)" },
   ab_trib:     { region:"abyss",   name:"천겁대 2",       mx:330,  my:-1032,safe:false, exits:{ 남:"ab_trib_1", 동:"ab_horde" }, spawns:["boss","blood_monk","abyss_general"], spawnRule:{ min:3, max:5, pool:["blood_monk","abyss_general"] }, desc:"천겁 마존이 도사리는 정상 결전지. 동쪽으로 만마혈전터가 열려 있다. (자연경 보스)" },
   ab_horde:    { region:"abyss",   name:"만마혈전터",     mx:495,  my:-1032,safe:false, horde:{ min:15, max:20 }, exits:{ 서:"ab_trib" }, spawns:["shade","blood_monk","abyss_general","demon_r4","demon_r5","demon_r6","demon_r7"], desc:"사방에서 마교 혈마 대군(15~20명)이 몰려드는 초광역 격전지! 20체 광역 무공의 진가를 시험하라." },
@@ -327,7 +331,28 @@ MURIM.ROOMS = {
   dg_exp_2: { region:"dungeon", name:"수련비경 2층(중급)", mx:495, my:288, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 서:"dg_exp_1", 북:"dg_exp_3" }, spawns:["bandit_r1","bandit_r2","bandit_r3","bandit_r4","bandit_r5"], spawnRule:{ min:6, max:10, pool:["bandit_r1","bandit_r2","bandit_r3","bandit_r4","bandit_r5"] }, desc:"[경험치 던전 · Lv.100~699] 흑풍채 산적 계급별 정예가 출현하는 중급 수련장. (경험치 2.5배)" },
   dg_exp_3: { region:"dungeon", name:"수련비경 3층(상급)", mx:495, my:216, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 남:"dg_exp_2", 북:"dg_exp_4" }, spawns:["sichuan_r3","sichuan_r4","sichuan_r5","sichuan_r6","sichuan_r7"], spawnRule:{ min:6, max:12, pool:["sichuan_r3","sichuan_r4","sichuan_r5","sichuan_r6","sichuan_r7"] }, desc:"[경험치 던전 · Lv.700~1999] 촉중 독사단 총관~두목급이 밀집한 상급 수련장. (경험치 2.5배)" },
   dg_exp_4: { region:"dungeon", name:"수련비경 4층(극상)", mx:495, my:144, safe:false, expDungeon:true, expMult:2.5, respawnMs:5000, exits:{ 남:"dg_exp_3", 북:"dg_exp_5" }, spawns:["cliff_r3","cliff_r4","cliff_r5","cliff_r6","cliff_r7"], spawnRule:{ min:7, max:12, pool:["cliff_r3","cliff_r4","cliff_r5","cliff_r6","cliff_r7"] }, desc:"[경험치 던전 · Lv.2000~9999] 종남 검객 고수들이 포진한 현경~생사경 전용 수련장. (경험치 2.5배)" },
-  dg_exp_5: { region:"dungeon", name:"수련비경 5층(천겁)", mx:495, my:72,  safe:false, expDungeon:true, expMult:3.0, respawnMs:5000, exits:{ 남:"dg_exp_4" }, spawns:["demon_r3","demon_r4","demon_r5","demon_r6","demon_r7"], spawnRule:{ min:8, max:15, pool:["demon_r3","demon_r4","demon_r5","demon_r6","demon_r7"] }, desc:"[경험치 던전 · Lv.10000+ 자연경] 체력 수백만~수천만 마교 혈마 대군이 쏟아지는 최상위 비경! (경험치 3배)" }
+  dg_exp_5: { region:"dungeon", name:"수련비경 5층(천겁)", mx:495, my:72,  safe:false, expDungeon:true, expMult:3.0, respawnMs:5000, exits:{ 남:"dg_exp_4" }, spawns:["demon_r3","demon_r4","demon_r5","demon_r6","demon_r7"], spawnRule:{ min:8, max:15, pool:["demon_r3","demon_r4","demon_r5","demon_r6","demon_r7"] }, desc:"[경험치 던전 · Lv.10000+ 자연경] 체력 수백만~수천만 마교 혈마 대군이 쏟아지는 최상위 비경! (경험치 3배)" },
+  // ── 소림사 권역 (9방, 절정~화경 · 정파 중급~고급) ──
+  sl_gate:     { region:"shaolin", name:"숭산 소림산문",  mx:495,  my:-16,  safe:true,  exits:{ 서:"jh_temple_2", 북:"sl_step_1" }, spawns:[], desc:"천하 무림의 태산북두 소림사의 산문이다. 은은한 목탁 소리가 울린다. (안전)" },
+  sl_step_1:   { region:"shaolin", name:"숭산 석계단 1",  mx:495,  my:-88,  safe:false, exits:{ 남:"sl_gate", 북:"sl_step_2" }, spawns:["shaolin_r1","shaolin_r2"], spawnRule:{ min:3, max:5, pool:["shaolin_r1","shaolin_r2"] }, desc:"소림사로 오르는 가파른 돌계단. 심마에 물든 타락승 졸개들이 길을 막는다. (절정~초절정)" },
+  sl_step_2:   { region:"shaolin", name:"숭산 석계단 2",  mx:495,  my:-160, safe:false, exits:{ 남:"sl_step_1", 동:"sl_hall", 북:"sl_wood" }, spawns:["shaolin_r2","shaolin_r3"], spawnRule:{ min:3, max:5, pool:["shaolin_r2","shaolin_r3"] }, desc:"안개 낀 숭산 중턱. 동쪽으로 나한당, 북쪽으로 목인항이 이어진다. (초절정)" },
+  sl_hall:     { region:"shaolin", name:"소림 나한당",    mx:660,  my:-160, safe:false, exits:{ 서:"sl_step_2", 북:"sl_lib" }, spawns:["shaolin_r3","shaolin_r4"], spawnRule:{ min:4, max:6, pool:["shaolin_r3","shaolin_r4"] }, desc:"십팔나한상이 늘어선 전당. 타락승 부조장·조장이 진법을 펼친다. (초절정 중)" },
+  sl_wood:     { region:"shaolin", name:"소림 목인항",    mx:495,  my:-232, safe:false, exits:{ 남:"sl_step_2", 동:"sl_lib", 북:"sl_tower" }, spawns:["shaolin_r4","shaolin_r5"], spawnRule:{ min:4, max:6, pool:["shaolin_r4","shaolin_r5"] }, desc:"수십 구의 목인과 타락승 총관들이 사방에서 공격해 오는 시련의 회랑이다. (초절정 후)" },
+  sl_lib:      { region:"shaolin", name:"소림 장경각",    mx:660,  my:-232, safe:false, exits:{ 남:"sl_hall", 서:"sl_wood", 북:"sl_dharma" }, spawns:["shaolin_r5","shaolin_r6"], spawnRule:{ min:4, max:6, pool:["shaolin_r5","shaolin_r6"] }, desc:"소림 칠십이절기가 보관된 장경각. 타락승 총관·부두목이 서고를 지킨다. (화경 초)" },
+  sl_tower:    { region:"shaolin", name:"소림 탑림",      mx:495,  my:-304, safe:false, exits:{ 남:"sl_wood", 동:"sl_dharma" }, spawns:["shaolin_r5","shaolin_r6"], spawnRule:{ min:4, max:7, pool:["shaolin_r5","shaolin_r6"] }, desc:"역대 고승들의 사리탑이 숲을 이룬 곳. 묵직한 장풍이 사방에서 날아온다. (화경 중)" },
+  sl_dharma:   { region:"shaolin", name:"소림 달마동",    mx:660,  my:-304, safe:false, exits:{ 남:"sl_lib", 서:"sl_tower", 북:"sl_peak" }, spawns:["shaolin_r6","shaolin_r7"], spawnRule:{ min:4, max:6, pool:["shaolin_r6","shaolin_r7"] }, desc:"달마대사가 면벽수련하던 석굴. 타락승 두목급 고수가 도사리고 있다. (화경 후)" },
+  sl_peak:     { region:"shaolin", name:"숭산 천불봉",    mx:660,  my:-376, safe:false, exits:{ 남:"sl_dharma" }, spawns:["shaolin_r6","shaolin_r7","swordman"], spawnRule:{ min:5, max:8, pool:["shaolin_r6","shaolin_r7","swordman"] }, desc:"숭산 최고봉. 금빛 불기와 검기가 뒤엉킨 정파 최상급 수련지다. (화경 말~현경)" },
+
+  // ── 북해빙궁 권역 (9방, 현경~자연경 · 초고급 설원) ──
+  ns_entry:    { region:"northsea", name:"북해 빙원 초입", mx:495,  my:-888, safe:true,  exits:{ 서:"ab_altar", 동:"ns_plain" }, spawns:[], desc:"매서운 눈보라가 몰아치는 북해 빙원의 입구. 잠시 몸을 녹일 수 있는 쉼터다. (안전)" },
+  ns_plain:    { region:"northsea", name:"만년 설원",      mx:660,  my:-888, safe:false, exits:{ 서:"ns_entry", 북:"ns_gorge" }, spawns:["ice_r1","ice_r2"], spawnRule:{ min:4, max:6, pool:["ice_r1","ice_r2"] }, desc:"끝없이 펼쳐진 백색 설원. 북해 빙궁무사 졸개·행동대원이 순찰 중이다. (현경~생사경)" },
+  ns_gorge:    { region:"northsea", name:"빙하 협곡",      mx:660,  my:-816, safe:false, exits:{ 남:"ns_plain", 북:"ns_bridge" }, spawns:["ice_r2","ice_r3"], spawnRule:{ min:4, max:6, pool:["ice_r2","ice_r3"] }, desc:"거대한 얼음 절벽 사이의 좁은 길. 빙궁 부조장들이 한기를 뿜는다. (생사경 초)" },
+  ns_bridge:   { region:"northsea", name:"서리 다리",      mx:660,  my:-744, safe:false, exits:{ 남:"ns_gorge", 동:"ns_gate" }, spawns:["ice_r3","ice_r4"], spawnRule:{ min:4, max:7, pool:["ice_r3","ice_r4"] }, desc:"천길 빙하 위를 잇는 얼음 다리. 빙궁 조장들이 길을 막아선다. (생사경 중)" },
+  ns_gate:     { region:"northsea", name:"북해빙궁 정문",  mx:825,  my:-744, safe:false, exits:{ 서:"ns_bridge", 북:"ns_hall" }, spawns:["ice_r4","ice_r5"], spawnRule:{ min:5, max:7, pool:["ice_r4","ice_r5"] }, desc:"투명한 만년빙으로 세워진 빙궁 정문. 빙궁 총관들이 호위한다. (생사경 후)" },
+  ns_hall:     { region:"northsea", name:"빙궁 수정대전",  mx:825,  my:-816, safe:false, exits:{ 남:"ns_gate", 북:"ns_vault" }, spawns:["ice_r5","ice_r6"], spawnRule:{ min:5, max:8, pool:["ice_r5","ice_r6"] }, desc:"수정처럼 빛나는 빙궁 본전. 빙궁 부두목급 강자들이 몰려든다. (생사경 말)" },
+  ns_vault:    { region:"northsea", name:"만년 빙정고",    mx:825,  my:-888, safe:false, exits:{ 남:"ns_hall", 북:"ns_throne" }, spawns:["ice_r6","ice_r7"], spawnRule:{ min:5, max:8, pool:["ice_r6","ice_r7"] }, desc:"극음의 영기가 응축된 빙궁 보물고. 두목급 빙궁 무사가 지킨다. (자연경 초)" },
+  ns_throne:   { region:"northsea", name:"빙궁주 옥좌",    mx:825,  my:-960, safe:false, exits:{ 남:"ns_vault", 북:"ns_summit" }, spawns:["ice_r6","ice_r7","abyss_general"], spawnRule:{ min:6, max:9, pool:["ice_r6","ice_r7","abyss_general"] }, desc:"북해빙궁의 중심 옥좌. 한기만으로도 뼈가 시린 최상위 격전지다. (자연경 중)" },
+  ns_summit:   { region:"northsea", name:"북해 극빙절정",  mx:825,  my:-1032,safe:false, horde:{ min:12, max:18 }, exits:{ 남:"ns_throne" }, spawns:["ice_r5","ice_r6","ice_r7","demon_r6","demon_r7"], desc:"천하 최북단의 극빙 절정! 빙궁·마교 최정예 대군(12~18명)이 쏟아지는 자연경 최종 사냥터다." }
 };
 
 MURIM.QUICK_DESTS = [
@@ -378,7 +403,19 @@ MURIM.QUICK_DESTS = [
   { id:"dg_exp_2",    region:"dungeon", label:"수련비경 2층 (Lv.100~699 · ×2.5)" },
   { id:"dg_exp_3",    region:"dungeon", label:"수련비경 3층 (Lv.700~1999 · ×2.5)" },
   { id:"dg_exp_4",    region:"dungeon", label:"수련비경 4층 (Lv.2000~9999 · ×2.5)" },
-  { id:"dg_exp_5",    region:"dungeon", label:"수련비경 5층 (자연경 · ×3.0)" }
+  { id:"dg_exp_5",    region:"dungeon", label:"수련비경 5층 (자연경 · ×3.0)" },
+  // 소림사
+  { id:"sl_gate",     region:"shaolin", label:"숭산 소림산문 (안전)" },
+  { id:"sl_hall",     region:"shaolin", label:"소림 나한당 (초절정)" },
+  { id:"sl_lib",      region:"shaolin", label:"소림 장경각 (화경 초)" },
+  { id:"sl_dharma",   region:"shaolin", label:"소림 달마동 (화경 후)" },
+  { id:"sl_peak",     region:"shaolin", label:"숭산 천불봉 (화경 말)" },
+  // 북해빙궁
+  { id:"ns_entry",    region:"northsea", label:"북해 빙원 초입 (안전)" },
+  { id:"ns_plain",    region:"northsea", label:"만년 설원 (현경~생사경)" },
+  { id:"ns_hall",     region:"northsea", label:"빙궁 수정대전 (생사경 말)" },
+  { id:"ns_throne",   region:"northsea", label:"빙궁주 옥좌 (자연경)" },
+  { id:"ns_summit",   region:"northsea", label:"북해 극빙절정 (12~18명 대군)" }
 ];
 
 MURIM.GUIDE = {

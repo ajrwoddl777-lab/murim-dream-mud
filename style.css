@@ -1,21 +1,13 @@
-@font-face {
-  font-family: 'DungGeunMo';
-  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff') format('woff');
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
-  --bg:#000000; --panel:#080a0d; --panel-2:#10141b; --border:#2b333d;
-  --text:#cccccc; --muted:#888888; --gold:#ffff55; --green:#55ff55;
-  --red:#ff5555; --cyan:#55ffff; --purple:#ff55ff; --orange:#ffaa00;
+  --bg:#0b0f14; --panel:#131922; --panel-2:#1b2330; --border:#2d3644;
+  --text:#dce3ec; --muted:#8e9baa; --gold:#fbbf24; --green:#34d399;
+  --red:#f87171; --cyan:#38bdf8; --purple:#c084fc; --orange:#fb923c;
 }
 * { box-sizing:border-box; }
 html, body {
   margin:0; padding:0; height:100dvh; background:var(--bg); color:var(--text);
-  font-family:'DungGeunMo', 'GulimChe', 'DotumChe', ui-monospace, monospace;
-  -webkit-font-smoothing:none;
+  font-family:"D2Coding", "Cascadia Mono", "Malgun Gothic", "Apple SD Gothic Neo", ui-monospace, monospace;
+  -webkit-font-smoothing:antialiased;
   overflow:hidden;
 }
 .app {
@@ -507,12 +499,14 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
   text-align:right; white-space:nowrap;
 }
 .log {
-  background:#000000;
-  color:#d0d0d0;
+  background:#090d12;
+  color:#dce3ec;
   font-size:14px;
-  line-height:1.52;
-  letter-spacing:0.2px;
+  line-height:1.72;
+  letter-spacing:0.25px;
 }
+.log > div { margin-bottom:2px; }
+.line-cmd { margin-top:10px; padding-top:4px; border-top:1px dashed #1f2937; }
 .line-room-title {
   color:#ffff55; background:#000080; display:inline-block;
   padding:1px 8px; margin-top:6px; font-weight:700;
