@@ -1,0 +1,295 @@
+{
+  "version": "v9.4",
+  "roomId": "ly_inn",
+  "visitedRooms": [
+    "ly_inn",
+    "ly_market",
+    "ly_pawn",
+    "ly_market_2",
+    "ly_market_3",
+    "ly_market_4",
+    "jh_bamboo",
+    "ly_escort",
+    "jh_bamboo_2",
+    "ly_dojo",
+    "dg_exp_1",
+    "jh_temple_1",
+    "jh_temple_2",
+    "jh_temple",
+    "jh_ferry",
+    "hs_gate",
+    "hs_peak_1",
+    "hs_peak",
+    "hs_tomb_1",
+    "hs_tomb_2",
+    "hs_tomb",
+    "jh_bamboo_3",
+    "jh_bamboo_4",
+    "jh_fort",
+    "dg_exp_2",
+    "jh_fort_2",
+    "jh_fort_3",
+    "sc_entry",
+    "sc_entry_2",
+    "sc_woods_1",
+    "sc_woods_2"
+  ],
+  "visitedEdges": [
+    "ly_inn--ly_market",
+    "ly_market--ly_pawn",
+    "ly_market--ly_market_2",
+    "ly_market_2--ly_market_3",
+    "ly_market_3--ly_market_4",
+    "jh_bamboo--ly_market_4",
+    "ly_escort--ly_inn",
+    "jh_bamboo--jh_bamboo_2",
+    "ly_dojo--ly_market",
+    "dg_exp_1--ly_dojo",
+    "jh_bamboo--jh_temple_1",
+    "jh_temple_1--jh_temple_2",
+    "jh_temple--jh_temple_2",
+    "jh_bamboo--jh_ferry",
+    "hs_gate--jh_ferry",
+    "hs_gate--hs_peak_1",
+    "hs_peak--hs_peak_1",
+    "hs_peak--hs_tomb_1",
+    "hs_tomb_1--hs_tomb_2",
+    "hs_tomb--hs_tomb_2",
+    "jh_bamboo_2--jh_bamboo_3",
+    "jh_bamboo_3--jh_bamboo_4",
+    "jh_bamboo_4--jh_fort",
+    "dg_exp_1--dg_exp_2",
+    "jh_fort--jh_fort_2",
+    "jh_fort_2--jh_fort_3",
+    "ly_pawn--sc_entry",
+    "sc_entry--sc_entry_2",
+    "sc_entry_2--sc_woods_1",
+    "sc_woods_1--sc_woods_2"
+  ],
+  "sect": "none",
+  "level": 218,
+  "realmId": 2,
+  "exp": 9340,
+  "naegi": 21,
+  "hp": 9179,
+  "mp": 6793,
+  "permHp": 0,
+  "permMp": 0,
+  "silver": 172456,
+  "insuranceSilver": 0,
+  "insuranceCount": 3,
+  "autoSkillId": "dalma_sword",
+  "activeQinggongId": "dapseol",
+  "autoHunt": false,
+  "autoPotionPct": 40,
+  "fsm": "IDLE",
+  "equip": {
+    "weapon": "목검",
+    "armor": "철갑포",
+    "helm": "모시머리띠",
+    "boots": "경공신발",
+    "acc": "호박노리개"
+  },
+  "inventory": {
+    "청심단": 55,
+    "음양속고구환단": 2,
+    "청동검": 4,
+    "청홍갑": 1,
+    "철갑포": 8,
+    "낙화유수비급": 9,
+    "호박노리개": 2,
+    "무명도복": 1,
+    "천마장풍비급": 1,
+    "백초환": 2,
+    "만천화우비급": 1
+  },
+  "kills": {
+    "alley_rat": 5,
+    "wild_dog": 2,
+    "bandit": 2,
+    "thug_r2": 15,
+    "thug_r1": 11,
+    "street_thug": 3,
+    "forest_boar": 12,
+    "brawler": 2,
+    "thug_r3": 19,
+    "thug_r5": 4,
+    "thug_r7": 5,
+    "thug_r6": 5,
+    "wolf": 10,
+    "thug_r4": 13,
+    "bandit_r3": 46,
+    "fort_scout": 2,
+    "bandit_r1": 40,
+    "bandit_r4": 37,
+    "bandit_r5": 38,
+    "bandit_r2": 40,
+    "bandit_chief": 2,
+    "bandit_r7": 9,
+    "assassin": 21,
+    "bandit_r6": 11,
+    "venom": 23
+  },
+  "flags": {
+    "met_innkeeper": true,
+    "q_drunk_s1": true,
+    "q_drunk_brewed": true,
+    "q_elixir_s1": true,
+    "rw_baeksaju_given": true,
+    "q_drunk_done": true,
+    "q_letter_decoded": true,
+    "q_tomb_s1": true,
+    "found_antler": true,
+    "q_bandit_s1": true,
+    "q_elixir_done": true,
+    "ev_enter_temple": true,
+    "found_plate": true,
+    "ev_enter_tomb": true,
+    "found_seal": true,
+    "q_tomb_plate_done": true,
+    "q_tomb_seal_done": true,
+    "q_tomb_done": true,
+    "ev_enter_fort": true,
+    "found_pouch": true,
+    "q_bandit_order_got": true,
+    "q_bandit_cleared": true,
+    "q_bandit_pouch_done": true,
+    "q_bandit_order_done": true,
+    "q_bandit_done": true
+  },
+  "quests": {
+    "drunken_oldman": "done",
+    "baekdam_elixir": "done",
+    "royal_tomb": "done",
+    "bandit_fort": "done"
+  },
+  "searched": {
+    "srch_bamboo_antler": true,
+    "srch_temple_plate": true,
+    "srch_tomb_seal": true,
+    "srch_fort_pouch": true
+  },
+  "skills": {
+    "samjae_sword": {
+      "unlocked": true,
+      "star": 3,
+      "mastery": 312,
+      "formCursor": 0
+    },
+    "ilji_gwansu": {
+      "unlocked": true,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "geumgang_body": {
+      "unlocked": true,
+      "star": 2,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "huashan_plum": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "nakhwa_yusu": {
+      "unlocked": true,
+      "star": 3,
+      "mastery": 332,
+      "formCursor": 0
+    },
+    "tanji_shingong": {
+      "unlocked": true,
+      "star": 1,
+      "mastery": 70,
+      "formCursor": 0
+    },
+    "dalma_sword": {
+      "unlocked": true,
+      "star": 4,
+      "mastery": 685,
+      "formCursor": 1
+    },
+    "cheonma_palm": {
+      "unlocked": true,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "blood_cloud": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "mancheon_hwau": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "cheonma_sword": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "heupseong": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "taiji_supreme": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "dragon_palm": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "dokgo_sword": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "basic_qigong": {
+      "unlocked": true,
+      "star": 1,
+      "mastery": 26,
+      "formCursor": 0
+    },
+    "chosangbi": {
+      "unlocked": true,
+      "star": 3,
+      "mastery": 349,
+      "formCursor": 0
+    },
+    "dapseol": {
+      "unlocked": true,
+      "star": 4,
+      "mastery": 699,
+      "formCursor": 0
+    },
+    "gwiyeongbo": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    },
+    "neungpa": {
+      "unlocked": false,
+      "star": 1,
+      "mastery": 0,
+      "formCursor": 0
+    }
+  },
+  "exportedAt": "2026-12-27T08:30:25.387Z"
+}

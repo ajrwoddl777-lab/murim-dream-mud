@@ -2757,7 +2757,7 @@
       });
     });
 
-    const nextDelay = 480 + attackers.length * 450 + 550;
+    const nextDelay = 480 + attackers.length * 450 + 750;
     scheduleCombatStep(nextDelay, () => {
       if (state.fsm === "COMBAT") {
         printPrompt();
@@ -2896,7 +2896,7 @@
 
     // v8.5: 1~20체 전원 생동감 있는 무협 진행 문장 출력 + 하단 합계/전리품 요약
     const isMulti = targets.length > 1;
-    const isSummaryMode = targets.length >= 4;
+    const isSummaryMode = targets.length >= 11;
     if (isMulti) {
       log(`✦ ${autoTag}[광역 ${targets.length}체] ${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL[sk.sound])}!!`, "line-gold");
     }
