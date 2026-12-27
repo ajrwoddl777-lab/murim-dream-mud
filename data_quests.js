@@ -2,7 +2,7 @@ window.MURIM = window.MURIM || {};
 
 /**
  * =====================================================================
- * 무림의 꿈 v8.4 시나리오·NPC·기연 데이터 레이어 (data_quests.js)
+ * 무림의 꿈 v8.5 시나리오·NPC·기연 데이터 레이어 (총 10편) (data_quests.js)
  * ---------------------------------------------------------------------
  * 블로그 공략이나 직접 만든 시나리오를 추가할 때 engine.js를 수정하지 않고
  * 아래 MURIM.NPCS / MURIM.SEARCH_SPOTS / MURIM.ROOM_EVENTS /
@@ -508,6 +508,408 @@ MURIM.NPCS = {
         }
       }
     ]
+  },
+
+  // ---------- v8.5 신규 NPC 5명 ----------
+  old_ferryman: {
+    id: "old_ferryman",
+    name: "노사공",
+    aliases: ["사공", "뱃사공", "나루사공"],
+    roomId: "jh_ferry",
+    role: "황하 나루 뱃사공",
+    desc: "황하 강변에서 수십 년째 나룻배를 저어 온 노인. 오래전 기연으로 약재를 찾는 중이다.",
+    talkBranches: [
+      {
+        when: { flag: "q_ferry_done" },
+        lines: [
+          "자네가 구해 온 [오소리담] 덕분에 지병이 씻은 듯 나았네! 황하를 건널 일이 있으면 언제든 들르게."
+        ]
+      },
+      {
+        when: { hasItem: "오소리담" },
+        lines: [
+          "오오, 그 귀한 [오소리담]을 진짜로 구해 오셨구먼! [전달 노사공 오소리담]으로 건네 주시게!"
+        ]
+      },
+      {
+        when: { flag: "q_ferry_s1" },
+        lines: [
+          "화산으로 가기 전 [촉중 입구] 바위 틈의 오소리굴을 [뒤져] 보면 [오소리담]을 찾을 수 있을 걸세."
+        ]
+      },
+      {
+        lines: [
+          "어이쿠, 젊은 협객! 요즘 뱃머리에 앉아 노를 저을 때마다 무릎이 시려 죽겠네.",
+          "서남쪽 [촉중 입구] 근처 오소리굴을 [뒤져] [오소리담] 하나만 구해다 주게. 묵혀 둔 내공 비급과 노리개로 꼭 보답하겠네!"
+        ],
+        setFlags: ["q_ferry_s1"],
+        startQuest: "ferry_badger"
+      }
+    ],
+    deliver: [
+      {
+        item: "오소리담",
+        onceFlag: "q_ferry_done",
+        consume: true,
+        lines: [
+          "크으, 약내가 코끝을 찌르는구먼! 덕분에 올겨울도 거뜬히 나겠네.",
+          "자, 이건 옛 도사가 뱃삯 대신 주고 간 [운기조식비급]과 [호박노리개]라네. 부디 요긴히 쓰시게!"
+        ],
+        setFlags: ["q_ferry_s1", "q_ferry_done"],
+        completeQuest: "ferry_badger",
+        reward: {
+          exp: 320,
+          silver: 260,
+          items: [
+            { name: "운기조식비급", qty: 1 },
+            { name: "호박노리개", qty: 1 },
+            { name: "청심단", qty: 2 }
+          ]
+        }
+      }
+    ]
+  },
+
+  hs_leader: {
+    id: "hs_leader",
+    name: "장문인",
+    aliases: ["화산장문인", "악불군", "사조", "장문"],
+    roomId: "hs_hall",
+    role: "화산파 장문인",
+    desc: "매화검의 정통을 잇는 화산파의 수장. 정파의 기개를 시험할 후진을 기다리고 있다.",
+    talkBranches: [
+      {
+        when: { flag: "q_hs_done" },
+        lines: [
+          "훌륭하오! 자네의 검에 이미 화산의 매화 향이 깃들었구려. 부디 천하를 어지럽히는 마교의 무리를 경계하시게."
+        ]
+      },
+      {
+        when: { flag: "q_hs_rubbing_done", minKills: { swordman: 2 }, notFlag: "q_hs_done" },
+        lines: [
+          "매화검비의 뜻을 깨치고 검총 수호령까지 제압하다니, 가히 화산의 기둥이라 부를 만하오!",
+          "정파의 상징 [화산명검]과 영약 [음양속고구환단]을 자네에게 수여하겠소!"
+        ],
+        setFlags: ["q_hs_done"],
+        completeQuest: "huashan_plum_trial",
+        reward: {
+          exp: 680,
+          silver: 450,
+          items: [
+            { name: "화산명검", qty: 1 },
+            { name: "음양속고구환단", qty: 1 }
+          ]
+        }
+      },
+      {
+        when: { flag: "q_hs_rubbing_done" },
+        lines: [
+          "[매화검비탁본]은 잘 살펴보았소. 이제 [검총 석실]에서 '검총 수호령'을 총 2마리 이상 이겨 내고 돌아오면 [화산명검]을 내리겠소."
+        ]
+      },
+      {
+        when: { hasItem: "매화검비탁본" },
+        lines: [
+          "오오, 옥녀봉의 [매화검비탁본]을 찾아오셨구려! [전달 장문인 매화검비탁본]으로 건네 주시게."
+        ]
+      },
+      {
+        when: { notFlag: "q_hs_s1" },
+        lines: [
+          "화산 장문전에 오른 것을 환영하오. 정파의 비전 매화검결을 익히고 싶다면 두 가지 시험을 통과해 보시게.",
+          "먼저 아래쪽 [옥녀봉]을 [뒤져] [매화검비탁본]을 찾아오고, [검총 석실]의 '검총 수호령' 2마리를 제압해 오면 [화산매화검비급]과 [화산명검]을 내리겠소."
+        ],
+        setFlags: ["q_hs_s1"],
+        startQuest: "huashan_plum_trial"
+      },
+      {
+        lines: [
+          "시험이 아직 남았소. [옥녀봉]을 [뒤져] [매화검비탁본]을 구하고, '검총 수호령'을 2마리 이상 쓰러뜨려 보시게."
+        ]
+      }
+    ],
+    deliver: [
+      {
+        item: "매화검비탁본",
+        onceFlag: "q_hs_rubbing_done",
+        consume: true,
+        lines: [
+          "흐음… 잃어버린 옛 초식의 구결이 여기 고스란히 담겨 있었군!",
+          "우선 보답으로 [화산매화검비급]과 [청심단] 3개를 내어 주겠소."
+        ],
+        setFlags: ["q_hs_s1", "q_hs_rubbing_done"],
+        startQuest: "huashan_plum_trial",
+        reward: {
+          exp: 520,
+          silver: 360,
+          items: [
+            { name: "화산매화검비급", qty: 1 },
+            { name: "청심단", qty: 3 }
+          ]
+        },
+        afterCheck: {
+          minKills: { swordman: 2 },
+          onceFlag: "q_hs_done",
+          completeQuest: "huashan_plum_trial",
+          lines: [
+            "✦ 이미 검총 수호령도 2마리 이상 꺾어 두셨구려! 정파의 명병 [화산명검]과 [음양속고구환단]까지 즉시 하사하겠소!"
+          ],
+          reward: {
+            exp: 680,
+            silver: 450,
+            items: [
+              { name: "화산명검", qty: 1 },
+              { name: "음양속고구환단", qty: 1 }
+            ]
+          }
+        }
+      }
+    ]
+  },
+
+  evil_envoy: {
+    id: "evil_envoy",
+    name: "혈마사자",
+    aliases: ["사자", "혈마", "무극사자"],
+    roomId: "ab_altar",
+    role: "무극단 제단 집행자",
+    desc: "핏빛 도포를 휘날리며 제단을 지키는 사파 고수. 오직 압도적 실력만을 인정한다.",
+    talkBranches: [
+      {
+        when: { flag: "q_evil_done" },
+        lines: [
+          "크하하! 자네의 살기가 제단을 집어삼키는구나! [혈마도]를 들고 북쪽 [천겁대]와 [만마혈전터]를 휩쓸어 보게!"
+        ]
+      },
+      {
+        when: { flag: "q_evil_note_done", minKills: { shade: 3, blood_monk: 2 }, notFlag: "q_evil_done" },
+        lines: [
+          "심연 잔영과 혈마승까지 모조리 베어 넘겼군! 자네라면 이 보도를 다룰 자격이 충분하다.",
+          "사파의 명병 [혈마도]와 [음양속고구환단]을 받아라!"
+        ],
+        setFlags: ["q_evil_done"],
+        completeQuest: "evil_blood_trial",
+        reward: {
+          exp: 900,
+          silver: 600,
+          items: [
+            { name: "혈마도", qty: 1 },
+            { name: "음양속고구환단", qty: 1 }
+          ]
+        }
+      },
+      {
+        when: { flag: "q_evil_note_done" },
+        lines: [
+          "[혈마묵지]는 잘 확인했다. 이제 '심연 잔영' 3마리와 '혈마승' 2마리를 쓰러뜨려 힘으로 증명하라!"
+        ]
+      },
+      {
+        when: { hasItem: "혈마묵지" },
+        lines: [
+          "그 검은 서찰은 [혈마묵지]가 아닌가! 당장 [전달 혈마사자 혈마묵지]로 넘겨라."
+        ]
+      },
+      {
+        when: { notFlag: "q_evil_s1" },
+        lines: [
+          "무극단의 혈마 시험에 응할 텐가? [종남 절벽] 바위 틈을 [뒤져] [혈마묵지]를 가져오고, '심연 잔영' 3마리와 '혈마승' 2마리를 처치하라.",
+          "완수하면 [혈천공비급]과 살기의 보도 [혈마도]를 내어 주지."
+        ],
+        setFlags: ["q_evil_s1"],
+        startQuest: "evil_blood_trial"
+      },
+      {
+        lines: [
+          "아직 시험이 끝나지 않았다. [종남 절벽]에서 [혈마묵지]를 찾아 내게 전하고, 심연의 강적을 쓸어버려라!"
+        ]
+      }
+    ],
+    deliver: [
+      {
+        item: "혈마묵지",
+        onceFlag: "q_evil_note_done",
+        consume: true,
+        lines: [
+          "오오… 옛 교주의 혈마 비기가 이 묵지에 적혀 있었군!",
+          "먼저 [혈천공비급]과 [백초환] 2개를 던져 주마."
+        ],
+        setFlags: ["q_evil_s1", "q_evil_note_done"],
+        startQuest: "evil_blood_trial",
+        reward: {
+          exp: 720,
+          silver: 480,
+          items: [
+            { name: "혈천공비급", qty: 1 },
+            { name: "백초환", qty: 2 }
+          ]
+        },
+        afterCheck: {
+          minKills: { shade: 3, blood_monk: 2 },
+          onceFlag: "q_evil_done",
+          completeQuest: "evil_blood_trial",
+          lines: [
+            "✦ 이미 심연 잔영 3마리와 혈마승 2마리까지 베어 넘겼군! 지금 바로 [혈마도]와 [음양속고구환단]을 넘겨주지!"
+          ],
+          reward: {
+            exp: 900,
+            silver: 600,
+            items: [
+              { name: "혈마도", qty: 1 },
+              { name: "음양속고구환단", qty: 1 }
+            ]
+          }
+        }
+      }
+    ]
+  },
+
+  ice_hermit: {
+    id: "ice_hermit",
+    name: "빙굴은자",
+    aliases: ["은자", "백발은자", "고수"],
+    roomId: "ab_ice",
+    role: "만년 빙굴 은둔 고수",
+    desc: "얼음 기둥 옆에서 수십 년째 태극 음양 진기를 수련해 온 신비로운 노인.",
+    talkBranches: [
+      {
+        when: { flag: "q_ice_done" },
+        lines: [
+          "음양의 조화가 곧 무극이니라. [태극무극진기]로 천겁의 혼란을 잠재우거라."
+        ]
+      },
+      {
+        when: { notFlag: "q_ice_s1" },
+        lines: [
+          "이 빙굴의 냉기 속까지 찾아온 인연이 예사롭지 않군.",
+          "이곳 [만년 빙굴]의 [만년빙정]과, 사천 [촉중 독무림]의 [양기화초]를 각각 [뒤져] 내게 전하면 음양 합일의 비전 [태극무극진기비급(20체)]과 [태극옥패]를 주마."
+        ],
+        setFlags: ["q_ice_s1"],
+        startQuest: "ice_hermit"
+      },
+      {
+        lines: [
+          "음양 두 기운을 모아야 하느니라. [만년 빙굴]에서 [만년빙정], [촉중 독무림]에서 [양기화초]를 [뒤져] 전하거라."
+        ]
+      }
+    ],
+    deliver: [
+      {
+        item: "만년빙정",
+        onceFlag: "q_ice_gem_done",
+        consume: true,
+        lines: [
+          "차갑고 맑은 극음의 기운이 그대로 살아 있구나! 우선 [백초환] 2개를 받아 두거라."
+        ],
+        setFlags: ["q_ice_s1", "q_ice_gem_done"],
+        startQuest: "ice_hermit",
+        reward: {
+          exp: 520,
+          silver: 360,
+          items: [{ name: "백초환", qty: 2 }]
+        },
+        comboComplete: {
+          needFlags: ["q_ice_gem_done", "q_ice_herb_done"],
+          onceFlag: "q_ice_done",
+          completeQuest: "ice_hermit",
+          lines: [
+            "✦ 극음의 만년빙정과 극양의 양기화초가 드디어 한자리에 모였구나! 태극의 비전 [태극무극진기비급(20체)]과 [태극옥패]를 전수하노라!"
+          ],
+          reward: {
+            exp: 1200,
+            silver: 800,
+            items: [
+              { name: "태극무극진기비급", qty: 1 },
+              { name: "태극옥패", qty: 1 },
+              { name: "음양속고구환단", qty: 1 }
+            ]
+          }
+        }
+      },
+      {
+        item: "양기화초",
+        onceFlag: "q_ice_herb_done",
+        consume: true,
+        lines: [
+          "화염처럼 타오르는 극양의 약초구먼! 중간 사례로 [청심단] 3개와 수련치를 주마."
+        ],
+        setFlags: ["q_ice_s1", "q_ice_herb_done"],
+        startQuest: "ice_hermit",
+        reward: {
+          exp: 520,
+          silver: 360,
+          items: [{ name: "청심단", qty: 3 }]
+        },
+        comboComplete: {
+          needFlags: ["q_ice_gem_done", "q_ice_herb_done"],
+          onceFlag: "q_ice_done",
+          completeQuest: "ice_hermit",
+          lines: [
+            "✦ 극음의 만년빙정과 극양의 양기화초가 드디어 한자리에 모였구나! 태극의 비전 [태극무극진기비급(20체)]과 [태극옥패]를 전수하노라!"
+          ],
+          reward: {
+            exp: 1200,
+            silver: 800,
+            items: [
+              { name: "태극무극진기비급", qty: 1 },
+              { name: "태극옥패", qty: 1 },
+              { name: "음양속고구환단", qty: 1 }
+            ]
+          }
+        }
+      }
+    ]
+  },
+
+  alliance_envoy: {
+    id: "alliance_envoy",
+    name: "무림맹특사",
+    aliases: ["특사", "무림맹", "맹주", "백무흔"],
+    roomId: "ly_dojo",
+    role: "무림맹 대토벌 특사",
+    desc: "천겁대와 만마혈전터의 마교 대군 토벌령을 들고 청풍 무관에 파견된 특사.",
+    talkBranches: [
+      {
+        when: { flag: "q_horde_done" },
+        lines: [
+          "천하의 대협이 바로 자네구려! 무림맹은 자네의 공적을 영원히 기릴 것이오!"
+        ]
+      },
+      {
+        when: { minKills: { boss: 1, shade: 5, blood_monk: 5 }, notFlag: "q_horde_done" },
+        lines: [
+          "놀랍소! [천겁 마존]을 꺾고 심연의 대군까지 쓸어버리시다니… 전설이 따로 없소!",
+          "무림맹 최고 보물인 [독고구검비급(20체)], [강룡십팔장비급(20체)], [현천보갑]을 모두 바치겠소!"
+        ],
+        setFlags: ["q_horde_s1", "q_horde_done"],
+        completeQuest: "horde_conquest",
+        reward: {
+          exp: 2500,
+          silver: 2000,
+          items: [
+            { name: "독고구검비급", qty: 1 },
+            { name: "강룡십팔장비급", qty: 1 },
+            { name: "현천보갑", qty: 1 },
+            { name: "음양속고구환단", qty: 2 }
+          ]
+        }
+      },
+      {
+        when: { notFlag: "q_horde_s1" },
+        lines: [
+          "대협, 무림맹의 긴급 대토벌령이오! 명경심연 [천겁대]의 '천겁 마존'(1회)과 [만마혈전터]의 '심연 잔영'(5회)·'혈마승'(5회)을 토벌해 주시오.",
+          "완수하면 강호 최강의 비급 [독고구검비급]·[강룡십팔장비급]과 [현천보갑]을 모두 하사하겠소!"
+        ],
+        setFlags: ["q_horde_s1"],
+        startQuest: "horde_conquest"
+      },
+      {
+        lines: [
+          "토벌 목표: 천겁 마존 1회, 심연 잔영 5회, 혈마승 5회 처치 후 다시 말을 걸어 주시오. ('임무'에서 현황 확인)"
+        ]
+      }
+    ],
+    deliver: []
   }
 };
 
@@ -568,6 +970,73 @@ MURIM.SEARCH_SPOTS = {
     ],
     setFlags: ["found_herb"],
     reward: { items: [{ name: "천년독초", qty: 1 }], exp: 160 }
+  },
+  sc_entry: {
+    id: "srch_sc_badger",
+    label: "바위 아래 오소리굴",
+    lines: [
+      "습한 안개 속 바위 틈 오소리굴을 살피자 귀한 약재 [오소리담]을 얻었습니다!",
+      "(팁: [황하 나루]의 '노사공'에게 전달해 보세요.)"
+    ],
+    setFlags: ["found_badger"],
+    reward: { items: [{ name: "오소리담", qty: 1 }], exp: 90 }
+  },
+  hs_peak: {
+    id: "srch_hs_rubbing",
+    label: "옥녀봉 낡은 검비",
+    lines: [
+      "바람 깎인 옥녀봉 검비 아래 이끼를 걷어내자 옛 매화검결이 새겨진 [매화검비탁본]을 떠올렸습니다!",
+      "(팁: [화산 장문전]의 '장문인'에게 전달해 보세요.)"
+    ],
+    setFlags: ["found_rubbing"],
+    reward: { items: [{ name: "매화검비탁본", qty: 1 }], exp: 160 }
+  },
+  ab_cliff: {
+    id: "srch_ab_note",
+    label: "절벽 끝 바위 균열",
+    lines: [
+      "구름 아래 천길 절벽 바위 틈에서 붉은 인장이 찍힌 [혈마묵지]를 발견했습니다!",
+      "(팁: [무극단 제단]의 '혈마사자'에게 전달해 보세요.)"
+    ],
+    setFlags: ["found_bloodnote"],
+    reward: { items: [{ name: "혈마묵지", qty: 1 }], exp: 200 }
+  },
+  ab_ice: {
+    id: "srch_ab_icegem",
+    label: "빙굴 중앙 얼음 기둥",
+    lines: [
+      "시린 한기를 내뿜는 얼음 기둥 밑동에서 맑은 [만년빙정]을 떼어 냈습니다!",
+      "(팁: [만년 빙굴]의 '빙굴은자'에게 전달해 보세요.)"
+    ],
+    setFlags: ["found_icegem"],
+    reward: { items: [{ name: "만년빙정", qty: 1 }], exp: 240 }
+  },
+  sc_woods: {
+    id: "srch_sc_yangherb",
+    label: "보랏빛 기목 뿌리",
+    lines: [
+      "독안개 사이로 유독 붉게 빛나는 [양기화초]를 찾아 조심스레 뽑았습니다!",
+      "(팁: [만년 빙굴]의 '빙굴은자'에게 전달하면 만년빙정과 함께 태극 비전을 얻을 수 있습니다.)"
+    ],
+    setFlags: ["found_yangherb"],
+    reward: { items: [{ name: "양기화초", qty: 1 }], exp: 200 }
+  },
+  ab_horde: {
+    id: "srch_ab_banner",
+    label: "무너진 마교 군기 아래",
+    lines: [
+      "치열한 혈전이 벌어진 군기 밑을 헤치자 마교 장수들이 비축해 둔 보물 궤짝이 열렸습니다!",
+      "영약 [음양속고구환단]과 [백초환] 2개, 은량 500냥을 챙겼습니다!"
+    ],
+    setFlags: ["found_horde_chest"],
+    reward: {
+      exp: 500,
+      silver: 500,
+      items: [
+        { name: "음양속고구환단", qty: 1 },
+        { name: "백초환", qty: 2 }
+      ]
+    }
   }
 };
 
@@ -602,6 +1071,30 @@ MURIM.ROOM_EVENTS = {
     lines: [
       "📜 [결전지 경고] 천둥 같은 북소리와 함께 마교 대군이 사방에서 몰려옵니다! 20체 광역 무공의 진가를 발휘해 보십시오."
     ]
+  },
+  jh_ferry: {
+    onceFlag: "ev_enter_ferry",
+    lines: [
+      "📜 [기연 단서] 황하 나루의 [노사공]이 뱃머리에 기대어 무릎을 주무르고 있습니다. 말을 걸어 보세요."
+    ]
+  },
+  hs_peak: {
+    onceFlag: "ev_enter_hs_peak",
+    lines: [
+      "📜 [기연 단서] 이끼 낀 옛 검비에 매화 문양이 흐릿하게 남아 있습니다. 교전 후 [뒤져] 보세요."
+    ]
+  },
+  ab_cliff: {
+    onceFlag: "ev_enter_ab_cliff",
+    lines: [
+      "📜 [기연 단서] 바람이 거센 절벽 틈새에 무극단과 관련 있어 보이는 흔적이 보입니다. [뒤져] 보세요."
+    ]
+  },
+  ab_ice: {
+    onceFlag: "ev_enter_ab_ice",
+    lines: [
+      "📜 [기연 단서] 서늘한 빙굴 안쪽에 백발의 [빙굴은자]가 좌선 중이고, 얼음 기둥에 푸른 빛이 감돕니다."
+    ]
   }
 };
 
@@ -632,7 +1125,7 @@ MURIM.KILL_TRIGGERS = [
   }
 ];
 
-// ---------- 5. 핵심 기연 퀘스트 5편 목록 & 단계 힌트 ----------
+// ---------- 5. 핵심 기연 퀘스트 10편 목록 & 단계 힌트 ----------
 MURIM.QUESTS = {
   drunken_oldman: {
     id: "drunken_oldman",
@@ -724,6 +1217,107 @@ MURIM.QUESTS = {
         todo.push("[당가 별채] '당가장로'와 대화해 최종 보상 수령!");
       }
       return todo.join(" / ");
+    }
+  },
+
+  ferry_badger: {
+    id: "ferry_badger",
+    title: "황하 나루의 오소리 기연",
+    category: "인연 기연",
+    recommendedRealm: "이류~일류",
+    startHint: "[황하 나루]의 '노사공'과 대화하세요.",
+    doneFlag: "q_ferry_done",
+    rewardSummary: "운기조식비급, 호박노리개, 청심단 ×2, 수련 +320, 은량 +260냥",
+    stepHint: function (flags, inv) {
+      if (flags.q_ferry_done) return "완료";
+      if ((inv["오소리담"] || 0) > 0) return "[황하 나루] '노사공'에게 [전달 노사공 오소리담]";
+      return "[촉중 입구]에서 [뒤져] 오소리담을 찾으세요.";
+    }
+  },
+  huashan_plum_trial: {
+    id: "huashan_plum_trial",
+    title: "화산 매화검결",
+    category: "정파 기연",
+    recommendedRealm: "화경",
+    startHint: "[화산 장문전]의 '장문인'과 대화하세요.",
+    doneFlag: "q_hs_done",
+    rewardSummary: "화산매화검비급, 화산명검, 음양속고구환단, 청심단 ×3, 수련 +1200",
+    stepHint: function (flags, inv, kills) {
+      if (flags.q_hs_done) return "완료";
+      const sKills = kills?.swordman || 0;
+      const todo = [];
+      if (!flags.q_hs_rubbing_done) {
+        todo.push((inv["매화검비탁본"] || 0) > 0 ? "매화검비탁본 전달 가능(장문인)" : "[옥녀봉] '뒤져' → 매화검비탁본");
+      }
+      if (sKills < 2) {
+        todo.push(`검총 수호령 토벌 (${sKills}/2)`);
+      } else if (flags.q_hs_rubbing_done) {
+        todo.push("[화산 장문전] '장문인'과 대화해 [화산명검] 수령!");
+      }
+      return todo.join(" / ");
+    }
+  },
+  evil_blood_trial: {
+    id: "evil_blood_trial",
+    title: "무극단 혈마의 시험",
+    category: "사파 기연",
+    recommendedRealm: "현경~생사경",
+    startHint: "[무극단 제단]의 '혈마사자'와 대화하세요.",
+    doneFlag: "q_evil_done",
+    rewardSummary: "혈천공비급, 혈마도, 음양속고구환단, 백초환 ×2, 수련 +1620",
+    stepHint: function (flags, inv, kills) {
+      if (flags.q_evil_done) return "완료";
+      const sh = kills?.shade || 0;
+      const bm = kills?.blood_monk || 0;
+      const todo = [];
+      if (!flags.q_evil_note_done) {
+        todo.push((inv["혈마묵지"] || 0) > 0 ? "혈마묵지 전달 가능(혈마사자)" : "[종남 절벽] '뒤져' → 혈마묵지");
+      }
+      if (sh < 3 || bm < 2) {
+        todo.push(`심연 잔영(${sh}/3) · 혈마승(${bm}/2)`);
+      } else if (flags.q_evil_note_done) {
+        todo.push("[무극단 제단] '혈마사자'와 대화해 [혈마도] 수령!");
+      }
+      return todo.join(" / ");
+    }
+  },
+  ice_hermit: {
+    id: "ice_hermit",
+    title: "만년 빙굴의 숨은 고수",
+    category: "극의 기연",
+    recommendedRealm: "현경~생사경",
+    startHint: "[만년 빙굴]의 '빙굴은자'와 대화하세요.",
+    doneFlag: "q_ice_done",
+    rewardSummary: "태극무극진기비급(20체), 태극옥패, 음양속고구환단, 백초환 ×2, 수련 +2240",
+    stepHint: function (flags, inv) {
+      if (flags.q_ice_done) return "완료";
+      const todo = [];
+      if (!flags.q_ice_gem_done) {
+        todo.push((inv["만년빙정"] || 0) > 0 ? "만년빙정 전달 가능(빙굴은자)" : "[만년 빙굴] '뒤져' → 만년빙정");
+      }
+      if (!flags.q_ice_herb_done) {
+        todo.push((inv["양기화초"] || 0) > 0 ? "양기화초 전달 가능(빙굴은자)" : "[촉중 독무림] '뒤져' → 양기화초");
+      }
+      return todo.join(" / ");
+    }
+  },
+  horde_conquest: {
+    id: "horde_conquest",
+    title: "만마혈전터 대토벌",
+    category: "최종 기연",
+    recommendedRealm: "자연경",
+    startHint: "[청풍 무관]의 '무림맹특사'와 대화하세요.",
+    doneFlag: "q_horde_done",
+    rewardSummary: "독고구검비급(20체), 강룡십팔장비급(20체), 현천보갑, 음양속고구환단 ×2, 수련 +2500",
+    stepHint: function (flags, inv, kills) {
+      if (flags.q_horde_done) return "완료";
+      const b = kills?.boss || 0;
+      const sh = kills?.shade || 0;
+      const bm = kills?.blood_monk || 0;
+      if (b >= 1 && sh >= 5 && bm >= 5) {
+        return "[청풍 무관] '무림맹특사'와 대화해 최종 보상 수령!";
+      }
+      return `천겁 마존(${b}/1) · 심연 잔영(${sh}/5) · 혈마승(${bm}/5)`;
     }
   }
 };

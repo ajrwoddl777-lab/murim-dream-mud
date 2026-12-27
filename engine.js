@@ -12,12 +12,18 @@
   const KILL_TRIGGERS = M.KILL_TRIGGERS || [];
 
   const SOUND_POOL = {
-    sword: ["챙그랑", "쉬이이익", "서걱", "차르륵"],
-    palm:  ["쿵쿵쿵", "퍼엉", "우르릉", "콰당"],
-    qi:    ["음음음", "웅웅웅", "스르르", "화아악"],
-    miss:  ["휙", "헛손질", "사락"]
+    sword: ["챙그랑", "쉬이이익", "서걱", "차르륵", "쩌어엉", "스캉"],
+    palm:  ["쿵쿵쿵", "퍼엉", "우르릉", "콰당", "퍽", "쩌억"],
+    qi:    ["음음음", "웅웅웅", "스르르", "화아악", "콰아앙", "우우웅"],
+    miss:  ["휙", "헛손질", "사락", "스윽"]
   };
-  const PARTS = ["미간", "어깨 관절", "단전 앞", "손목", "정강이", "콧마루", "옆구리"];
+  const VERB_POOL = {
+    sword: ["베어 갈랐습니다", "꿰뚫었습니다", "휘둘러 베었습니다", "가르며 베어 넘겼습니다", "때렸습니다"],
+    palm:  ["때렸습니다", "후려쳤습니다", "내리쳤습니다", "강타했습니다", "밀어쳤습니다"],
+    qi:    ["때렸습니다", "뒤흔들었습니다", "몰아쳤습니다", "내리꽂았습니다", "후려쳤습니다"],
+    drain: ["훑으며 빨아들였습니다", "감싸 쥐며 앗아갔습니다", "집어삼키듯 때렸습니다"]
+  };
+  const PARTS = ["미간", "어깨 관절", "단전 앞", "손목", "정강이", "콧마루", "옆구리", "가슴팍", "명치", "등줄기", "팔꿈치", "관자놀이"];
   const DEFLECT_PHRASES = ["신법으로 흘려냈습니다", "검기로 받아넘겼습니다", "호신강기에 막혔습니다"];
   const DEFLECT_SHORT = ["신법 흘림", "검기 받아넘김", "강기 막힘"];
 
@@ -122,10 +128,12 @@
 
   function describeIntensity(dmg, maxHp) {
     const ratio = dmg / Math.max(1, maxHp);
-    if (ratio >= 0.75 || dmg >= 380) return { label:"죽을 만큼", cls:"line-gold" };
-    if (ratio >= 0.45 || dmg >= 200) return { label:"뼈가 부러질 듯", cls:"line-heavy" };
-    if (ratio >= 0.25 || dmg >= 95)  return { label:"강하게", cls:"line-heavy" };
-    if (ratio >= 0.12 || dmg >= 40)  return { label:"아프게", cls:"line-combat" };
+    if (ratio >= 0.95) return { label: pick(["죽을 만큼", "목숨을 끊을 듯"]), cls:"line-aoe-crit" };
+    if (ratio >= 0.75) return { label: pick(["혼이 나갈 만큼", "치명적으로"]), cls:"line-gold" };
+    if (ratio >= 0.55) return { label: pick(["뼈가 부러질 듯", "처절하게"]), cls:"line-heavy" };
+    if (ratio >= 0.35) return { label: pick(["매우 아프게", "크게"]), cls:"line-heavy" };
+    if (ratio >= 0.18) return { label: pick(["강하게", "아프게"]), cls:"line-heavy" };
+    if (ratio >= 0.08) return { label: pick(["제법 아프게", "따끔하게"]), cls:"line-combat" };
     return { label:"살짝", cls:"line-combat" };
   }
 
@@ -277,6 +285,10 @@
   let restTimer = null;
   let guardUntil = 0;
   let fullMapZoomPct = 100;
+  let sideMapMode = "local"; // local | full
+  let activeLeftTab = "quests"; // quests | equip | bag
+  let lastAutoSelSig = "";
+  let lastDestSelSig = "";
 
   // ---------- 시차 공방 큐 & 세션 관리 ----------
   let combatSessionId = 0;
@@ -359,7 +371,7 @@
     if (cls) d.className = cls;
     d.textContent = msg;
     el.appendChild(d);
-    while (el.children.length > 450) el.removeChild(el.firstChild);
+    while (el.children.length > 600) el.removeChild(el.firstChild);
     el.scrollTop = el.scrollHeight;
   }
 
@@ -528,7 +540,7 @@
     }
 
     logEl.appendChild(row);
-    while (logEl.children.length > 450) logEl.removeChild(logEl.firstChild);
+    while (logEl.children.length > 600) logEl.removeChild(logEl.firstChild);
     logEl.scrollTop = logEl.scrollHeight;
   }
 
@@ -670,7 +682,7 @@
   function printAllQuests() {
     log("═══ 돌파 퀘스트 ═══", "line-gold");
     log(`  · ${getQuestStatus()}`, "line-gold");
-    log("═══ 기연 시나리오 (5편) ═══", "line-gold");
+    log(`═══ 기연 시나리오 (${Object.keys(QUESTS).length}편) ═══`, "line-gold");
     Object.values(QUESTS).forEach((q) => {
       const done = state.flags[q.doneFlag] || state.quests[q.id] === "done";
       const started = state.quests[q.id] === "active";
@@ -771,21 +783,15 @@
     return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
-  function renderMinimap() {
-    const svg = document.getElementById("minimap");
+  function buildLocalMapSvgContent() {
     const cur = ROOMS[state.roomId];
     const curPos = getWorldPos(state.roomId);
     const visited = new Set(state.visitedRooms);
     const edges = new Set(state.visitedEdges);
-
-    // 현재 방 중심 반경(약 1~2칸)으로 크게 확대해 글자 가독성 확보
     const vw = 460, vh = 270;
-    svg.setAttribute("viewBox", `${-vw / 2} ${-vh / 2} ${vw} ${vh}`);
-
     const parts = [];
     const seenEdges = new Set();
 
-    // 1. 연결선 & 현재 방 출구 방향 뱃지
     for (const [id, r] of Object.entries(ROOMS)) {
       const p1 = getWorldPos(id);
       for (const [dir, destId] of Object.entries(r.exits)) {
@@ -796,8 +802,6 @@
         const p2 = getWorldPos(destId);
         const x1 = p1.wx - curPos.wx, y1 = p1.wy - curPos.wy;
         const x2 = p2.wx - curPos.wx, y2 = p2.wy - curPos.wy;
-
-        // 뷰박스 바깥에 완전히 벗어난 선은 생략
         const pad = 160;
         if (Math.max(x1, x2) < -vw / 2 - pad || Math.min(x1, x2) > vw / 2 + pad ||
             Math.max(y1, y2) < -vh / 2 - pad || Math.min(y1, y2) > vh / 2 + pad) continue;
@@ -809,7 +813,6 @@
         const sw = isAdj ? 2.6 : 1.8;
         parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}" ${isTraveled || isAdj ? "" : 'stroke-dasharray="4 4"'} opacity="${isAdj ? 1 : 0.72}" />`);
 
-        // 현재 방에서 직접 나가는 방향 라벨
         if (id === state.roomId || destId === state.roomId) {
           const outDir = id === state.roomId ? dir : M.OPPOSITE_DIR[dir];
           const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
@@ -818,7 +821,6 @@
       }
     }
 
-    // 2. 방 노드 (인접 방 이름은 미방문이어도 선명히 표시)
     const adjIds = new Set(Object.values(cur.exits));
     for (const [id, r] of Object.entries(ROOMS)) {
       const p = getWorldPos(id);
@@ -829,53 +831,37 @@
       const isAdj = adjIds.has(id);
       const isVis = visited.has(id);
       const regColor = REGIONS[r.region].color;
-      const bw = 108, bh = 36;
+      const bw = 112, bh = 36;
       const fill = isCur ? "#2a2311" : isAdj ? "#162638" : "#121821";
       const stroke = isCur ? "#fbbf24" : isAdj ? regColor : isVis ? regColor : "#475569";
       const dash = (!isCur && !isVis && !isAdj) ? 'stroke-dasharray="3 3"' : (!isCur && !isVis && isAdj ? 'stroke-dasharray="5 3"' : "");
       const opacity = (isCur || isAdj) ? 1 : isVis ? 0.85 : 0.65;
-      const label = r.name;
       const qMark = roomHasDeliverableQuest(id) ? "🎁 " : hasRoomUnsearchedSpot(id) ? "🔍 " : "";
       const tag = r.horde ? " ⚔" : r.spawns?.includes("boss") ? " ☠" : r.safe ? " ·안" : "";
 
       parts.push(
-        `<g class="mini-node" data-id="${id}" opacity="${opacity}" style="cursor:pointer">` +
+        `<g class="map-node" data-id="${id}" opacity="${opacity}" style="cursor:pointer">` +
         `<rect x="${x - bw / 2}" y="${y - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.6 : isAdj ? 1.8 : 1.3}" ${dash} />` +
-        `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="${isCur ? "#fde047" : isAdj ? "#f1f5f9" : isVis ? "#cbd5e1" : "#94a3b8"}" font-size="11" font-weight="${isCur || isAdj ? "700" : "500"}">${escapeXml(qMark + label + tag)}</text>` +
+        `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="${isCur ? "#fde047" : isAdj ? "#f1f5f9" : isVis ? "#cbd5e1" : "#94a3b8"}" font-size="11" font-weight="${isCur || isAdj ? "700" : "500"}">${escapeXml(qMark + r.name + tag)}</text>` +
         `</g>`
       );
     }
-
-    svg.innerHTML = parts.join("");
-    svg.querySelectorAll(".mini-node").forEach((n) => n.addEventListener("click", () => {
-      const destId = n.dataset.id;
-      if (destId === state.roomId) { exec("봐"); return; }
-      travelToRoom(destId);
-      save(); renderHUD();
-    }));
+    return { viewBox: `${-vw / 2} ${-vh / 2} ${vw} ${vh}`, html: parts.join("") };
   }
 
-  function renderFullMap() {
-    const svg = document.getElementById("fullmap");
-    if (!svg) return;
+  function buildFullMapSvgContent(compact = false) {
     const visited = new Set(state.visitedRooms);
     const edges = new Set(state.visitedEdges);
-    svg.setAttribute("viewBox", "-595 -495 975 875");
-    svg.style.width = `${fullMapZoomPct}%`;
-    svg.style.minWidth = `${Math.round(780 * (fullMapZoomPct / 100))}px`;
-
     const parts = [];
-    // 권역 라벨 배지
     for (const [, reg] of Object.entries(REGIONS)) {
       parts.push(
         `<g pointer-events="none">` +
         `<rect x="${reg.labelX - 44}" y="${reg.labelY - 12}" width="88" height="20" rx="10" fill="#0d1117" stroke="${reg.color}" stroke-width="1.2" opacity="0.92" />` +
-        `<text x="${reg.labelX}" y="${reg.labelY + 2}" text-anchor="middle" fill="${reg.color}" font-size="11" font-weight="700">[${escapeXml(reg.name)}]</text>` +
+        `<text x="${reg.labelX}" y="${reg.labelY + 2}" text-anchor="middle" fill="${reg.color}" font-size="${compact ? 12 : 11}" font-weight="700">[${escapeXml(reg.name)}]</text>` +
         `</g>`
       );
     }
 
-    // 모든 연결선
     const seen = new Set();
     for (const [id, r] of Object.entries(ROOMS)) {
       for (const [, destId] of Object.entries(r.exits)) {
@@ -886,11 +872,10 @@
         const isTraveled = edges.has(key);
         const cross = ROOMS[destId].region !== r.region;
         const stroke = isTraveled ? (cross ? "#fbbf24" : "#38bdf8") : "#475569";
-        parts.push(`<line x1="${p1.wx}" y1="${p1.wy}" x2="${p2.wx}" y2="${p2.wy}" stroke="${stroke}" stroke-width="${isTraveled ? 2.4 : 1.6}" ${isTraveled ? "" : 'stroke-dasharray="5 4"'} />`);
+        parts.push(`<line x1="${p1.wx}" y1="${p1.wy}" x2="${p2.wx}" y2="${p2.wy}" stroke="${stroke}" stroke-width="${isTraveled ? (compact ? 3 : 2.4) : (compact ? 2 : 1.6)}" ${isTraveled ? "" : 'stroke-dasharray="5 4"'} />`);
       }
     }
 
-    // 22방 전체 노드
     const bw = 118, bh = 34;
     for (const [id, r] of Object.entries(ROOMS)) {
       const p = getWorldPos(id);
@@ -905,23 +890,57 @@
       const txtColor = isCur ? "#fde047" : isVis ? "#f8fafc" : "#cbd5e1";
 
       parts.push(
-        `<g class="full-node" data-id="${id}" style="cursor:pointer">` +
-        `<rect x="${p.wx - bw / 2}" y="${p.wy - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.8 : 1.5}" ${!isVis && !isCur ? 'stroke-dasharray="4 3"' : ""} />` +
-        `<text x="${p.wx}" y="${p.wy + 4}" text-anchor="middle" fill="${txtColor}" font-size="11" font-weight="${isCur ? "700" : "600"}">${escapeXml(marker + r.name)}</text>` +
+        `<g class="map-node" data-id="${id}" style="cursor:pointer">` +
+        `<rect x="${p.wx - bw / 2}" y="${p.wy - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 3.2 : 1.7}" ${!isVis && !isCur ? 'stroke-dasharray="4 3"' : ""} />` +
+        `<text x="${p.wx}" y="${p.wy + 4}" text-anchor="middle" fill="${txtColor}" font-size="${compact ? 11.5 : 11}" font-weight="${isCur ? "700" : "600"}">${escapeXml(marker + r.name)}</text>` +
         `</g>`
       );
     }
+    return { viewBox: "-595 -495 975 875", html: parts.join(""), visitedCount: visited.size };
+  }
 
-    svg.innerHTML = parts.join("");
-    svg.querySelectorAll(".full-node").forEach((n) => n.addEventListener("click", () => {
+  function renderSideMap() {
+    const svg = document.getElementById("side-map");
+    if (!svg) return;
+    const data = sideMapMode === "full" ? buildFullMapSvgContent(true) : buildLocalMapSvgContent();
+    svg.setAttribute("viewBox", data.viewBox);
+    svg.innerHTML = data.html;
+    svg.querySelectorAll(".map-node").forEach((n) => n.addEventListener("click", () => {
       const destId = n.dataset.id;
-      closeFullMap();
+      if (destId === state.roomId) { exec("봐"); return; }
+      closeSideDrawersOnMobile();
       travelToRoom(destId);
       save(); renderHUD();
     }));
+    const btnL = document.getElementById("btn-smap-local");
+    const btnF = document.getElementById("btn-smap-full");
+    if (btnL) btnL.classList.toggle("on", sideMapMode === "local");
+    if (btnF) btnF.classList.toggle("on", sideMapMode === "full");
+    const lbl = document.getElementById("map-legend-text");
+    if (lbl) {
+      lbl.textContent = sideMapMode === "full"
+        ? `전체 22방 · 방문 ${state.visitedRooms.length}/${Object.keys(ROOMS).length} · 방 클릭 이동`
+        : "주변 확대 · 노란 뱃지는 출구 방향";
+    }
+  }
 
+  function renderFullMap() {
+    const svg = document.getElementById("fullmap");
+    if (!svg) return;
+    const data = buildFullMapSvgContent(false);
+    svg.setAttribute("viewBox", data.viewBox);
+    svg.style.width = `${fullMapZoomPct}%`;
+    svg.style.minWidth = `${Math.round(800 * (fullMapZoomPct / 100))}px`;
+    svg.innerHTML = data.html;
+    svg.querySelectorAll(".map-node").forEach((n) => n.addEventListener("click", () => {
+      const destId = n.dataset.id;
+      closeFullMap();
+      closeSideDrawersOnMobile();
+      travelToRoom(destId);
+      save(); renderHUD();
+    }));
     const footEl = document.getElementById("fullmap-status");
-    if (footEl) footEl.textContent = `현 위치: ${ROOMS[state.roomId].name} · 방문 ${visited.size}/${Object.keys(ROOMS).length}곳 · 배율 ${fullMapZoomPct}%`;
+    if (footEl) footEl.textContent = `현 위치: ${ROOMS[state.roomId].name} · 방문 ${data.visitedCount}/${Object.keys(ROOMS).length}곳 · 배율 ${fullMapZoomPct}%`;
   }
 
   function openFullMap() {
@@ -930,6 +949,240 @@
   }
   function closeFullMap() {
     document.getElementById("map-modal").classList.remove("on");
+  }
+
+  function closeSideDrawersOnMobile() {
+    if (window.innerWidth < 900) {
+      document.getElementById("left-panel").classList.remove("drawer-open");
+      document.getElementById("right-panel").classList.remove("drawer-open");
+    }
+  }
+
+  function setLeftTab(tabName) {
+    activeLeftTab = tabName;
+    document.querySelectorAll("[data-ltab]").forEach((b) => b.classList.toggle("on", b.dataset.ltab === tabName));
+    document.querySelectorAll(".side-pane").forEach((p) => p.classList.toggle("on", p.id === `lpane-${tabName}`));
+    renderLeftSideContent();
+  }
+
+  function openSidePanel(which, tabName) {
+    const lp = document.getElementById("left-panel");
+    const rp = document.getElementById("right-panel");
+    if (window.innerWidth < 900) {
+      lp.classList.toggle("drawer-open", which === "left");
+      rp.classList.toggle("drawer-open", which === "right");
+    } else if (window.innerWidth < 1280) {
+      if (which === "left") {
+        lp.classList.add("drawer-open");
+        rp.classList.add("drawer-closed");
+      } else {
+        lp.classList.remove("drawer-open");
+        rp.classList.remove("drawer-closed");
+      }
+    }
+    if (which === "left" && tabName) setLeftTab(tabName);
+    if (which === "right") renderSideMap();
+  }
+
+  // ---------- v8.5 좌측 패널 (임무 / 장비 / 소지품) & 우측 현장 브리핑 ----------
+  function renderLeftSideContent() {
+    const qAll = Object.values(QUESTS);
+    const doneCnt = qAll.filter((q) => state.flags[q.doneFlag] || state.quests[q.id] === "done").length;
+    const progCnt = qAll.filter((q) => !(state.flags[q.doneFlag] || state.quests[q.id] === "done") && state.quests[q.id] === "active").length;
+    const tabQBtn = document.getElementById("ltab-btn-quests");
+    if (tabQBtn) tabQBtn.textContent = `임무 ${doneCnt}/${qAll.length}`;
+
+    // 1. 임무 패널
+    const qPane = document.getElementById("lpane-quests");
+    if (qPane) {
+      const qCards = [];
+      qCards.push(
+        `<div class="s-card is-active">` +
+        `<div class="s-card-head"><b>⚔ 경지 돌파</b><span class="q-badge-prog">${escapeXml(REALMS[state.realmId].name)}</span></div>` +
+        `<div class="s-card-desc">${escapeXml(getQuestStatus())}</div>` +
+        `</div>`
+      );
+      qCards.push(`<div class="item-group-title">기연 시나리오 (완료 ${doneCnt} · 진행 ${progCnt} · 전체 ${qAll.length})</div>`);
+      qAll.forEach((q) => {
+        const done = state.flags[q.doneFlag] || state.quests[q.id] === "done";
+        const active = !done && state.quests[q.id] === "active";
+        const cls = done ? "s-card is-done" : active ? "s-card is-active" : "s-card";
+        const badge = done ? '<span class="q-badge-done">완료</span>' : active ? '<span class="q-badge-prog">진행</span>' : '<span class="q-badge-idle">미시작</span>';
+        const hint = typeof q.stepHint === "function" ? q.stepHint(state.flags, state.inventory, state.kills) : q.startHint;
+        qCards.push(
+          `<div class="${cls}">` +
+          `<div class="s-card-head"><b>《${escapeXml(q.title)}》</b>${badge}</div>` +
+          `<div class="s-card-desc">${escapeXml(q.category)} · ${escapeXml(q.recommendedRealm)}</div>` +
+          `<div>${escapeXml(hint)}</div>` +
+          `</div>`
+        );
+      });
+      qPane.innerHTML = qCards.join("");
+    }
+
+    // 2. 장비 패널
+    const eqPane = document.getElementById("lpane-equip");
+    if (eqPane) {
+      const eqCards = Object.entries(SLOT_NAMES).map(([slot, label]) => {
+        const name = state.equip[slot];
+        if (!name) {
+          return `<div class="s-card"><div class="s-card-head"><b>[${escapeXml(label)}]</b><span class="line-muted">미착용</span></div></div>`;
+        }
+        return (
+          `<div class="s-card">` +
+          `<div class="s-card-head"><b>[${escapeXml(label)}] ${escapeXml(name)}</b>` +
+          `<button type="button" class="btn-mini" data-unequip="${escapeXml(name)}">벗기</button></div>` +
+          `<div class="s-card-desc">${escapeXml(ITEMS[name]?.desc || "")}</div>` +
+          `</div>`
+        );
+      });
+      eqPane.innerHTML = eqCards.join("");
+      eqPane.querySelectorAll("[data-unequip]").forEach((b) =>
+        b.addEventListener("click", () => { exec(`벗어 ${b.dataset.unequip}`); })
+      );
+    }
+
+    // 3. 소지품 패널 (카테고리별 + 원클릭 버튼)
+    const bagPane = document.getElementById("lpane-bag");
+    if (bagPane) {
+      const entries = Object.entries(state.inventory);
+      const tabBagBtn = document.getElementById("ltab-btn-bag");
+      if (tabBagBtn) tabBagBtn.textContent = `소지품(${entries.length})`;
+
+      if (!entries.length) {
+        bagPane.innerHTML = `<div class="s-card"><div class="s-card-desc">소지품이 비어 있습니다.</div></div>`;
+      } else {
+        const groups = [
+          { key:"quest",    title:"기연 물품 (귀속·보호)" },
+          { key:"scroll",   title:"무공서 (비급)" },
+          { key:"elixir",   title:"영약" },
+          { key:"medicine", title:"회복 약품" },
+          { key:"equip",    title:"장비" }
+        ];
+        const parts = [];
+        groups.forEach((g) => {
+          const list = entries.filter(([k]) => ITEMS[k]?.type === g.key);
+          if (!list.length) return;
+          parts.push(`<div class="item-group-title">${g.title}</div>`);
+          list.forEach(([k, qty]) => {
+            const it = ITEMS[k];
+            let btnHtml = "";
+            if (g.key === "medicine" || g.key === "elixir") {
+              btnHtml = `<button type="button" class="btn-mini btn-mini-cyan" data-act="먹어 ${escapeXml(k)}">복용</button>`;
+            } else if (g.key === "scroll") {
+              btnHtml = `<button type="button" class="btn-mini btn-mini-purple" data-act="연독 ${escapeXml(k)}">연독</button>`;
+            } else if (g.key === "equip") {
+              btnHtml = `<button type="button" class="btn-mini btn-mini-gold" data-act="입어 ${escapeXml(k)}">착용</button>`;
+            }
+            const nameCls = g.key === "quest" ? "line-qitem" : g.key === "scroll" ? "line-loot" : "";
+            parts.push(
+              `<div class="s-card">` +
+              `<div class="s-card-head"><b class="${nameCls}">${escapeXml(k)} ×${qty}</b>${btnHtml}</div>` +
+              `<div class="s-card-desc">${escapeXml(it.desc || "")}</div>` +
+              `</div>`
+            );
+          });
+        });
+        bagPane.innerHTML = parts.join("");
+        bagPane.querySelectorAll("[data-act]").forEach((b) =>
+          b.addEventListener("click", () => { exec(b.dataset.act); })
+        );
+      }
+    }
+  }
+
+  function renderRightRoomBrief() {
+    const wrap = document.getElementById("room-brief");
+    if (!wrap) return;
+    const r = ROOMS[state.roomId];
+    const reg = REGIONS[r.region];
+    const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
+    const npcs = getRoomNpcs(state.roomId);
+    const sp = hasRoomUnsearchedSpot(state.roomId) ? SEARCH_SPOTS[state.roomId] : null;
+    const safeTag = r.horde ? "⚔ 대군격전지" : r.spawns?.includes("boss") ? "☠ 보스결전" : r.safe ? "안전지역" : "전투지역";
+
+    const parts = [];
+    parts.push(
+      `<div class="brief-title"><span>${escapeXml(r.name)}</span><span style="color:${reg.color}; font-size:11px;">${escapeXml(reg.name)} · ${safeTag}</span></div>` +
+      `<div class="brief-desc">${escapeXml(r.desc)}</div>` +
+      `<div class="brief-exits">출구: ${escapeXml(formatExits(state.roomId))}</div>`
+    );
+
+    // NPC & 탐색 섹션
+    if (npcs.length || sp) {
+      parts.push(`<div class="brief-sec-title"><span>인물 · 단서</span></div>`);
+      const actBtns = [];
+      npcs.forEach((npc) => {
+        actBtns.push(`<button type="button" class="btn-mini btn-mini-cyan" data-rcmd="대화 ${escapeXml(npc.name)}">💬 ${escapeXml(npc.name)}</button>`);
+        (npc.deliver || []).forEach((d) => {
+          if (!state.flags[d.onceFlag] && (state.inventory[d.item] || 0) > 0) {
+            actBtns.push(`<button type="button" class="btn-mini btn-mini-gold" data-rcmd="전달 ${escapeXml(npc.name)} ${escapeXml(d.item)}">🎁 ${escapeXml(d.item)}</button>`);
+          }
+        });
+      });
+      if (sp) {
+        actBtns.push(`<button type="button" class="btn-mini btn-mini-purple" data-rcmd="뒤져">🔍 뒤져 (${escapeXml(sp.label)})</button>`);
+      }
+      parts.push(`<div class="s-card-actions">${actBtns.join("")}</div>`);
+    }
+
+    // 상점·표국 바로가기 힌트
+    if (r.shop) {
+      parts.push(`<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-gold" data-rcmd="목록">상점 목록 보기</button></div>`);
+    }
+    if (r.escort) {
+      const unitCost = 100 + state.realmId * 50;
+      parts.push(`<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-gold" data-rcmd="입금 ${unitCost}">보험 1회 입금(${unitCost}냥)</button><button type="button" class="btn-mini" data-rcmd="조회">조회</button></div>`);
+    }
+    if (r.joinSect === "ortho") {
+      parts.push(`<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-cyan" data-rcmd="문파 정파">화산정파 입문</button></div>`);
+    }
+    if (r.joinSect === "evil") {
+      parts.push(`<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-purple" data-rcmd="문파 사파">무극사파 입문</button></div>`);
+    }
+
+    // 현재 방 출현 적 실시간 카드
+    const chargingAny = alive.some((e) => e.charging);
+    parts.push(
+      `<div class="brief-sec-title"><span>출현 중인 적 (${alive.length}명)</span>` +
+      (chargingAny ? `<button type="button" class="btn-mini btn-mini-gold" data-rcmd="차단">⚡ 즉시 차단</button>` : "") +
+      `</div>`
+    );
+
+    if (!alive.length) {
+      parts.push(`<div class="s-card"><div class="s-card-desc">${r.safe ? "안전한 거점입니다." : "현재 적이 모두 정리되었습니다. 잠시 후 다시 출현합니다."}</div></div>`);
+    } else {
+      alive.forEach((e) => {
+        const m = MONSTERS[e.mId];
+        const pct = Math.max(0, Math.min(100, (e.hp / m.hp) * 100));
+        const cardCls = e.charging ? "enemy-card is-charging" : m.isBoss ? "enemy-card is-boss" : "enemy-card";
+        const tags = [];
+        if (m.isBoss) tags.push(`<span class="tag-mini tag-boss">${e.phase2 ? "2페이즈" : "보스"}</span>`);
+        if (e.charging) tags.push(`<span class="tag-mini tag-ult">⚠️필살기</span>`);
+        if (m.aggressive) tags.push(`<span class="tag-mini tag-agg">선공</span>`);
+
+        parts.push(
+          `<div class="${cardCls}">` +
+          `<div class="enemy-top">` +
+          `<span class="enemy-name">${e.slot}.${escapeXml(m.name)}</span>` +
+          `<span class="enemy-tags">${tags.join("")}<button type="button" class="btn-mini btn-mini-red" data-rcmd="공격 ${e.slot}" title="집중 공격">⚔</button></span>` +
+          `</div>` +
+          `<div class="enemy-bot">` +
+          `<div class="bar bar-sm"><div class="bar-fill hp-fill" style="width:${pct}%"></div></div>` +
+          `<span class="enemy-hp-txt">${e.hp}/${m.hp}</span>` +
+          `</div>` +
+          `</div>`
+        );
+      });
+    }
+
+    wrap.innerHTML = parts.join("");
+    wrap.querySelectorAll("[data-rcmd]").forEach((b) =>
+      b.addEventListener("click", () => {
+        closeSideDrawersOnMobile();
+        exec(b.dataset.rcmd);
+      })
+    );
   }
 
   function updateDirButtons() {
@@ -955,6 +1208,9 @@
   function renderQuickDestSelect() {
     const sel = document.getElementById("quick-dest-select");
     if (!sel) return;
+    const sig = state.roomId;
+    if (sig === lastDestSelSig && sel.options.length > 0) return;
+    lastDestSelSig = sig;
     const opts = [`<option value="">목적지 바로가기...</option>`];
     for (const d of QUICK_DESTS) {
       const here = d.id === state.roomId ? " [현위치]" : "";
@@ -967,15 +1223,20 @@
   function renderAutoSkillSelect() {
     const sel = document.getElementById("auto-skill-select");
     if (!sel) return;
-    const opts = [`<option value="none">평타만 (자동무공 끔)</option>`];
-    for (const sk of Object.values(SKILLS)) {
-      if (sk.type === "heal") continue;
-      const st = state.skills[sk.id];
-      if (!st?.unlocked) continue;
-      opts.push(`<option value="${sk.id}" ${state.autoSkillId === sk.id ? "selected" : ""}>${sk.name} (${st.star}성)</option>`);
+    const unlockedList = Object.values(SKILLS).filter((sk) => sk.type !== "heal" && state.skills[sk.id]?.unlocked);
+    const sig = unlockedList.map((sk) => `${sk.id}:${state.skills[sk.id].star}`).join("|");
+    if (sig !== lastAutoSelSig || sel.options.length === 0) {
+      lastAutoSelSig = sig;
+      const opts = [`<option value="none">평타만 (자동무공 끔)</option>`];
+      for (const sk of unlockedList) {
+        const st = state.skills[sk.id];
+        opts.push(`<option value="${sk.id}">${sk.name} (${st.star}성)</option>`);
+      }
+      sel.innerHTML = opts.join("");
     }
-    sel.innerHTML = opts.join("");
-    sel.value = state.autoSkillId || "none";
+    if (document.activeElement !== sel) {
+      sel.value = state.autoSkillId || "none";
+    }
   }
 
   function getQuestStatus() {
@@ -994,6 +1255,10 @@
     state.hp = Math.min(state.hp, st.maxHp);
     state.mp = Math.min(state.mp, st.maxMp);
 
+    const hpPct = (state.hp / st.maxHp) * 100;
+    const mpPct = (state.mp / st.maxMp) * 100;
+    const expPct = next ? Math.min(100, (state.exp / next.reqExp) * 100) : 100;
+
     document.getElementById("hdr-room").textContent = r.name;
     const sectEl = document.getElementById("hdr-sect");
     sectEl.textContent = sect.name;
@@ -1005,21 +1270,34 @@
     fsmEl.textContent = state.fsm === "COMBAT" ? "실시간교전" : state.fsm === "REST" ? "휴식중" : "평상";
     fsmEl.className = `badge-fsm fsm-${state.fsm}`;
 
-    document.getElementById("bar-hp").style.width = `${(state.hp / st.maxHp) * 100}%`;
-    document.getElementById("bar-mp").style.width = `${(state.mp / st.maxMp) * 100}%`;
-    document.getElementById("bar-exp").style.width = `${next ? Math.min(100, (state.exp / next.reqExp) * 100) : 100}%`;
+    // 좌측 상태 바
+    document.getElementById("bar-hp").style.width = `${hpPct}%`;
+    document.getElementById("bar-mp").style.width = `${mpPct}%`;
+    document.getElementById("bar-exp").style.width = `${expPct}%`;
     document.getElementById("txt-hp").textContent = `${state.hp}/${st.maxHp}`;
     document.getElementById("txt-mp").textContent = `${state.mp}/${st.maxMp}`;
     document.getElementById("txt-exp").textContent = next ? `${state.exp}/${next.reqExp}` : "최고경지";
 
-    const eqSummary = `공 ${st.atk} · 방 ${st.def} · 회피 ${Math.round(st.dodge * 100)}% · 보험 ${state.insuranceCount}회`;
-    document.getElementById("txt-equip").textContent = `전투력: ${eqSummary}`;
+    // 모바일/태블릿 축약 바
+    const chp = document.getElementById("c-bar-hp");
+    const cmp = document.getElementById("c-bar-mp");
+    if (chp) chp.style.width = `${hpPct}%`;
+    if (cmp) cmp.style.width = `${mpPct}%`;
+
+    document.getElementById("pill-atk").innerHTML = `공격 <b>${st.atk}</b>`;
+    document.getElementById("pill-def").innerHTML = `방어 <b>${st.def}</b>`;
+    document.getElementById("pill-dodge").innerHTML = `회피 <b>${Math.round(st.dodge * 100)}%</b>`;
+    document.getElementById("pill-ins").innerHTML = `보험 <b>${state.insuranceCount}회</b>`;
+
     document.getElementById("txt-quest").textContent = getQuestStatus();
     document.getElementById("txt-coord").textContent = `${REGIONS[r.region].name} · ${r.name}`;
+
     renderAutoSkillSelect();
     renderQuickDestSelect();
     updateDirButtons();
-    renderMinimap();
+    renderSideMap();
+    renderLeftSideContent();
+    renderRightRoomBrief();
   }
 
   function handlePlayerDeath() {
@@ -1459,15 +1737,17 @@
       playSfx(sk.sound); triggerEffect("shake-light");
     }
 
-    // 4체 이상 광역: 전원 간결 1줄 개별 로그 + 하단 집계/전리품 요약 (누락 0명!)
-    const useAoeRowStyle = targets.length >= 4;
-    if (targets.length > 1) {
+    // v8.5: 1~20체 전원 생동감 있는 무협 진행 문장 출력 + 하단 합계/전리품 요약
+    const isMulti = targets.length > 1;
+    const isSummaryMode = targets.length >= 4;
+    if (isMulti) {
       log(`✦ ${autoTag}[광역 ${targets.length}체] ${sk.name} [${form.name}] ${form.text} ${pick(SOUND_POOL[sk.sound])}!!`, "line-gold");
     }
 
     let hitCount = 0, deflectCount = 0, killCount = 0;
     let totalDmg = 0, sumExp = 0, sumSilver = 0, totalDrain = 0;
     const allLoot = [];
+    const verbKey = sk.type === "drain" ? "drain" : (VERB_POOL[sk.sound] ? sk.sound : "palm");
 
     targets.forEach((e) => {
       const m = MONSTERS[e.mId];
@@ -1477,37 +1757,42 @@
 
       if (Math.random() < missChance) {
         deflectCount += 1;
-        if (useAoeRowStyle) {
-          const reason = duelStyle ? pick(DEFLECT_SHORT) : "회피";
-          log(`  · ${e.slot}.${m.name} [막힘 · ${reason}]`, "line-aoe-item line-aoe-deflect");
-        } else if (duelStyle) {
-          log(`당신의 ${sk.name} 일격을 ${e.slot}.${m.name}${josa(m.name, ["이", "가"])} ${pick(DEFLECT_PHRASES)}!`, "line-miss");
+        if (duelStyle) {
+          log(`${isSummaryMode ? "  · " : ""}${e.slot}.${m.name}${josa(m.name, ["이", "가"])} 날아온 ${sk.name} 일격을 ${pick(DEFLECT_PHRASES)}! [막힘]`, isSummaryMode ? "line-aoe-item line-aoe-deflect" : "line-miss");
         } else {
-          log(`당신이 ${e.slot}.${m.name}의 ${part}${josa(part, ["을", "를"])} 겨눴으나 ${pick(SOUND_POOL.miss)} 반 발짝 물러서며 피했습니다.`, "line-miss");
+          log(`${isSummaryMode ? "  · " : ""}${e.slot}.${m.name}의 ${part}${josa(part, ["을", "를"])} 겨눴으나 ${pick(SOUND_POOL.miss)} 반 발짝 물러서며 피했습니다!`, isSummaryMode ? "line-aoe-item line-aoe-deflect" : "line-miss");
         }
         return;
       }
 
-      const dmg = Math.round((form.power + st.star * 9 + pStats.atk) * sect.atkMult * alignMult * tierMult * aoePenalty);
+      // 미세 변동(±7%)을 주어 전원 똑같은 데미지가 반복되는 단조로움 해소
+      const variance = 0.93 + Math.random() * 0.14;
+      const dmg = Math.max(1, Math.round((form.power + st.star * 9 + pStats.atk) * sect.atkMult * alignMult * tierMult * aoePenalty * variance));
       hitCount += 1;
       totalDmg += dmg;
       e.hp = Math.max(0, e.hp - dmg);
       if (sk.type === "drain") totalDrain += Math.round(dmg * (form.drainRate || 0.35));
 
-      if (useAoeRowStyle) {
+      const inten = describeIntensity(dmg, m.hp);
+      const sfx = pick(SOUND_POOL[sk.sound] || SOUND_POOL.palm);
+      const verb = pick(VERB_POOL[verbKey]);
+      // "1.심연 잔영을 매우 아프게 음음음 때렸습니다!" / "2.검총 수호령의 옆구리를 죽을 만큼 쉬이이익 베어 갈랐습니다!"
+      const phraseTarget = Math.random() < 0.55
+        ? `${e.slot}.${m.name}${josa(m.name, ["을", "를"])}`
+        : `${e.slot}.${m.name}의 ${part}${josa(part, ["을", "를"])}`;
+
+      if (isSummaryMode) {
         if (e.hp === 0) {
           const res = processMobDeath(e, m, true);
           killCount += 1; sumExp += res.exp; sumSilver += res.silver;
           if (res.looted.length) allLoot.push(...res.looted);
           const lootTag = res.looted.length ? ` · ${res.looted.join(", ")}` : "";
-          log(`  · ${e.slot}.${m.name} -${dmg} [격파${lootTag}]`, "line-aoe-item line-aoe-kill");
+          log(`  · ${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${dmg} · [격파${lootTag}])`, "line-aoe-item line-aoe-kill");
         } else {
-          log(`  · ${e.slot}.${m.name} -${dmg} (기혈 ${e.hp}/${m.hp})`, "line-aoe-item line-aoe-hit");
+          log(`  · ${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${dmg} · 기혈 ${e.hp}/${m.hp})`, `line-aoe-item ${inten.cls}`);
         }
       } else {
-        const inten = describeIntensity(dmg, m.hp);
-        const sfx = pick(SOUND_POOL[sk.sound]);
-        log(`${autoTag}당신이 ${sk.name}(${form.name})으로 ${e.slot}.${m.name}${josa(m.name, ["을", "를"])} ${inten.label} 때렸습니다! ${sfx} (-${dmg})`, inten.cls);
+        log(`${autoTag}${phraseTarget} ${inten.label} ${sfx} ${verb}! (-${dmg})`, inten.cls);
         if (e.hp === 0) {
           const res = processMobDeath(e, m, false);
           killCount += 1; sumExp += res.exp; sumSilver += res.silver;
@@ -1515,7 +1800,7 @@
       }
     });
 
-    if (useAoeRowStyle) {
+    if (isSummaryMode) {
       const avgDmg = hitCount ? Math.round(totalDmg / hitCount) : 0;
       const detailParts = [];
       if (hitCount) detailParts.push(`평균 -${avgDmg}`);
@@ -1857,7 +2142,7 @@
     if (guideCat === "npcs") {
       const qList = Object.values(QUESTS).filter((x) => !q || (x.title + x.category + x.startHint + x.rewardSummary).toLowerCase().includes(q));
       const nList = Object.values(NPCS).filter((n) => !q || (n.name + n.role + n.desc + (ROOMS[n.roomId]?.name || "")).toLowerCase().includes(q));
-      const qHtml = `<div class="g-card" style="margin-bottom:10px"><b>기연 시나리오 5편</b></div><div class="guide-grid" style="margin-bottom:14px">` +
+      const qHtml = `<div class="g-card" style="margin-bottom:10px"><b>기연 시나리오 ${Object.keys(QUESTS).length}편</b></div><div class="guide-grid" style="margin-bottom:14px">` +
         qList.map((x) => {
           const done = state.flags[x.doneFlag] || state.quests[x.id] === "done";
           const stTxt = done ? '<span class="q-badge-done">[완료]</span>' : state.quests[x.id] === "active" ? '<span class="q-badge-prog">[진행중]</span>' : '<span class="q-badge-idle">[미시작]</span>';
@@ -1906,9 +2191,28 @@
   document.getElementById("cmd-form").addEventListener("submit", (e) => { e.preventDefault(); const inp = document.getElementById("cmd-input"); exec(inp.value); inp.value = ""; });
   document.querySelectorAll(".quick-bar button").forEach((b) => b.addEventListener("click", () => exec(b.dataset.cmd)));
   document.getElementById("btn-skills").onclick = () => exec("무공");
-  document.getElementById("btn-equip").onclick = () => exec("장비");
-  document.getElementById("btn-bag").onclick = () => exec("소지품");
-  document.getElementById("btn-quest").onclick = () => exec("임무");
+  document.getElementById("btn-equip").onclick = () => { openSidePanel("left", "equip"); exec("장비"); };
+  document.getElementById("btn-bag").onclick = () => { openSidePanel("left", "bag"); exec("소지품"); };
+  document.getElementById("btn-quest").onclick = () => { openSidePanel("left", "quests"); exec("임무"); };
+
+  
+  // ---------- v8.5 와이드 3열 패널 컨트롤 ----------
+  document.querySelectorAll("[data-ltab]").forEach((b) =>
+    b.addEventListener("click", () => setLeftTab(b.dataset.ltab))
+  );
+  const btnSLocal = document.getElementById("btn-smap-local");
+  const btnSFull = document.getElementById("btn-smap-full");
+  if (btnSLocal) btnSLocal.onclick = () => { sideMapMode = "local"; renderSideMap(); };
+  if (btnSFull) btnSFull.onclick = () => { sideMapMode = "full"; renderSideMap(); };
+
+  const cBtnLeft = document.getElementById("btn-open-left");
+  const cBtnRight = document.getElementById("btn-open-right");
+  const closeL = document.getElementById("btn-close-left");
+  const closeR = document.getElementById("btn-close-right");
+  if (cBtnLeft) cBtnLeft.onclick = () => openSidePanel("left");
+  if (cBtnRight) cBtnRight.onclick = () => openSidePanel("right");
+  if (closeL) closeL.onclick = () => document.getElementById("left-panel").classList.remove("drawer-open");
+  if (closeR) closeR.onclick = () => document.getElementById("right-panel").classList.remove("drawer-open");
 
   document.getElementById("btn-fullmap").onclick = openFullMap;
   document.getElementById("btn-map-close").onclick = closeFullMap;
@@ -1985,7 +2289,7 @@
   };
 
   resetAllEnemies();
-  log(`무림의 꿈 ${APP_VERSION} (기연 시나리오 5편 · NPC 대화/전달/뒤져 · data_quests.js 분리형) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (와이드 3열 UI · 기연 10편 완성 · 생동감 광역 진행 문장) 입장!`, "line-gold");
   describeRoom(false);
   renderHUD();
 })();

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v8.4 - 기연 시나리오·NPC·전달/뒤져</title>
-  <link rel="stylesheet" href="./style.css?v=8.4" />
+  <title>무림의 꿈 v8.5 - 와이드 3열 UI·기연 10편·생동감 광역 로그</title>
+  <link rel="stylesheet" href="./style.css?v=8.5" />
 </head>
 <body>
 <div class="app">
@@ -15,7 +15,7 @@
       <span id="hdr-realm">삼류(三流)</span>
       <span id="hdr-silver">은량 180냥</span>
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
-      <span class="badge-ver">v8.4</span>
+      <span class="badge-ver">v8.5</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -35,65 +35,115 @@
   </header>
 
   <section id="view-game" class="view on">
-    <div class="hud">
-      <div class="stats-box">
-        <div class="bar-wrap"><span class="bar-label">기혈</span><div class="bar"><div class="bar-fill hp-fill" id="bar-hp"></div></div><span id="txt-hp">110/110</span></div>
-        <div class="bar-wrap"><span class="bar-label">내공</span><div class="bar"><div class="bar-fill mp-fill" id="bar-mp"></div></div><span id="txt-mp">70/70</span></div>
-        <div class="bar-wrap"><span class="bar-label">수련치</span><div class="bar"><div class="bar-fill exp-fill" id="bar-exp"></div></div><span id="txt-exp">0/260</span></div>
-        <div class="sub-stats">
-          <span id="txt-equip">전투력: 공 4 · 방 2 · 회피 8% · 보험 0회</span>
-        </div>
-        <div class="sub-stats">
-          <span class="auto-box">자동무공: <select id="auto-skill-select"></select></span>
-          <span class="nav-box">이동: <select id="quick-dest-select"></select></span>
-        </div>
-        <div class="sub-stats" id="txt-quest">돌파 퀘스트 확인 중...</div>
+    <!-- 모바일/태블릿 전용 요약 바 (PC >= 1280px 숨김) -->
+    <div class="compact-hud-bar">
+      <div class="compact-bars">
+        <div class="c-bar"><span class="line-muted">기혈</span><div class="bar"><div class="bar-fill hp-fill" id="c-bar-hp"></div></div></div>
+        <div class="c-bar"><span class="line-muted">내공</span><div class="bar"><div class="bar-fill mp-fill" id="c-bar-mp"></div></div></div>
       </div>
-      <div class="map-box">
-        <div class="map-title">
-          <span>주변 지도 (방 클릭 이동)</span>
-          <span class="map-title-right">
+      <div class="compact-actions">
+        <button id="btn-open-left" type="button">📊 상태·가방·임무</button>
+        <button id="btn-open-right" type="button">🗺️ 지도·현장</button>
+      </div>
+    </div>
+
+    <div class="game-grid">
+      <!-- 좌측 패널: 캐릭터·장비·소지품·임무 -->
+      <aside id="left-panel" class="side-panel left-panel">
+        <div class="panel-close-row">
+          <span>📊 캐릭터 · 장비 · 소지품 · 임무</span>
+          <button id="btn-close-left" type="button">닫기</button>
+        </div>
+        <div class="stats-box">
+          <div class="bar-wrap"><span class="bar-label">기혈</span><div class="bar"><div class="bar-fill hp-fill" id="bar-hp"></div></div><span class="bar-val" id="txt-hp">110/110</span></div>
+          <div class="bar-wrap"><span class="bar-label">내공</span><div class="bar"><div class="bar-fill mp-fill" id="bar-mp"></div></div><span class="bar-val" id="txt-mp">70/70</span></div>
+          <div class="bar-wrap"><span class="bar-label">수련치</span><div class="bar"><div class="bar-fill exp-fill" id="bar-exp"></div></div><span class="bar-val" id="txt-exp">0/260</span></div>
+          <div class="stat-pills">
+            <div class="stat-pill" id="pill-atk">공격 <b>4</b></div>
+            <div class="stat-pill" id="pill-def">방어 <b>2</b></div>
+            <div class="stat-pill" id="pill-dodge">회피 <b>8%</b></div>
+            <div class="stat-pill" id="pill-ins">보험 <b>0회</b></div>
+          </div>
+          <div class="select-row">
+            <label><span>자동무공</span><select id="auto-skill-select"></select></label>
+            <label><span>빠른이동</span><select id="quick-dest-select"></select></label>
+          </div>
+          <div class="quest-line-mini" id="txt-quest">돌파 퀘스트 확인 중...</div>
+        </div>
+
+        <div class="side-tabs">
+          <button id="ltab-btn-quests" class="on" data-ltab="quests" type="button">임무 0/10</button>
+          <button id="ltab-btn-equip" data-ltab="equip" type="button">장비</button>
+          <button id="ltab-btn-bag" data-ltab="bag" type="button">소지품(0)</button>
+        </div>
+        <div class="side-scroll">
+          <div id="lpane-quests" class="side-pane on"></div>
+          <div id="lpane-equip" class="side-pane"></div>
+          <div id="lpane-bag" class="side-pane"></div>
+        </div>
+      </aside>
+
+      <!-- 중앙 메인: 터미널 로그 + 빠른 버튼 + 명령어 입력 -->
+      <section class="center-pane">
+        <main class="log" id="log"></main>
+
+        <div class="quick-bar">
+          <button id="dir-북" data-cmd="북">북</button>
+          <button id="dir-남" data-cmd="남">남</button>
+          <button id="dir-동" data-cmd="동">동</button>
+          <button id="dir-서" data-cmd="서">서</button>
+          <button data-cmd="귀환" class="btn-home">🏠귀환</button>
+          <button data-cmd="봐">봐</button><button data-cmd="공격">⚔️공격</button>
+          <button data-cmd="차단" class="btn-warn">⚡차단</button>
+          <button data-cmd="호신" class="btn-guard">🛡️호신</button>
+          <button data-cmd="도망">도망</button>
+          <button data-cmd="쉬어">쉬어</button><button data-cmd="일어나">일어나</button>
+          <button data-cmd="시전 매화">매화</button><button data-cmd="시전 천마">천마</button>
+          <button data-cmd="시전 운기">운기</button><button data-cmd="시전 진기 전체">광역진기</button>
+          <button data-cmd="시전 독고 전체">독고20체</button>
+          <button data-cmd="약">금창약</button><button data-cmd="백초">백초</button>
+          <button data-cmd="돌파">돌파</button><button data-cmd="/비급 개방">비급개방</button>
+        </div>
+
+        <form class="input-bar" id="cmd-form">
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="대화 취선노인, 전달 취선노인 백사주, 뒤져, 임무, 이동 만마혈전터, 지도" />
+          <button type="submit">전송</button>
+        </form>
+      </section>
+
+      <!-- 우측 패널: 상시 지도(주변/전체 전환) + 현재 방 현장 브리핑 -->
+      <aside id="right-panel" class="side-panel right-panel">
+        <div class="panel-close-row">
+          <span>🗺️ 강호 지도 · 현장 브리핑</span>
+          <button id="btn-close-right" type="button">닫기</button>
+        </div>
+        <div class="map-box">
+          <div class="map-title">
             <span id="txt-coord">낙양성 · 낙양 객잔</span>
-            <button id="btn-fullmap" class="btn-map" type="button">🗺️전체지도</button>
-          </span>
+            <span class="map-mode-row">
+              <button id="btn-smap-local" class="btn-map on" type="button">주변</button>
+              <button id="btn-smap-full" class="btn-map" type="button">전체</button>
+              <button id="btn-fullmap" class="btn-map" type="button">크게</button>
+            </span>
+          </div>
+          <svg id="side-map" viewBox="-230 -135 460 270"></svg>
+          <div class="map-legend-mini">
+            <span id="map-legend-text">주변 확대 · 노란 뱃지는 출구 방향</span>
+            <span>🎁전달 🔍탐색 ⚔대군</span>
+          </div>
         </div>
-        <svg id="minimap" viewBox="-230 -135 460 270"></svg>
-      </div>
+        <div class="room-brief-wrap" id="room-brief"></div>
+      </aside>
     </div>
-
-    <main class="log" id="log"></main>
-
-    <div class="quick-bar">
-      <button id="dir-북" data-cmd="북">북</button>
-      <button id="dir-남" data-cmd="남">남</button>
-      <button id="dir-동" data-cmd="동">동</button>
-      <button id="dir-서" data-cmd="서">서</button>
-      <button data-cmd="귀환" class="btn-home">🏠귀환</button>
-      <button data-cmd="봐">봐</button><button data-cmd="공격">⚔️공격</button>
-      <button data-cmd="차단" class="btn-warn">⚡차단</button>
-      <button data-cmd="호신" class="btn-guard">🛡️호신</button>
-      <button data-cmd="도망">도망</button>
-      <button data-cmd="쉬어">쉬어</button><button data-cmd="일어나">일어나</button>
-      <button data-cmd="시전 매화">매화</button><button data-cmd="시전 천마">천마</button>
-      <button data-cmd="시전 운기">운기</button><button data-cmd="시전 진기 전체">광역진기</button>
-      <button data-cmd="시전 독고 전체">독고20체</button>
-      <button data-cmd="약">금창약</button><button data-cmd="백초">백초</button>
-      <button data-cmd="돌파">돌파</button><button data-cmd="/비급 개방">비급개방</button>
-    </div>
-
-    <form class="input-bar" id="cmd-form">
-      <input id="cmd-input" type="text" autocomplete="off" placeholder="대화 취선노인, 전달 취선노인 백사주, 뒤져, 임무, 이동 만마혈전터, 지도" />
-      <button type="submit">전송</button>
-    </form>
   </section>
 
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (16종 무공, 명령어, 이동, 전체지도)" />
+        <input id="guide-q" type="search" placeholder="안내서 검색 (16종 무공, 기연 10편, 인물, 명령어)" />
         <button class="on" data-gcat="skills">무공 대사전 (16종)</button>
         <button data-gcat="commands">명령어 사전</button>
-        <button data-gcat="npcs">인물·기연</button>
+        <button data-gcat="npcs">인물·기연 (10편)</button>
         <button data-gcat="events">규칙·이벤트</button>
         <button data-gcat="maps">ASCII 지도</button>
       </div>
@@ -102,7 +152,7 @@
   </section>
 </div>
 
-<!-- 전체 지도 모달 -->
+<!-- 전체 지도 모달 (크게 보기) -->
 <div id="map-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="강호 전체 지도">
   <div class="map-modal-card">
     <div class="map-modal-head">
@@ -129,9 +179,9 @@
   </div>
 </div>
 
-<script src="./data_world.js?v=8.4"></script>
-<script src="./data_items.js?v=8.4"></script>
-<script src="./data_quests.js?v=8.4"></script>
-<script src="./engine.js?v=8.4"></script>
+<script src="./data_world.js?v=8.5"></script>
+<script src="./data_items.js?v=8.5"></script>
+<script src="./data_quests.js?v=8.5"></script>
+<script src="./engine.js?v=8.5"></script>
 </body>
 </html>

@@ -218,7 +218,12 @@ MURIM.ITEMS = {
   산채지령:   { type:"quest", price:0, soulbound:true, desc:"흑풍채 산채 양철심 일당이 지니던 암표 지령서." },
   금화주머니: { type:"quest", price:0, soulbound:true, desc:"봉인된 낙양 표국 은자 주머니. 표두에게 돌려주자." },
   천년독초:   { type:"quest", price:0, soulbound:true, desc:"비취 약초답에서 채취한 자줏빛 천년독초. 당가장로가 찾는다." },
-  당가해독부: { type:"quest", price:0, soulbound:true, desc:"당가장로가 내어 준 촉중 해독 부적. 독무림 기연의 증표." }
+  당가해독부: { type:"quest", price:0, soulbound:true, desc:"당가장로가 내어 준 촉중 해독 부적. 독무림 기연의 증표." },
+  오소리담:     { type:"quest", price:0, soulbound:true, desc:"촉중 입구 오소리굴에서 구한 쓸개 약재. 황하 나루 노사공에게 전하자." },
+  매화검비탁본: { type:"quest", price:0, soulbound:true, desc:"화산 옥녀봉 비석에서 베껴 낸 옛 매화검결 탁본. 장문인께 드리자." },
+  혈마묵지:     { type:"quest", price:0, soulbound:true, desc:"종남 절벽 바위 틈에 숨겨진 혈마의 검은 서찰. 혈마사자에게 전하자." },
+  만년빙정:     { type:"quest", price:0, soulbound:true, desc:"만년 빙굴 얼음 기둥에서 떼어 낸 극음의 수정. 빙굴은자가 찾는다." },
+  양기화초:     { type:"quest", price:0, soulbound:true, desc:"촉중 독무림에서 채취한 극양의 붉은 풀. 만년빙정과 음양을 이룬다." }
 };
 
 MURIM.SHOP_LIST = ["금창약", "청심단", "백초환", "목검", "철검", "무명도복", "모시머리띠", "경공신발"];
