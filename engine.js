@@ -383,6 +383,161 @@
   let btStep = 0;
   let btTargetRealmId = -1;
   let btStageText = "";
+  // v9.2 운기조식(소주천·대주천) 상태 및 경지·레벨별 내기 상한
+  let medTimers = [];
+  let medSessionId = 0;
+  let medStep = 0;
+  let medTotalSteps = 3;
+  let medStageText = "";
+  const REALM_NAEGI_CAP = [20, 60, 150, 350, 750, 1500, 3000, 5500, 9000];
+
+  function getMaxNaegi(st) {
+    const rId = Math.max(0, Math.min(REALM_NAEGI_CAP.length - 1, st.realmId || 0));
+    const base = REALM_NAEGI_CAP[rId];
+    const lvBonus = Math.floor((st.level || 1) * (1 + rId * 0.6));
+    return base + lvBonus;
+  }
+
+  function clearMeditate(abortMsg = "") {
+    medSessionId += 1;
+    medTimers.forEach((t) => clearTimeout(t));
+    medTimers = [];
+    const wasActive = state.fsm === "MEDITATE";
+    medStep = 0;
+    medStageText = "";
+    if (wasActive) {
+      state.fsm = "IDLE";
+      if (abortMsg) log(abortMsg, "line-warn");
+    }
+    return wasActive;
+  }
+
+  function startMeditate(sk, form, isAuto = false) {
+    if (state.fsm === "MEDITATE") {
+      if (!isAuto) log(`이미 운기조식 중입니다. (${medStageText} · '일어나'로 중단)`, "line-muted");
+      return;
+    }
+    if (state.fsm === "COMBAT") return log("✖ 교전 중에는 운기조식을 펼칠 수 없습니다!", "line-combat");
+    if (state.fsm === "GRACE") return log("✖ 선공 적들이 주시 중이라 가부좌를 틀 수 없습니다!", "line-combat");
+    if (state.fsm === "BREAKTHROUGH") return log("운기 돌파 중입니다.", "line-muted");
+    if (state.fsm === "REST") stopRest();
+
+    const skSt = state.skills[sk.id];
+    const sect = SECTS[state.sect] || SECTS.none;
+    const mult = sect.healMult * (skSt.star >= 10 ? 1.15 : skSt.star >= 6 ? 1.05 : 1.0);
+    // 자동사냥 중에는 소주천(3단계)만 수행, 수동 시 5성 이상 또는 이류 이상이면 대주천(6단계) 자동 연계
+    const canDaejucheon = !isAuto && (skSt.star >= 5 || state.realmId >= 1);
+    medTotalSteps = canDaejucheon ? 6 : 3;
+
+    state.fsm = "MEDITATE";
+    medStep = 1;
+    medStageText = "소주천 · 단전호흡";
+    const sid = ++medSessionId;
+    const roomSnap = state.roomId;
+
+    const scheduleMed = (delayMs, fn) => {
+      const t = setTimeout(() => {
+        if (sid !== medSessionId || state.roomId !== roomSnap || state.fsm !== "MEDITATE") return;
+        fn();
+      }, delayMs);
+      medTimers.push(t);
+    };
+
+    const applyHealStep = (hpRatio, mpRatio) => {
+      const ps = calcStats(state);
+      const hpG = Math.max(12, Math.round(ps.maxHp * hpRatio * mult));
+      const mpG = Math.max(16, Math.round(ps.maxMp * mpRatio * mult));
+      state.hp = Math.min(ps.maxHp, state.hp + hpG);
+      state.mp = Math.min(ps.maxMp, state.mp + mpG);
+      return { hpG, mpG };
+    };
+
+    const applyNaegiGain = (baseAmt, phaseLabel) => {
+      const cap = getMaxNaegi(state);
+      const cur = state.naegi || 0;
+      if (cur >= cap) {
+        log(`  · [${phaseLabel}] 현재 경지의 단전이 가득 차(내기 ${fmtNum(cur)}/${fmtNum(cap)}) 기혈·내공 회복만 이루어졌습니다.`, "line-muted");
+        return;
+      }
+      const add = Math.min(cap - cur, Math.max(1, Math.round(baseAmt * (1 + state.realmId * 0.4))));
+      state.naegi = cur + add;
+      log(`  ✦ [${phaseLabel} 내기 수련] 영구 내기 +${fmtNum(add)} (누적 ${fmtNum(state.naegi)}/${fmtNum(cap)})`, "line-naegi");
+    };
+
+    // 1단계 (0ms): 소주천 개시
+    const h1 = applyHealStep(0.08, 0.12);
+    playSfx("guard");
+    log(`🌀 [소주천 개시 ${makeProgressGauge(1, medTotalSteps)}] 가부좌를 틀고 단전에 맑은 진기를 모읍니다… (기혈 +${fmtShort(h1.hpG)}, 내공 +${fmtShort(h1.mpG)})`, "line-heal");
+    renderHUD(); save();
+
+    // 2단계 (1500ms): 임독맥 순환
+    scheduleMed(1500, () => {
+      medStep = 2;
+      medStageText = "소주천 · 임독맥 순환";
+      const h2 = applyHealStep(0.10, 0.15);
+      playSfx("qi");
+      log(`🌀 [임독맥 순환 ${makeProgressGauge(2, medTotalSteps)}] 진기가 임맥과 독맥을 타고 부드럽게 흐릅니다… 음음음— (기혈 +${fmtShort(h2.hpG)}, 내공 +${fmtShort(h2.mpG)})`, "line-heal");
+      renderHUD(); save();
+    });
+
+    // 3단계 (3000ms): 소주천 완성
+    scheduleMed(3000, () => {
+      medStep = 3;
+      medStageText = "소주천 완성";
+      const h3 = applyHealStep(0.12, 0.18);
+      playSfx("heal");
+      log(`✦ [소주천 완성 ${makeProgressGauge(3, medTotalSteps)}] 단전으로 진기가 회귀하며 기맥이 맑아졌습니다! (기혈 +${fmtShort(h3.hpG)}, 내공 +${fmtShort(h3.mpG)})`, "line-heal");
+      applyNaegiGain(form.naegiGain || 2, "소주천");
+      gainMastery(sk.id, 4);
+      tryResumeQinggong();
+
+      if (!canDaejucheon) {
+        clearMeditate("");
+        printPrompt();
+      } else {
+        log(`  ↳ (기운을 유지하면 대주천으로 이어집니다. 멈추려면 '일어나')`, "line-muted");
+      }
+      renderHUD(); save();
+    });
+
+    if (!canDaejucheon) return;
+
+    // 4단계 (4500ms): 대주천 진입
+    scheduleMed(4500, () => {
+      medStep = 4;
+      medStageText = "대주천 · 기경팔맥 개통";
+      const h4 = applyHealStep(0.12, 0.18);
+      playSfx("qi");
+      log(`✨ [대주천 진입 ${makeProgressGauge(4, medTotalSteps)}] 진기가 기경팔맥과 십이정경으로 힘차게 퍼져나갑니다! (기혈 +${fmtShort(h4.hpG)}, 내공 +${fmtShort(h4.mpG)})`, "line-bt");
+      renderHUD(); save();
+    });
+
+    // 5단계 (6000ms): 천지영기 합일
+    scheduleMed(6000, () => {
+      medStep = 5;
+      medStageText = "대주천 · 천지영기 흡수";
+      const h5 = applyHealStep(0.15, 0.22);
+      playSfx("qi");
+      log(`✨ [천지영기 합일 ${makeProgressGauge(5, medTotalSteps)}] 주위의 맑은 천지영기가 백회혈로 쏟아져 들어옵니다! (기혈 +${fmtShort(h5.hpG)}, 내공 +${fmtShort(h5.mpG)})`, "line-bt");
+      renderHUD(); save();
+    });
+
+    // 6단계 (7500ms): 대주천 완성
+    scheduleMed(7500, () => {
+      medStep = 6;
+      medStageText = "대주천 완성";
+      const h6 = applyHealStep(0.20, 0.28);
+      playSfx("heal");
+      triggerEffect("flash-gold");
+      log(`🌟 [대주천 완성 ${makeProgressGauge(6, medTotalSteps)}] 온몸의 기혈이 충만해지고 단전의 기해가 한층 깊어졌습니다! (기혈 +${fmtShort(h6.hpG)}, 내공 +${fmtShort(h6.mpG)})`, "line-gold");
+      applyNaegiGain((form.naegiGain || 2) * 2, "대주천");
+      gainMastery(sk.id, 6);
+      tryResumeQinggong();
+      clearMeditate("");
+      printPrompt();
+      renderHUD(); save();
+    });
+  }
 
   // ---------- 시차 공방 큐 & 세션 관리 ----------
   let combatSessionId = 0;
