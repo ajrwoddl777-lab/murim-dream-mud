@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v10.1 - 9경지·8슬롯·24무공 12성·전조 전투·6단서</title>
-  <link rel="stylesheet" href="./style.css?v=10.1" />
+  <title>무림의 꿈 v10.2 - 일괄착용·무한의 탑 100층·9경지·8슬롯·12성</title>
+  <link rel="stylesheet" href="./style.css?v=10.2" />
 </head>
 <body>
 <div class="app">
@@ -18,7 +18,7 @@
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
       <span id="hdr-qg" class="badge-qg" style="display:none">초상비</span>
       <span id="hdr-hunt" class="badge-hunt" style="display:none">자동사냥</span>
-      <span class="badge-ver">v10.1</span>
+      <span class="badge-ver">v10.2</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -132,7 +132,7 @@
         </div>
 
         <form class="input-bar" id="cmd-form">
-          <input id="cmd-input" type="text" autocomplete="off" placeholder="돌파, 수첩, 자동분해, 강화/분해, 선택 환약복용|환약신고, 이동 봉인각 최심부" />
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="일괄착용, 탑 [1~100], 자동등반, 돌파, 수첩, 강화/분해, 이동 봉인각 최심부" />
           <button type="submit">전송</button>
         </form>
       </section>
@@ -166,7 +166,7 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (24종 무공·12성 대성, 74개 지역·봉인각·무덤, 9단계 경지, 기연 30편)" />
+        <input id="guide-q" type="search" placeholder="안내서 검색 (24종 무공·12성 대성, 76개 지역·봉인각·무덤, 9단계 경지, 기연 30편)" />
         <button class="on" data-gcat="skills">무공·신법 대사전 (24종)</button>
         <button data-gcat="commands">명령어 사전</button>
         <button data-gcat="npcs">인물·기연 (30편)</button>
@@ -182,7 +182,7 @@
 <div id="map-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="강호 전체 지도">
   <div class="map-modal-card">
     <div class="map-modal-head">
-      <b>🗺️ 강호 전체 지도 (74개 지역 · 봉인각 최심부·소림사·북해빙궁·지하 무덤 포함 · 방 클릭 이동)</b>
+      <b>🗺️ 강호 전체 지도 (76개 지역 · 봉인각 최심부·소림사·북해빙궁·지하 무덤 포함 · 방 클릭 이동)</b>
       <div class="map-modal-controls">
         <button id="btn-map-out" type="button">−</button>
         <button id="btn-map-reset" type="button">100%</button>
@@ -191,7 +191,7 @@
       </div>
     </div>
     <div class="map-modal-body">
-      <svg id="fullmap" viewBox="-760 -1120 1720 1620"></svg>
+      <svg id="fullmap" viewBox="-760 -1120 1720 1660"></svg>
     </div>
     <div class="map-modal-foot">
       <div class="legend-row">
@@ -205,9 +205,9 @@
   </div>
 </div>
 
-<script src="./data_items.js?v=10.1"></script>
-<script src="./data_world.js?v=10.1"></script>
-<script src="./data_quests.js?v=10.1"></script>
-<script src="./engine.js?v=10.1"></script>
+<script src="./data_items.js?v=10.2"></script>
+<script src="./data_world.js?v=10.2"></script>
+<script src="./data_quests.js?v=10.2"></script>
+<script src="./engine.js?v=10.2"></script>
 </body>
 </html>

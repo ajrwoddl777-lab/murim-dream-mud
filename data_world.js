@@ -1,6 +1,6 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v10.1";
+MURIM.APP_VERSION = "v10.2";
 MURIM.SCHEMA_VERSION = 10;
 MURIM.SAVE_KEY = "murim_dream_v10";
 MURIM.LEGACY_SAVE_KEY = "murim_dream_v9";
@@ -22,7 +22,8 @@ MURIM.REGIONS = {
   dungeon:{ name:"수련비경", color:"#55ffff", labelX:495,  labelY:340 },
   shaolin:{ name:"소림사",   color:"#f59e0b", labelX:660,  labelY:-160 },
   northsea:{ name:"북해빙궁", color:"#67e8f9", labelX:660,  labelY:-888 },
-  tomb:    { name:"지하 무덤", color:"#a855f7", labelX:330,  labelY:-520 }
+  tomb:    { name:"지하 무덤", color:"#a855f7", labelX:330,  labelY:-520 },
+  tower:   { name:"무한의 탑", color:"#f472b6", labelX:165,  labelY:486 }
 };
 
 // v10.0 9단계 경지 톱니바퀴형(Sawtooth) 경험치 곡선 (Lv.1~10,000, 총 누적 약 95.2억)
@@ -408,9 +409,9 @@ MURIM.REGION_SPAWN_RULES = {
 MURIM.ROOMS = {
   // ── 낙양성 (8방, 삼류 초→말) ──
   ly_escort:   { region:"luoyang", name:"낙양 표국",      mx:0,    my:432,  safe:true,  escort:true, exits:{ 북:"ly_inn" }, spawns:[], desc:"표두가 은전을 맡아 표국보험을 관리한다. (명령: 입금 <금액>, 조회)" },
-  ly_inn:      { region:"luoyang", name:"낙양 객잔",      mx:0,    my:360,  safe:true,  exits:{ 북:"ly_market", 남:"ly_escort" }, spawns:[], desc:"강호의 첫 기착지. 북쪽으로 낙양 저잣거리 1, 남쪽으로 낙양 표국이 이어진다." },
+  ly_inn:      { region:"luoyang", name:"낙양 객잔",      mx:0,    my:360,  safe:true,  exits:{ 북:"ly_market", 남:"ly_escort", 동:"tw_entry" }, spawns:[], desc:"강호의 첫 기착지. 북쪽으로 낙양 저잣거리 1, 남쪽으로 낙양 표국, 동쪽으로 무한의 탑 입구가 이어진다." },
   ly_market:   { region:"luoyang", name:"낙양 저잣거리 1", mx:0,    my:288,  safe:false, exits:{ 남:"ly_inn", 동:"ly_dojo", 서:"ly_pawn", 북:"ly_market_2" }, spawns:["alley_rat","wild_dog"], spawnRule:{ min:1, max:2, pool:["alley_rat","alley_rat","wild_dog"] }, desc:"객잔 앞 첫 저잣거리. 시정 부랑아와 들개만 배회하는 입문 사냥터다. (삼류 초)" },
-  ly_dojo:     { region:"luoyang", name:"청풍 무관",      mx:165,  my:288,  safe:true,  exits:{ 서:"ly_market", 동:"dg_exp_1" }, spawns:[], desc:"목검과 수련대가 정돈된 입문 도장이다. 동쪽으로 경험치 던전 [수련비경]이 열려 있다." },
+  ly_dojo:     { region:"luoyang", name:"청풍 무관",      mx:165,  my:288,  safe:true,  exits:{ 서:"ly_market", 동:"dg_exp_1", 남:"tw_entry" }, spawns:[], desc:"목검과 수련대가 정돈된 입문 도장이다. 동쪽으로 [수련비경], 남쪽으로 [무한의 탑 입구]가 열려 있다." },
   ly_pawn:     { region:"luoyang", name:"회춘당 전당포",  mx:-165, my:288,  safe:true,  shop:true, exits:{ 동:"ly_market", 서:"sc_entry" }, spawns:[], desc:"약재와 장비를 거래하는 상점. (명령: 목록, 구매 <품명>, 판매 <품명>, 중복정리)" },
   ly_market_2: { region:"luoyang", name:"낙양 저잣거리 2", mx:0,    my:216,  safe:false, exits:{ 남:"ly_market", 북:"ly_market_3" }, spawns:["thug_r1","thug_r2","bandit"], spawnRule:{ min:2, max:4, pool:["thug_r1","thug_r2","bandit"] }, desc:"상단 수레가 드나드는 번화가 안쪽. 저잣거리 풋내기·행동대원이 서성인다. (삼류 초중)" },
   ly_market_3: { region:"luoyang", name:"낙양 저잣거리 3", mx:0,    my:144,  safe:false, exits:{ 남:"ly_market_2", 북:"ly_market_4" }, spawns:["thug_r3","thug_r4","brawler"], spawnRule:{ min:2, max:4, pool:["thug_r3","thug_r4","brawler"] }, desc:"술집과 객사가 늘어선 거리. 저잣거리 싸움패·골목대장과 싸움꾼들이 시비를 건다. (삼류 중후)" },
@@ -495,7 +496,11 @@ MURIM.ROOMS = {
   tm_f2: { region:"tomb", name:"지하 무덤 2층", mx:330, my:-232, safe:false, exits:{ 남:"tm_f1", 북:"tm_f3" }, spawns:["boss_cheongangsi","jiangshi_human","jiangshi_bronze"], spawnRule:{ min:10, max:22, pool:["jiangshi_human","jiangshi_bronze","jiangshi_bronze"] }, desc:"시독과 냉기가 자욱한 지하 2층 회랑. 인강시와 단단한 동강시들이 줄지어 몰려든다. (절정~초절정 · 10~22체)" },
   tm_f3: { region:"tomb", name:"지하 무덤 3층", mx:330, my:-304, safe:false, exits:{ 남:"tm_f2", 북:"tm_f4" }, spawns:["jiangshi_iron","jiangshi_silver"], spawnRule:{ min:12, max:26, pool:["jiangshi_iron","jiangshi_iron","jiangshi_silver"] }, desc:"고대 무장들의 석관이 늘어선 지하 3층. 철강시와 날렵한 은강시 대군이 사방을 에워싼다. (화경 · 12~26체)" },
   tm_f4: { region:"tomb", name:"지하 무덤 4층", mx:330, my:-376, safe:false, exits:{ 남:"tm_f3", 북:"tm_f5" }, spawns:["jiangshi_blood","jiangshi_gold"], spawnRule:{ min:15, max:30, pool:["jiangshi_blood","jiangshi_blood","jiangshi_gold"] }, desc:"붉은 부적이 찢겨 나간 지하 4층 제단실. 혈강시와 금강시가 최대 30체까지 쏟아진다. (현경~생사경 · 15~30체)" },
-  tm_f5: { region:"tomb", name:"지하 무덤 5층(황릉)", mx:330, my:-448, safe:false, horde:{ min:18, max:30 }, exits:{ 남:"tm_f4" }, spawns:["jiangshi_king","jiangshi_heaven","jiangshi_gold"], desc:"고대 강시왕이 잠든 지하 5층 최심부 황릉! 천강시·금강시 대군(18~30체)과 강시왕이 도사리는 최상위 보물 던전이다. (자연경)" }
+  tm_f5: { region:"tomb", name:"지하 무덤 5층(황릉)", mx:330, my:-448, safe:false, horde:{ min:18, max:30 }, exits:{ 남:"tm_f4" }, spawns:["jiangshi_king","jiangshi_heaven","jiangshi_gold"], desc:"고대 강시왕이 잠든 지하 5층 최심부 황릉! 천강시·금강시 대군(18~30체)과 강시왕이 도사리는 최상위 보물 던전이다. (자연경)" },
+
+  // ── 무한의 탑 (실제 2노드 · 가상 1~100층 · 90층+ 고속 리젠 · 100층 0.6초 무한증원) ──
+  tw_entry: { region:"tower", name:"무한의 탑 입구", mx:165, my:360, safe:true,  isTowerEntry:true, exits:{ 서:"ly_inn", 북:"ly_dojo", 남:"tw_arena" }, spawns:[], desc:"하늘 끝까지 솟아오른 백 층의 시련탑 앞마당. 1~100층에 도전하며 해금한 층으로 자유롭게 점프할 수 있다. (명령: 탑 <층수>)" },
+  tw_arena: { region:"tower", name:"무한의 탑",      mx:165, my:432, safe:false, isTower:true,      exits:{ 북:"tw_entry" }, spawns:[], desc:"수많은 강호 고수의 잔영이 끝없이 솟아나는 시련의 탑. 90층 이상은 고속 리젠, 100층은 0.6초마다 최대 30체 무한 생성!" }
 };
 
 MURIM.QUICK_DESTS = [
@@ -565,7 +570,10 @@ MURIM.QUICK_DESTS = [
   { id:"tm_f2",       region:"tomb",     label:"지하 무덤 2층 (혈부 천강시·봉인비 · 초절정 돌파)" },
   { id:"tm_f3",       region:"tomb",     label:"지하 무덤 3층 (철강시·은강시 · 화경)" },
   { id:"tm_f4",       region:"tomb",     label:"지하 무덤 4층 (혈강시·금강시 · 최대30체)" },
-  { id:"tm_f5",       region:"tomb",     label:"지하 무덤 5층 (천강시·강시왕 · 자연경)" }
+  { id:"tm_f5",       region:"tomb",     label:"지하 무덤 5층 (천강시·강시왕 · 자연경)" },
+  // 무한의 탑
+  { id:"tw_entry",    region:"tower",    label:"무한의 탑 입구 (1~100층 안내 · 안전)" },
+  { id:"tw_arena",    region:"tower",    label:"무한의 탑 도전 (해금 층 · 100층 무한)" }
 ];
 
 MURIM.GUIDE = {
@@ -609,7 +617,7 @@ MURIM.GUIDE = {
     { name:"v8.6 경계 유예 & 리젠 재선공", meta:"흔들림 제거", desc:"선공몹 3.5초(+신법) 경계 유예, 2단계 이상 하위 적 위압, 리젠 자동 감시·재선공, 화면 흔들림 제거가 적용되어 있습니다." }
   ],
   maps: {
-    강호전체도: `                                               [천겁대 2]──동──[만마혈전터(15~20명)]\n                                                  │\n                                               [천겁대 1]\n                                                  │\n                         [만년 빙굴 3]─[제단 1]─[무극단 제단 2]\n                              │\n                         [만년 빙굴 2]\n                              │\n                         [만년 빙굴 1]\n                              │\n                         [종남 설봉 3]\n                              │\n                         [종남 설선 2]\n                              │\n                         [종남 절벽 1]\n                              │\n                         [흑풍채 내성 3]\n                              │\n                         [흑풍채 연무장 2]\n                              │\n  [검총 석실 3]          [흑풍채 산채 1]\n       │                      │\n  [검총 석실 2]─[장문전] [창랑 대나무숲 4]\n       │           │          │\n  [검총 석실 1]─[옥녀봉 2] [창랑 대나무숲 3]\n                   │          │           [백년 폐사찰 3]\n                [옥녀봉 1] [창랑 대나무숲 2]      │\n                   │          │                   │\n  [비취 약초답 2][화산산문]─[황하나루]─[대숲 1]─[폐사찰 1]─[폐사찰 2]\n       │                      │\n  [비취 약초답 1]        [저잣거리 4]\n       │                      │\n[당가]─[독무림 3]─[독무림 2] [저잣거리 3]\n                   │          │\n                  [독무림 1] [저잣거리 2]\n                   │          │\n                  [협곡 2]    │\n                   │          │\n                  [입구 1]─[회춘당]─[저잣거리 1]─[청풍 무관]\n                              │\n                          [낙양 객잔]\n                              │\n                          [낙양 표국]`
+    강호전체도: `                                               [천겁대 2]──동──[만마혈전터(15~20명)]\n                                                  │\n                                               [천겁대 1]\n                                                  │\n                         [만년 빙굴 3]─[제단 1]─[무극단 제단 2]\n                              │\n                         [만년 빙굴 2]\n                              │\n                         [만년 빙굴 1]\n                              │\n                         [종남 설봉 3]\n                              │\n                         [종남 설선 2]\n                              │\n                         [종남 절벽 1]\n                              │\n                         [흑풍채 내성 3]\n                              │\n                         [흑풍채 연무장 2]\n                              │\n  [검총 석실 3]          [흑풍채 산채 1]\n       │                      │\n  [검총 석실 2]─[장문전] [창랑 대나무숲 4]\n       │           │          │\n  [검총 석실 1]─[옥녀봉 2] [창랑 대나무숲 3]\n                   │          │           [백년 폐사찰 3]\n                [옥녀봉 1] [창랑 대나무숲 2]      │\n                   │          │                   │\n  [비취 약초답 2][화산산문]─[황하나루]─[대숲 1]─[폐사찰 1]─[폐사찰 2]\n       │                      │\n  [비취 약초답 1]        [저잣거리 4]\n       │                      │\n[당가]─[독무림 3]─[독무림 2] [저잣거리 3]\n                   │          │\n                  [독무림 1] [저잣거리 2]\n                   │          │\n                  [협곡 2]    │\n                   │          │\n                  [입구 1]─[회춘당]─[저잣거리 1]─[청풍 무관]\n                              │\n                          [낙양 객잔]──동──[무한의 탑 입구]\n                              │                    │\n                          [낙양 표국]          [무한의 탑 1~100층]`
   }
 };
 
@@ -813,7 +821,8 @@ MURIM.GUIDE = {
     tomb:     { qiType:"음기", taintRate:3 },
     northsea: { qiType:"극음", taintRate:2 },
     dungeon:  { qiType:"혼탁", taintRate:4 },
-    abyss:    { qiType:"천겁 혼돈", taintRate:3 }
+    abyss:    { qiType:"천겁 혼돈", taintRate:3 },
+    tower:    { qiType:"혼돈 수련기", taintRate:1 }
   };
 
   // 6) 단서 획득 후 변화하는 조건부 방 묘사 (2줄 법칙)
@@ -882,6 +891,185 @@ MURIM.GUIDE = {
       name:"v10.0 대개편 (12성 대성 · 8슬롯 파밍 · 전조 전투 · 6플래그 서사)",
       meta:"24종 무공 · 톱니바퀴 EXP · 2A 자동분해 · 3A 세이브 이관 · 4엔딩",
       desc:"9단계 경지 톱니바퀴 EXP 곡선(주천 저장고), 8슬롯 장비·5등급·접두사·4세트·선 득템·목표 핀·정련석 강화, 24종 무공 12성 대성·무학심득·도감, 전조 3택·내상/허점/주천/탁기/살기 전투, 6플래그·엔딩 4분기를 전면 적용했습니다."
+    });
+  }
+})();
+
+
+// ============================================================================
+// v10.2 확장 패치: 무한의 탑 (1~100층 · 90층+ 고속 리젠 · 100층 0.6초 30체 슬라이딩 풀)
+// ============================================================================
+(function () {
+  MURIM.TOWER_CONFIG = {
+    maxFloor: 100,
+    regularGoal: 10,       // 일반층 해금 목표 처치 수
+    maxPool: 30,           // 100층 고정 슬라이딩 풀 최대 동시 수
+    fastFloorStart: 90,    // 90층 이상 고속 리젠 구간
+    endlessFloor: 100,     // 100층 무한 생성 구간
+    endlessRespawnMs: 600, // 0.6초 즉시 증원
+    endlessDropMult: 0.45, // 무한 물결 가방 포화 완화
+    milestones100: [50, 100, 200, 500, 1000]
+  };
+
+  const TOWER_THEMES = [
+    { min:1,  max:10,  tier:0, label:"저잣거리 수련장",   sound:"palm",  ult:"난타 몽둥이질", mobs:["저잣거리 풋내기","저잣거리 싸움패","저잣거리 골목대장"], boss:"저잣거리 거두" },
+    { min:11, max:20,  tier:1, label:"흑풍채 산채",       sound:"sword", ult:"흑풍 쾌검참",   mobs:["흑풍채 행동대원","흑풍채 부조장","흑풍채 조장"],     boss:"흑풍채 대채주" },
+    { min:21, max:30,  tier:2, label:"지하 무덤 초층",    sound:"palm",  ult:"시독 할퀴기",   mobs:["백강시","인강시","동강시"],                         boss:"무덤 수문 강시" },
+    { min:31, max:40,  tier:3, label:"촉중 독사단",       sound:"qi",    ult:"만독 비침",     mobs:["독사단 독수","독사단 살수","독사단 집사"],           boss:"독사단 대단주" },
+    { min:41, max:50,  tier:4, label:"소림 나한회랑",     sound:"palm",  ult:"나한 금강권",   mobs:["소림 타락 무승","소림 타락 나한승","소림 타락 계율승"], boss:"소림 타락 대수좌" },
+    { min:51, max:60,  tier:5, label:"종남파 검각",       sound:"sword", ult:"파운 검강",     mobs:["종남파 일대제자","종남파 검각고수","종남파 호법"],   boss:"종남파 태상장로" },
+    { min:61, max:70,  tier:6, label:"황릉 심층",         sound:"qi",    ult:"혈시 흡혈파",   mobs:["철강시","은강시","혈강시"],                         boss:"황릉 대강시왕" },
+    { min:71, max:80,  tier:7, label:"북해빙궁 수정전",   sound:"qi",    ult:"만년 빙하장",   mobs:["북해빙궁 한빙제자","북해빙궁 한설대주","북해빙궁 호법"], boss:"북해빙궁 대장로" },
+    { min:81, max:89,  tier:7, label:"마교 혈전회랑",     sound:"palm",  ult:"천마 혈뢰장",   mobs:["마교 혈마무사","마교 흑혈집사","마교 혈당주"],       boss:"마교 혈마대호법" },
+    { min:90, max:99,  tier:8, label:"심연 천겁계단",     sound:"sword", ult:"혈옥 파천참",   mobs:["마교 혈마호법","북해빙궁 장로","금강시","심연 마장"], boss:"심연 천겁수문장" },
+    { min:100,max:100, tier:8, label:"무한의 제단",       sound:"qi",    ult:"무극 천벌뢰",   mobs:["무한의 잔영","천강시 군단","마교 혈마장로","북해빙궁 대장로"], boss:"무한천마 화신" }
+  ];
+
+  // 층별 몬스터/보스/리젠/풀 크기 절차 생성기 (1~100층)
+  MURIM.getTowerFloorConfig = function (floorInput) {
+    const floor = Math.max(1, Math.min(100, Math.floor(Number(floorInput) || 1)));
+    const theme = TOWER_THEMES.find((t) => floor >= t.min && floor <= t.max) || TOWER_THEMES[TOWER_THEMES.length - 1];
+    const isEndless = floor === 100;
+    const isFast = floor >= 90;
+    const isBossFloor = (floor % 10 === 0);
+
+    // 1~100층 지수 성장 (1층 HP 75 -> 50층 ~28만 -> 90층 ~420만 -> 100층 ~863만 / 보스 ~5,600만)
+    const expProg = (floor - 1) / 99;
+    const hpBase = Math.round(75 * Math.pow(115000, expProg));
+    const atkBase = Math.round(14 * Math.pow(16000, expProg));
+    const expBase = Math.round(45 * Math.pow(24000, expProg));
+    const silBase = Math.round(22 * Math.pow(1600, expProg));
+
+    let respawnMs, poolMin, poolMax;
+    if (isEndless) {
+      respawnMs = 600;       // 100층: 0.6초 거의 무한 증원
+      poolMin = 30;
+      poolMax = 30;
+    } else if (isFast) {
+      respawnMs = Math.max(1500, 2500 - (floor - 90) * 100); // 90~99층: 2.5초 -> 1.6초 고속 리젠
+      poolMin = 18;
+      poolMax = 26;
+    } else if (floor >= 70) {
+      respawnMs = Math.max(5200, 6600 - (floor - 70) * 70);
+      poolMin = 10;
+      poolMax = 16;
+    } else if (floor >= 40) {
+      respawnMs = Math.max(6600, 8000 - (floor - 40) * 45);
+      poolMin = 6;
+      poolMax = 12;
+    } else {
+      respawnMs = Math.max(8000, 9200 - floor * 30);
+      poolMin = 4;
+      poolMax = 8;
+    }
+
+    const tierDrops = [];
+    if (floor <= 15)      tierDrops.push({ item:"금창약", chance:0.26 }, { item:"목검", chance:0.06 }, { item:"가죽호완", chance:0.06 }, { item:"삼짚보법화", chance:0.05 }, { item:"삼재검법비급", chance:0.04 });
+    else if (floor <= 30) tierDrops.push({ item:"청심단", chance:0.22 }, { item:"청동쇠말뚝", chance:0.05 }, { item:"낡은삼베호부", chance:0.05 }, { item:"노끈봉인요대", chance:0.045 }, { item:"청심환(하)", chance:0.12 });
+    else if (floor <= 50) tierDrops.push({ item:"백초환", chance:0.20 }, { item:"백골야행관", chance:0.045 }, { item:"유영흑포화", chance:0.04 }, { item:"파부장검", chance:0.035 }, { item:"청심환(상)", chance:0.10 });
+    else if (floor <= 70) tierDrops.push({ item:"백초환", chance:0.22 }, { item:"청운파갑호완", chance:0.04 }, { item:"칠성금부요대", chance:0.04 }, { item:"무문청운검", chance:0.025 }, { item:"청심환(상)", chance:0.12 });
+    else if (floor <= 89) tierDrops.push({ item:"청심환(극)", chance:0.12 }, { item:"생사반전완갑", chance:0.03 }, { item:"황천망혼옥", chance:0.035 }, { item:"음양윤회지환", chance:0.03 }, { item:"생사멸갑권비급", chance:0.035 });
+    else                  tierDrops.push({ item:"청심환(극)", chance:0.14 }, { item:"천겁을가른검", chance:0.025 }, { item:"무극도의", chance:0.025 }, { item:"태초혼원지환", chance:0.025 }, { item:"독고구검비급", chance:0.03 });
+
+    const mobId = `tw_mob_${floor}`;
+    const bossId = `tw_boss_${floor}`;
+    const bossDrops = isBossFloor ? [
+      ...tierDrops.map((d) => ({ item:d.item, chance:Math.min(0.85, d.chance * 2.2) })),
+      { item: floor >= 80 ? "태초혼원단" : floor >= 40 ? "천강철골단" : "음양속고구환단", chance: 0.45 }
+    ] : [];
+
+    const bossTelegraphs = isBossFloor ? [
+      { id:`tw_tg1_${floor}`, name:theme.ult, everyTurns:3, text:`[${theme.boss}]의 기세가 폭주하며 사방을 짓누른다!`,
+        dmgMult: isEndless ? 3.0 : 2.6, taintGain: floor >= 50 ? 12 : 4,
+        breakReq: 30 + Math.round(floor * 2.2), canBreak:true, weakNote:"신법으로 흘리거나 강공으로 저지할 수 있다!" },
+      { id:`tw_tg2_${floor}`, name:"탑의 압박", belowHp:0.45, everyTurns:4, text:"층 전체의 혼돈 기운이 하나로 모여 폭발하려 한다!",
+        dmgMult: isEndless ? 3.2 : 2.4, gaugeLoss: isEndless ? 45 : 25, canBreak:false, weakNote:"신법 간파 시 주천 게이지를 얻는다!" }
+    ] : [];
+
+    return {
+      floor,
+      themeLabel: theme.label,
+      tier: theme.tier,
+      isBossFloor,
+      isFast,
+      isEndless,
+      goal: isEndless ? 0 : (isBossFloor ? 1 : MURIM.TOWER_CONFIG.regularGoal),
+      respawnMs,
+      poolMin,
+      poolMax,
+      dropMult: isEndless ? MURIM.TOWER_CONFIG.endlessDropMult : 1.0,
+      mobId,
+      bossId,
+      mobDef: {
+        name: `${theme.mobs[floor % theme.mobs.length]} (${floor}층)`,
+        tier: theme.tier,
+        hp: hpBase,
+        atk: atkBase,
+        exp: expBase,
+        silver: silBase,
+        isBoss: false,
+        isTowerMob: true,
+        towerFloor: floor,
+        _v10Direct: true,
+        _v93Scaled: true,
+        aggressive: floor >= 15,
+        sound: theme.sound,
+        ultName: theme.ult,
+        ultChance: floor >= 70 ? 0.20 : 0.12,
+        drops: tierDrops
+      },
+      bossDef: isBossFloor ? {
+        name: `[수문장] ${theme.boss} (${floor}층)`,
+        tier: Math.min(8, theme.tier + (floor % 20 === 0 && theme.tier < 8 ? 1 : 0)),
+        hp: Math.round(hpBase * (isEndless ? 6.5 : 5.2)),
+        atk: Math.round(atkBase * 1.55),
+        exp: Math.round(expBase * 6.0),
+        silver: Math.round(silBase * 6.5),
+        isBoss: true,
+        isTowerMob: true,
+        isTowerBoss: true,
+        towerFloor: floor,
+        _v10Direct: true,
+        _v93Scaled: true,
+        aggressive: true,
+        sound: theme.sound,
+        ultName: theme.ult,
+        ultChance: 0.0,
+        taintPerTurn: floor >= 80 ? 4 : 2,
+        drops: bossDrops,
+        telegraphs: bossTelegraphs
+      } : null
+    };
+  };
+
+  // 층 최초 정복 보상
+  MURIM.TOWER_FIRST_CLEAR = function (floor) {
+    const f = Math.max(1, Math.min(100, Math.floor(floor)));
+    const isBoss = f % 10 === 0;
+    const exp = Math.round(120 * Math.pow(1.135, f) * (isBoss ? 2.5 : 1.0));
+    const silver = Math.round(120 * Math.pow(1.075, f) * (isBoss ? 2.5 : 1.0));
+    const items = [];
+    items.push({ name:"정련석", qty: (isBoss ? 15 : 3) + Math.floor(f / 8) });
+    if (isBoss || f % 5 === 0) items.push({ name:"무학심득", qty: (isBoss ? 20 : 5) + Math.floor(f / 10) * 3 });
+    if (f === 10) items.push({ name:"청심환(하)", qty:2 });
+    if (f === 30) items.push({ name:"청동쇠말뚝", qty:1 });
+    if (f === 50) items.push({ name:"파부장검", qty:1 }, { name:"천강철골단", qty:1 });
+    if (f === 70) items.push({ name:"무문청운검", qty:1 }, { name:"청심환(상)", qty:2 });
+    if (f === 90) items.push({ name:"청심환(극)", qty:3 }, { name:"태초혼원단", qty:1 });
+    if (f === 100) items.push({ name:"천겁을가른검", qty:1 }, { name:"무극도의", qty:1 }, { name:"태초혼원지환", qty:1 });
+    return { exp, silver, items };
+  };
+
+  // 가이드 업데이트
+  if (MURIM.GUIDE) {
+    MURIM.GUIDE.commands.unshift(
+      { name:"무한의 탑 (1~100층 · 무한 생성)", usage:"탑 | 탑 <층수> | 다음층 | 이전층 | 자동등반 [끔]", desc:"낙양 객잔 동쪽 / 청풍 무관 남쪽에서 입장합니다. 목표 처치(10체, 10층 단위 보스 1체) 시 다음 층 해금 및 최초 클리어 보상을 지급합니다. 90층+ 고속 리젠(1.6~2.5초), 100층은 30체 고정 풀 + 0.6초 무한 증원!" },
+      { name:"장비 최적 일괄착용", usage:"일괄착용 | 최적장착 (장비·가방 탭 버튼)", desc:"가방에 있는 착용 가능 장비 중 종합 전투력(공격·방어·기혈·내공·파쇄·기폭·회피·저항 등)이 가장 높은 8슬롯 장비를 한 번에 장착합니다." }
+    );
+    MURIM.GUIDE.events.unshift({
+      name:"v10.2 장비 일괄착용 & 무한의 탑 1~100층 추가",
+      meta:"종합 전투력 최적 장착 · 90층+ 고속 리젠 · 100층 0.6초 30체 슬라이딩 풀 · 자동 등반",
+      desc:"8슬롯 장비/가방 탭과 명령어에 [최적 일괄착용] 기능을 추가하고, 낙양 객잔 동쪽에 가상 100층 구조의 [무한의 탑](2노드, 76방)을 신설했습니다. 90~99층은 1.6~2.5초 고속 리젠, 100층은 최대 30체 고정 풀에서 0.6초마다 무한 증원되며 save 쓰로틀링과 묶음 요약 카드로 모바일 렉을 방지했습니다."
     });
   }
 })();

@@ -587,3 +587,96 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
 .tg-break { background:#3a1919; border-color:#f87171; color:#fecaca; }
 .tg-qi    { background:#0f2e2b; border-color:#2dd4bf; color:#ccfbf1; }
 .tg-btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+/* =====================================================================
+ * v10.2 최적 일괄착용 & 무한의 탑(1~100층) 전용 스타일
+ * ===================================================================== */
+.btn-equip-best {
+  font-weight: 700;
+  border-color: #f59e0b !important;
+  white-space: nowrap;
+}
+.tower-panel {
+  background: rgba(244, 114, 182, 0.08);
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  border-radius: 6px;
+  padding: 7px 8px;
+  margin: 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tower-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: #f9a8d4;
+}
+.tower-meta {
+  font-size: 11px;
+  color: #cbd5e1;
+}
+.tower-select-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.tower-floor-select {
+  flex: 1;
+  min-width: 0;
+  background: #0d1117;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  border-radius: 4px;
+  padding: 5px 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+.badge-tower-fast,
+.badge-tower-inf {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge-tower-fast {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+.badge-tower-inf {
+  background: rgba(168, 85, 247, 0.25);
+  color: #e9d5ff;
+  border: 1px solid #c084fc;
+}
+.enemy-group-summary {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px dashed #475569;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+.tower-panel .s-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tower-panel .btn-mini.on {
+  background: rgba(244, 114, 182, 0.28);
+  border-color: #f472b6;
+  color: #fdf2f8;
+}
+@media (max-width: 899px) {
+  .tower-floor-select,
+  .tower-panel .btn-mini,
+  .btn-equip-best {
+    min-height: 36px;
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+}
