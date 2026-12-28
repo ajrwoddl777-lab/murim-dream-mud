@@ -4560,7 +4560,7 @@
       printPrompt();
     } else if (cmd === "목록") {
       if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 목록을 볼 수 있습니다.", "line-muted");
-      SHOP_LIST.forEach((name) => log(`- ${name}: ${ITEMS[name].price}냥 | ${ITEMS[name].desc}`, "line-gold"));
+      SHOP_LIST.forEach((name) => { if (ITEMS[name]) log(`- ${name}: ${ITEMS[name].price}냥 | ${ITEMS[name].desc}`, "line-gold"); });
     } else if (cmd.startsWith("구매 ")) {
       if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 구매할 수 있습니다.", "line-muted");
       const name = cmd.replace(/^구매\s*/, "").trim();
@@ -4845,7 +4845,7 @@
       const rShort = REALMS[state.realmId].name.split("(")[0];
       const sub = getRealmSubStage(state.level, state.realmId);
       const st = calcStats(state);
-      const txt = `[무림의 꿈 v10.0] ${state.activeTitle ? `<${state.activeTitle}> ` : ""}Lv.${fmtNum(state.level)} ${rShort} ${sub} | 공격 ${fmtShort(st.atk)} · 방어 ${fmtShort(st.def)} · 단서 ${countCollectedClues()}/6 · 엔딩 ${state.endings.length}/4`;
+      const txt = `[무림의 꿈 ${APP_VERSION}] ${state.activeTitle ? `<${state.activeTitle}> ` : ""}Lv.${fmtNum(state.level)} ${rShort} ${sub} | 공격 ${fmtShort(st.atk)} · 방어 ${fmtShort(st.def)} · 단서 ${countCollectedClues()}/6 · 엔딩 ${state.endings.length}/4`;
       try {
         await navigator.clipboard.writeText(txt);
         log("📋 캐릭터 요약을 클립보드에 복사했습니다! (카카오톡 등에 붙여 넣기)", "line-gold");
