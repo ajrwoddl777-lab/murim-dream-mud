@@ -1,10 +1,11 @@
 (function () {
   const M = window.MURIM;
   const {
-    APP_VERSION, SAVE_KEY, LEGACY_SAVE_KEY, SECTS, REGIONS, REALMS,
+    SAVE_KEY, LEGACY_SAVE_KEY, SECTS, REGIONS, REALMS,
     MONSTERS, REGION_SPAWN_RULES, ROOMS, QUICK_DESTS, GUIDE, SKILLS,
     ITEMS, SHOP_LIST, SLOT_NAMES, expToNextLevel
   } = M;
+  const APP_VERSION = "v11.3";
   const SCHEMA_VERSION = M.SCHEMA_VERSION || 10;
   const LEGACY_SAVE_KEYS = M.LEGACY_SAVE_KEYS || [LEGACY_SAVE_KEY].filter(Boolean);
   const SLOT_ORDER = M.SLOT_ORDER || ["weapon", "armor", "helm", "bracer", "boots", "belt", "pendant", "ring"];
@@ -52,6 +53,89 @@
   };
   const mobRealmTier = (m) => (m?.realmTier ?? m?.tier ?? 0);
 
+  // ── v11.3 백그라운드 Web Worker 하트비트 (최소화·탭전환 타이머 스로틀링 우회) ──
+  const _nativeSetTimeout = window.setTimeout.bind(window);
+  const _nativeClearTimeout = window.clearTimeout.bind(window);
+  const _nativeSetInterval = window.setInterval.bind(window);
+  const _nativeClearInterval = window.clearInterval.bind(window);
+  const bgTasks = new Map();
+  let bgNextId = 1;
+  let bgLastTickAt = Date.now();
+  let lastBgSaveAt = Date.now();
+  let lastCatchupAt = 0;
+  let bootCatchupDone = false;
+  let hudDirty = false;
+  let bgWorker = null;
+  let bgFallbackTimer = null;
+  let migratedNotice = "";
+  let pendingSilverNotice = "";
+
+  function processBgTick(now) {
+    const prevTickAt = bgLastTickAt;
+    bgLastTickAt = now;
+    if (bootCatchupDone && prevTickAt > 0 && (now - prevTickAt) >= 15000) {
+      try { runOfflineCatchup("gap", prevTickAt, now); } catch (err) { console.error("[bgCatchup]", err); }
+    }
+    if (bgTasks.size) {
+      const due = [];
+      bgTasks.forEach((task, id) => {
+        if (now >= task.dueAt) due.push(id);
+      });
+      for (const id of due) {
+        const task = bgTasks.get(id);
+        if (!task) continue;
+        if (task.repeat) task.dueAt = now + task.ms;
+        else bgTasks.delete(id);
+        try { task.fn(); } catch (err) { console.error("[bgTimer]", err); }
+      }
+    }
+    if (bootCatchupDone && document.hidden && state?.autoHunt && (now - lastBgSaveAt) >= 10000) {
+      lastBgSaveAt = now;
+      try { flushSaveNow(); } catch {}
+    }
+  }
+
+  function initBgHeartbeat() {
+    if (bgWorker || bgFallbackTimer) return;
+    bgLastTickAt = Date.now();
+    try {
+      if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
+        const workerSrc = "const t=setInterval(()=>postMessage(Date.now()),100);onmessage=e=>{if(e.data==='stop'){clearInterval(t);close();}};";
+        const url = URL.createObjectURL(new Blob([workerSrc], { type: "application/javascript" }));
+        bgWorker = new Worker(url);
+        bgWorker.onmessage = (e) => processBgTick(typeof e.data === "number" ? e.data : Date.now());
+        bgWorker.onerror = () => {
+          try { bgWorker.terminate(); } catch {}
+          bgWorker = null;
+          if (!bgFallbackTimer) bgFallbackTimer = _nativeSetInterval(() => processBgTick(Date.now()), 100);
+        };
+        _nativeSetTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 5000);
+        return;
+      }
+    } catch {}
+    bgFallbackTimer = _nativeSetInterval(() => processBgTick(Date.now()), 100);
+  }
+
+  function bgSetTimeout(fn, ms) {
+    const delay = Math.max(0, Number(ms) || 0);
+    const id = bgNextId++;
+    bgTasks.set(id, { fn, ms: delay, dueAt: Date.now() + delay, repeat: false });
+    return id;
+  }
+  function bgClearTimeout(id) { if (id != null) bgTasks.delete(id); }
+  function bgSetInterval(fn, ms) {
+    const interval = Math.max(50, Number(ms) || 100);
+    const id = bgNextId++;
+    bgTasks.set(id, { fn, ms: interval, dueAt: Date.now() + interval, repeat: true });
+    return id;
+  }
+  function bgClearInterval(id) { if (id != null) bgTasks.delete(id); }
+
+  const setTimeout = bgSetTimeout;
+  const clearTimeout = bgClearTimeout;
+  const setInterval = bgSetInterval;
+  const clearInterval = bgClearInterval;
+
   const SOUND_POOL = {
     sword: ["챙그랑", "쉬이이익", "서걱", "차르륵", "쩌어엉", "스캉"],
     palm:  ["쿵쿵쿵", "퍼엉", "우르릉", "콰당", "퍽", "쩌억"],
@@ -73,7 +157,7 @@
   let sfxEnabled = true;
 
   function ensureAudio() {
-    if (!sfxEnabled) return null;
+    if (!sfxEnabled || document.hidden) return null;
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) audioCtx = new AC();
@@ -144,6 +228,7 @@
   }
 
   function triggerEffect(kind) {
+    if (document.hidden) return;
     // v8.6: 화면 흔들림 제거, 로그 배경 플래시만 유지
     const logEl = document.getElementById("log");
     if (kind === "flash-red" || kind === "flash-gold") {
@@ -287,6 +372,9 @@
       quests: {},
       searched: {},
       tower: { floor:1, maxUnlocked:1, maxClearedFloor:0, killsOnFloor:0, best100Kills:0, best150Kills:0, autoClimb:false },
+      lastActiveAt: Date.now(),
+      wasAutoHunting: false,
+      silverRebalancedV113: true,
       skills: defaultSkills()
     };
   }
@@ -494,6 +582,17 @@
       skills: sk
     };
     if (isLegacy) merged._migratedFrom = p.version || "v9";
+    merged.lastActiveAt = Number(p.lastActiveAt) || Date.now();
+    merged.wasAutoHunting = !!p.wasAutoHunting;
+    merged.silverRebalancedV113 = !!p.silverRebalancedV113;
+    if (!merged.silverRebalancedV113) {
+      if (merged.silver > 1000000) {
+        const oldSil = merged.silver;
+        merged.silver = Math.min(3000000, Math.round(1000000 + Math.sqrt(oldSil - 1000000) * 12));
+        pendingSilverNotice = `✦ [은자 경제 보정] 과다 누적 은량 ${fmtShort(oldSil)}냥 → ${fmtShort(merged.silver)}냥 (1회 자동 보정)`;
+      }
+      merged.silverRebalancedV113 = true;
+    }
     const stats = calcStats(merged);
     merged.hp = Math.max(1, Math.min(stats.maxHp, Number(p.hp) ?? stats.maxHp));
     merged.mp = Math.max(0, Math.min(stats.maxMp, Number(p.mp) ?? stats.maxMp));
@@ -788,6 +887,55 @@
   const eAtk    = (e, m) => e?.atk || m?.atk || 1;
   const eExp    = (e, m) => e?.exp || m?.exp || 1;
   const eSilver = (e, m) => (e?.silver !== undefined ? e.silver : (m?.silver || 0));
+
+  const SILVER_BASE_BY_TIER = [3, 8, 18, 36, 68, 120, 210, 350, 560, 950, 1600, 2600];
+  const SILVER_RANK_MULT = { r1:0.65, r2:0.80, r3:0.95, r4:1.10, r5:1.30, r6:1.55, r7:1.85 };
+
+  function calcRealisticSilver(e, m, room, twCfg, deterministic = false) {
+    if (!m) return 0;
+    const isBoss = !!m.isBoss;
+    const isStoryBoss = !!m.isStoryBoss || e?.mId === "boss" || e?.mId === "jiangshi_king";
+    let base = 0;
+
+    if (m.isTowerMob) {
+      const fl = Math.max(1, m.towerFloor || state?.tower?.floor || 1);
+      base = fl <= 100
+        ? Math.round(3 * Math.pow(1.055, fl - 1))
+        : Math.round(600 * Math.pow(1.032, Math.min(fl - 100, 80)));
+      base *= isBoss ? 4.0 : 1.0;
+    } else {
+      const rt = Math.max(0, Math.min(SILVER_BASE_BY_TIER.length - 1, mobRealmTier(m)));
+      const rankMatch = /_(r[1-7])$/.exec(e?.mId || "");
+      const rkMult = isStoryBoss ? 4.5 : isBoss ? 4.0 : (rankMatch ? (SILVER_RANK_MULT[rankMatch[1]] || 1.0) : 1.0);
+      base = SILVER_BASE_BY_TIER[rt] * rkMult;
+    }
+
+    if (twCfg?.isEndless && !isBoss) base *= 0.15;
+    else if ((room?.expMult || 1) > 1) base *= 0.25;
+    else if (room?.horde && !isBoss) base *= 0.40;
+
+    const wt = e?.worldTier || state?.worldTier || 0;
+    base *= (1 + Math.min(2.0, wt * 0.15));
+
+    const diff = (state?.realmId || 0) - mobRealmTier(m);
+    if (!isBoss && diff >= 3) base *= 0.25;
+    else if (!isBoss && diff === 2) base *= 0.50;
+
+    const rand = deterministic ? 1.0 : (0.85 + Math.random() * 0.30);
+    const cap = isBoss ? 50000 : 10000;
+    return Math.min(cap, Math.max(1, Math.round(base * rand)));
+  }
+
+  function getBalancedTowerFirstClear(floor) {
+    const raw = TOWER_FIRST_CLEAR(floor);
+    if (!raw) return { exp:0, silver:0, items:[] };
+    const f = Math.max(1, Math.min(INF_TOWER_CAP, Math.floor(Number(floor) || 1)));
+    const isBoss = (f % 10 === 0 || f === 115 || f === 135);
+    const silBase = f <= 100
+      ? Math.round(80 * Math.pow(1.06, f - 1))
+      : Math.round(25000 * Math.pow(1.028, Math.min(f - 100, 80)));
+    return { ...raw, silver: Math.min(200000, Math.round(silBase * (isBoss ? 2.5 : 1.0))) };
+  }
   const eName   = (e, m) => ((e?.worldTier || 0) > 0 ? `[${e.worldTier}차]` : "") + (m?.name || e?.mId || "적");
 
   function getMaxLvBonus(st = state) {
@@ -819,8 +967,9 @@
     if (state.maxLvRewarded) return false;
     state.maxLvRewarded = true;
     state.activeTitle = MAX_LV_CFG.title || "만고절대자";
-    state.silver += MAX_LV_CFG.firstSilver || 5000000;
-    const got = [`은량 +${fmtShort(MAX_LV_CFG.firstSilver || 5000000)}냥`];
+    const rewardSil = Math.min(300000, MAX_LV_CFG.firstSilver || 300000);
+    state.silver += rewardSil;
+    const got = [`은량 +${fmtShort(rewardSil)}냥`];
     for (const it of (MAX_LV_CFG.firstItems || [])) {
       if (ITEMS[it.name]) {
         addItem(it.name, it.qty || 1, { fromDrop:false, silent:true });
@@ -953,7 +1102,6 @@
   }
 
   let state = null;
-  let migratedNotice = "";
   state = (() => {
     try {
       const cur = localStorage.getItem(SAVE_KEY);
@@ -1419,6 +1567,10 @@
   function flushSaveNow() {
     if (saveThrottleTimer) { clearTimeout(saveThrottleTimer); saveThrottleTimer = null; }
     saveDirty = false;
+    if (state) {
+      state.lastActiveAt = Date.now();
+      state.wasAutoHunting = !!state.autoHunt;
+    }
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
   }
 
@@ -1588,7 +1740,7 @@
       if (m.isTowerBoss) {
         if (floor > (state.tower.maxClearedFloor || 0)) {
           state.tower.maxClearedFloor = floor;
-          const fc = TOWER_FIRST_CLEAR(floor);
+          const fc = getBalancedTowerFirstClear(floor);
           log(`🌟 [무한의 탑 ${floor}층 수문장 최초 정복!!]`, "line-bt-done");
           applyReward(fc);
         }
@@ -1611,7 +1763,7 @@
     const alreadyCleared = floor <= (state.tower.maxClearedFloor || 0);
     if (!alreadyCleared) {
       state.tower.maxClearedFloor = floor;
-      const fc = TOWER_FIRST_CLEAR(floor);
+      const fc = getBalancedTowerFirstClear(floor);
       playSfx("heal");
       triggerEffect("flash-gold");
       log(`🏆 [무한의 탑 ${floor}층 최초 정복!]`, "line-bt-done");
@@ -1639,13 +1791,15 @@
     }
   }
   function log(msg, cls = "") {
+    if (document.hidden && cls && cls.includes("line-aoe-item")) return;
     const el = document.getElementById("log");
+    if (!el) return;
     const d = document.createElement("div");
     if (cls) d.className = cls;
     d.textContent = msg;
     el.appendChild(d);
     while (el.children.length > 150) el.removeChild(el.firstChild);
-    el.scrollTop = el.scrollHeight;
+    if (!document.hidden) el.scrollTop = el.scrollHeight;
   }
 
   function printPrompt() {
@@ -2909,7 +3063,7 @@
       label: "자연경 입문",
       sub: "Lv.8,501 · 30무공 10★ · 탑 90층",
       desc: "천겁 마존·북해빙궁 도전 및 초인 진입 전 구간을 직접 플레이할 때 적합",
-      realmId: 8, level: 8501, naegi: 3500, silver: 500000, insurance: 5,
+      realmId: 8, level: 8501, naegi: 3500, silver: 50000, insurance: 5,
       star: 10, transcend: 0, refine: 3, towerFloor: 90,
       gear: ["천겁을가른검","무극도의","파계옥관","생사반전완갑","태허답운화","칠성금부요대","황천망혼옥","태초혼원지환"],
       items: [["청심환(극)", 10], ["정련석", 200], ["무학심득", 200], ["초월각성석", 30]]
@@ -2919,7 +3073,7 @@
       label: "자연경 원만",
       sub: "Lv.10,000 · 30무공 12★ · 탑 100층",
       desc: "자연경 졸업 스펙으로 [초인] 돌파와 포달랍궁 개척부터 테스트",
-      realmId: 8, level: 10000, naegi: 5000, silver: 1200000, insurance: 5,
+      realmId: 8, level: 10000, naegi: 5000, silver: 100000, insurance: 5,
       star: 12, transcend: 0, refine: 5, towerFloor: 100,
       gear: ["천겁을가른검","무극도의","파계옥관","생사반전완갑","태허답운화","칠성금부요대","황천망혼옥","태초혼원지환"],
       items: [["청심환(극)", 15], ["보리청정단", 5], ["정련석", 300], ["무학심득", 350], ["초월각성석", 80]]
@@ -2929,7 +3083,7 @@
       label: "초인(超人)",
       sub: "Lv.10,001 · 초월 I · 탑 115층",
       desc: "R9 밀교법왕 세트 · 서역 포달랍궁 & 탑 심층 101~115층 구간",
-      realmId: 9, level: 10001, naegi: 8000, silver: 2000000, insurance: 8,
+      realmId: 9, level: 10001, naegi: 8000, silver: 200000, insurance: 8,
       star: 12, transcend: 1, refine: 4, towerFloor: 115,
       gear: ["대륜금강장","법왕가사포","연화금관","밀교범자호완","사막행법화","만다라요대","보리사리옥패","팔보지환"],
       items: [["보리청정단", 15], ["법왕사리단", 2], ["정련석", 400], ["무학심득", 450], ["초월각성석", 180]]
@@ -2939,7 +3093,7 @@
       label: "무극(無極)",
       sub: "Lv.15,001 · 초월 II · 탑 135층",
       desc: "R10 천산혈마 세트 · 천산 마교 총단 & 탑 116~135층 구간",
-      realmId: 10, level: 15001, naegi: 15000, silver: 4000000, insurance: 10,
+      realmId: 10, level: 15001, naegi: 15000, silver: 500000, insurance: 10,
       star: 12, transcend: 2, refine: 6, towerFloor: 135,
       gear: ["천산혈마도","만마혈린갑","빙혈마관","혈해파쇄호완","귀종빙영보화","천마흑혈요대","천산빙정옥패","혈마무애지환"],
       items: [["구천혼원약", 15], ["천산혈정단", 2], ["정련석", 500], ["무학심득", 600], ["초월각성석", 350]]
@@ -2949,7 +3103,7 @@
       label: "절대자(絕對者)",
       sub: "Lv.22,001 · 초월 III · 탑 150층",
       desc: "R11 태허무극 세트 · 태허신전 & 150층 무한 제단 도전 구간",
-      realmId: 11, level: 22001, naegi: 25000, silver: 8000000, insurance: 10,
+      realmId: 11, level: 22001, naegi: 25000, silver: 1000000, insurance: 10,
       star: 12, transcend: 3, refine: 8, towerFloor: 150,
       gear: ["태허무극검","태허천도포","구천신관","무극파천호완","태허어공화","건곤성진요대","태허혼원옥패","절대윤회지환"],
       items: [["구천혼원약", 20], ["태허절대단", 3], ["정련석", 700], ["무학심득", 800], ["초월각성석", 600]]
@@ -2959,7 +3113,7 @@
       label: "절대자 만렙 ★",
       sub: "Lv.30,000 · 피해 ×5.0 · 초월 III",
       desc: "만렙 각성(피해 ×5.0·받피 -15%·주천 +25%) + 풀강 신기 + 극의 정진 즉시 체험",
-      realmId: 11, level: 30000, naegi: 35000, silver: 15000000, insurance: 15,
+      realmId: 11, level: 30000, naegi: 35000, silver: 1500000, insurance: 15,
       star: 12, transcend: 3, refine: 10, towerFloor: 150, isMax: true,
       gear: ["태허무극검","태허천도포","구천신관","무극파천호완","태허어공화","건곤성진요대","태허혼원옥패","절대윤회지환"],
       items: [["구천혼원약", 30], ["태허절대단", 5], ["정련석", 1000], ["무학심득", 1000], ["초월각성석", 1000]]
@@ -2969,7 +3123,7 @@
       label: "윤회 1차 (선계) ♻",
       sub: "Lv.30,000 · 천외천 해금 · 탑 160층",
       desc: "윤회 1차 선계 차원 · 천외태상 장비 체험 · 영근 15개 즉시 지급",
-      realmId: 11, level: 30000, naegi: 40000, silver: 25000000, insurance: 20,
+      realmId: 11, level: 30000, naegi: 40000, silver: 2000000, insurance: 20,
       star: 12, transcend: 3, refine: 10, towerFloor: 160, isMax: true,
       rebirthCount: 1, worldTier: 1, rebirthPoints: 15, rbPerks: { atk:2, def:1, exp:1, luck:1 },
       gear: ["혼원태상검","천외태상포","구천신관","무극파천호완","태허어공화","건곤성진요대","성해옥패","윤회태상지환"],
@@ -2980,7 +3134,7 @@
       label: "윤회 3차 (혼원) ♻",
       sub: "Lv.30,000 · HP×11 · 탑 200층",
       desc: "윤회 3차 혼원 차원 · 천외 옥좌 & 심연 200층 · 영근 40개 지급",
-      realmId: 11, level: 30000, naegi: 48000, silver: 60000000, insurance: 30,
+      realmId: 11, level: 30000, naegi: 48000, silver: 3000000, insurance: 30,
       star: 12, transcend: 3, refine: 10, towerFloor: 200, isMax: true,
       rebirthCount: 3, worldTier: 3, rebirthPoints: 40, rbPerks: { atk:6, def:4, exp:4, luck:4 },
       gear: ["혼원태상검","천외태상포","구천신관","무극파천호완","태허어공화","건곤성진요대","성해옥패","윤회태상지환"],
@@ -4430,6 +4584,8 @@
   }
 
   function renderHUD() {
+    if (document.hidden) { hudDirty = true; return; }
+    hudDirty = false;
     const r = ROOMS[state.roomId], realm = REALMS[state.realmId], next = REALMS[state.realmId + 1];
     const sect = SECTS[state.sect] || SECTS.none;
     const st = calcStats(state);
@@ -4761,7 +4917,7 @@
     const dgMult = room?.expMult || 1.0;
     const exp = Math.max(1, Math.round(base.exp * dgMult));
     const note = base.note + (dgMult > 1 ? ` [비경×${dgMult}]` : "");
-    const sGain = eSilver(e, m);
+    const sGain = calcRealisticSilver(e, m, room, twCfg, false);
     state.silver += sGain;
     if (!silent) {
       log(`  └ ${e.slot}.${eName(e, m)} 쓰러짐! (경험치 +${fmtNum(exp)}${note}, 은량 +${fmtNum(sGain)}냥)`, "line-gold");
@@ -6076,7 +6232,170 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { closeFullMap(); closeUnlockModal(); closeRebirthModal(); }
   });
-  window.addEventListener("beforeunload", () => { if (saveDirty) flushSaveNow(); });
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    if (h > 0) return `${h}시간 ${m}분`;
+    if (m > 0) return `${m}분 ${r}초`;
+    return `${r}초`;
+  }
+
+  function runOfflineCatchup(source = "boot", forcedRefAt = null, forcedNow = null) {
+    if (!state) return;
+    const now = forcedNow || Date.now();
+    if (now - lastCatchupAt < 2000) return;
+    const refAt = forcedRefAt !== null
+      ? forcedRefAt
+      : (source === "boot"
+          ? (Number(state.lastActiveAt) || now)
+          : Math.max(Number(state.lastActiveAt) || 0, bgLastTickAt));
+    const elapsedMs = now - refAt;
+    const wasHunting = source === "boot" ? !!state.wasAutoHunting : !!state.autoHunt;
+
+    state.lastActiveAt = now;
+    bgLastTickAt = now;
+
+    const r = ROOMS[state.roomId];
+    if (!r) return;
+
+    if (elapsedMs < 15000) {
+      if (source === "boot" && wasHunting && !r.safe && state.hp > 0) {
+        state.autoHunt = true;
+        if (!autoHuntTimer) autoHuntTimer = setInterval(runAutoHuntTick, 1200);
+        log(`🤖 [자동사냥 이어하기] ${r.name}에서 사냥을 계속합니다.`, "line-heal");
+      }
+      return;
+    }
+
+    lastCatchupAt = now;
+    const MAX_SEC = 12 * 3600;
+    const rawSec = Math.floor(elapsedMs / 1000);
+    const effSec = Math.min(MAX_SEC, rawSec);
+
+    const st = calcStats(state);
+    if (r.safe) {
+      if (wasHunting || state.fsm === "REST" || state.fsm === "MEDITATE") {
+        state.hp = st.maxHp; state.mp = st.maxMp;
+      }
+      flushSaveNow();
+      return;
+    }
+    if (!wasHunting && state.fsm !== "COMBAT") {
+      flushSaveNow();
+      return;
+    }
+
+    const pool = (roomEnemies[state.roomId] || []).filter((e) => MONSTERS[e.mId]);
+    if (!pool.length) return;
+    const twCfg = r.isTower && getTowerFloorConfig ? getTowerFloorConfig(state.tower?.floor || 1) : null;
+
+    let sumHp = 0, sumAtk = 0, sumExp = 0, sumSil = 0, sumTier = 0;
+    for (const e of pool) {
+      const m = MONSTERS[e.mId];
+      sumHp += eMaxHp(e, m);
+      sumAtk += eAtk(e, m);
+      sumExp += eExp(e, m);
+      sumSil += calcRealisticSilver(e, m, r, twCfg, true);
+      sumTier += mobRealmTier(m);
+    }
+    const n = pool.length;
+    const avgHp = sumHp / n, avgAtk = sumAtk / n, avgExp = sumExp / n, avgSil = sumSil / n, avgTier = Math.round(sumTier / n);
+
+    const hitDmg = Math.max(1, avgAtk * 0.36 - st.def * 0.45) * (st.dmgTakenMult || 1.0);
+    if (hitDmg > st.maxHp * 0.45 && !getMedicineCount()) {
+      clearCombatQueue();
+      resetCombatRuntime();
+      stopTowerSpawner();
+      clearTowerAutoClimbTimer();
+      state.fsm = "IDLE";
+      state.wasAutoHunting = false;
+      state.autoHunt = false;
+      if (autoHuntTimer) { clearInterval(autoHuntTimer); autoHuntTimer = null; }
+      state.roomId = "ly_inn";
+      state.hp = Math.max(1, Math.round(st.maxHp * 0.35));
+      log(`🚨 [백그라운드 안전 귀환] ${formatDuration(effSec)} 부재 중 적 화력이 높아 낙양 객잔으로 후퇴했습니다.`, "line-warn");
+      flushSaveNow();
+      return;
+    }
+
+    const autoSk = (state.autoSkillId && state.autoSkillId !== "none" && state.skills[state.autoSkillId]?.unlocked)
+      ? SKILLS[state.autoSkillId] : null;
+    const skSt = autoSk ? state.skills[autoSk.id] : null;
+    let estSingleDmg = (10 + st.atk * 0.85) * (SECTS[state.sect]?.atkMult || 1) * getRealmDmgBoost(state.realmId) * (st.outDmgMult || 1);
+    let aoeCap = 1;
+    if (autoSk && skSt && autoSk.type !== "heal" && autoSk.type !== "qinggong") {
+      const forms = unlockedForms(autoSk, skSt.star);
+      const fm = forms[forms.length - 1] || autoSk.forms[0];
+      const sc = (autoSk.baseScale || 1.2) + (skSt.star - 1) * (autoSk.starStep || 0.1);
+      const tr = TRANSCEND_CONFIG.mults[skSt.transcend || 0] || 1.0;
+      estSingleDmg = ((fm.power || 20) * (st.mult || 1) + st.atk * sc) * (SECTS[state.sect]?.atkMult || 1) * getRealmDmgBoost(state.realmId) * tr * (st.outDmgMult || 1);
+      aoeCap = Math.max(1, Math.min(n, getCurrentSkillAoe(autoSk, skSt.star) || 1));
+    }
+
+    const cycleSec = 2.2;
+    const clearSec = Math.max(cycleSec, ((avgHp * n) / Math.max(10, estSingleDmg * aoeCap * 0.75)) * cycleSec);
+    const respawnSec = Math.max(0.6, (twCfg ? twCfg.respawnMs : (r.respawnMs || 14000)) / 1000);
+    const killsPerSec = n / Math.max(respawnSec, clearSec);
+    const eff = rawSec <= 600 ? 0.90 : 0.75;
+    const estKillsRaw = Math.floor(effSec * killsPerSec * eff);
+    const estKills = Number.isFinite(estKillsRaw) ? Math.min(50000, Math.max(0, estKillsRaw)) : 0;
+    if (estKills <= 0) return;
+
+    const expInfo = calcExpWithPenalty(avgExp, avgTier, pool[0].mId);
+    const dgMult = r.expMult || 1.0;
+    const totalExpRaw = Math.round(expInfo.exp * dgMult * estKills * (1 + (st.expBonus || 0)) * (st.rbExpMult || 1.0));
+    const totalExp = Number.isFinite(totalExpRaw) ? Math.max(0, totalExpRaw) : 0;
+    const totalSilverRaw = Math.round(avgSil * estKills);
+    const totalSilver = Number.isFinite(totalSilverRaw) ? Math.min(5e8, Math.max(0, totalSilverRaw)) : 0;
+    const estStones = Math.min(120, Math.floor(estKills * 0.12));
+    const prevLv = state.level;
+
+    gainExp(totalExp, true, true);
+    state.silver += totalSilver;
+    if (estStones > 0) state.inventory["정련석"] = (state.inventory["정련석"] || 0) + estStones;
+    if (autoSk && skSt && skSt.star < 10) gainMastery(autoSk.id, Math.min(2500, estKills * 2));
+
+    if (r.isTower && twCfg) {
+      if (twCfg.isEndless) {
+        state.tower.killsOnFloor = (state.tower.killsOnFloor || 0) + estKills;
+        const bk = twCfg.floor >= ENDLESS_FLOOR ? "best150Kills" : "best100Kills";
+        if (state.tower.killsOnFloor > (state.tower[bk] || 0)) state.tower[bk] = state.tower.killsOnFloor;
+      } else {
+        state.tower.killsOnFloor = Math.min(twCfg.goal, (state.tower.killsOnFloor || 0) + estKills);
+        if (state.tower.killsOnFloor >= twCfg.goal) {
+          if (twCfg.floor > (state.tower.maxClearedFloor || 0)) {
+            state.tower.maxClearedFloor = twCfg.floor;
+            applyReward(getBalancedTowerFirstClear(twCfg.floor));
+          }
+          if (twCfg.floor < getTowerMaxAllowedFloor() && state.tower.maxUnlocked < twCfg.floor + 1) {
+            state.tower.maxUnlocked = twCfg.floor + 1;
+          }
+        }
+      }
+    }
+
+    log(`🌙 [백그라운드/오프라인 정산 · ${formatDuration(effSec)}${rawSec > MAX_SEC ? " (12시간 상한)" : ""} · 효율 ${Math.round(eff * 100)}%]`, "line-bt-done");
+    log(`  └ 처치 약 ${fmtNum(estKills)}체 · 경험치 +${fmtShort(totalExp)}${state.level > prevLv ? ` (Lv.${fmtNum(prevLv)}→${fmtNum(state.level)})` : ""} · 은량 +${fmtNum(totalSilver)}냥${estStones ? ` · 정련석 +${estStones}` : ""}`, "line-gold");
+
+    if (wasHunting && !r.safe && state.hp > 0) {
+      state.autoHunt = true;
+      if (!autoHuntTimer) autoHuntTimer = setInterval(runAutoHuntTick, 1200);
+    }
+    flushSaveNow();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      flushSaveNow();
+    } else {
+      runOfflineCatchup("resume");
+      if (hudDirty) renderHUD();
+      const logEl = document.getElementById("log");
+      if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    }
+  });
+  window.addEventListener("pagehide", () => flushSaveNow());
+  window.addEventListener("beforeunload", () => flushSaveNow());
 
   document.getElementById("quick-dest-select").addEventListener("change", (e) => {
     const destId = e.target.value;
@@ -6145,10 +6464,14 @@
       const parsed = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== "object" || typeof parsed.realmId !== "number") throw new Error("invalid");
       clearBreakthrough(""); clearMeditate(""); stopAutoHunt(""); stopRest(); clearTowerAutoClimbTimer(); stopTowerSpawner(); stopCombat(); qinggongSuspended = false;
+      pendingSilverNotice = "";
       state = mergeSave(parsed);
+      state.lastActiveAt = Date.now();
+      state.wasAutoHunting = false;
       if (state.roomId === "tw_arena") { ensureTowerMonsters(state.tower.floor); rollRoomEnemies("tw_arena"); startTowerSpawner(); }
       save(true); renderHUD();
       log(`세이브 파일을 불러왔습니다. (${APP_VERSION})`, "line-gold");
+      if (pendingSilverNotice) { log(pendingSilverNotice, "line-bt"); pendingSilverNotice = ""; }
       describeRoom(false);
     } catch { log("유효하지 않은 세이브 JSON 파일입니다.", "line-combat"); }
   });
@@ -6186,9 +6509,13 @@
   resetAllEnemies();
   startRespawnWatcher();
   if (state.roomId === "tw_arena") startTowerSpawner();
-  log(`무림의 꿈 ${APP_VERSION} (윤회 차원전환 · 천외천 98방 · 무한의 탑 151층~∞ · 만렙 ×5.0) 입장!`, "line-gold");
-  if (migratedNotice) log(migratedNotice, "line-bt");
+  log(`무림의 꿈 ${APP_VERSION} (백그라운드 유지 · 오프라인 정산 · 은자 리밸런싱 · 윤회/천외천) 입장!`, "line-gold");
+  if (migratedNotice) { log(migratedNotice, "line-bt"); migratedNotice = ""; }
+  if (pendingSilverNotice) { log(pendingSilverNotice, "line-bt"); pendingSilverNotice = ""; }
   if (state.level >= MAX_LEVEL && !state.maxLvRewarded) checkAndGrantMaxLvReward(false);
+  runOfflineCatchup("boot");
+  bootCatchupDone = true;
+  initBgHeartbeat();
   describeRoom(false);
   renderHUD();
 })();
