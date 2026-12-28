@@ -1,8 +1,10 @@
 window.MURIM = window.MURIM || {};
 
-MURIM.APP_VERSION = "v9.4";
-MURIM.SAVE_KEY = "murim_dream_v9";
-MURIM.LEGACY_SAVE_KEY = "murim_dream_v8";
+MURIM.APP_VERSION = "v10.0";
+MURIM.SCHEMA_VERSION = 10;
+MURIM.SAVE_KEY = "murim_dream_v10";
+MURIM.LEGACY_SAVE_KEY = "murim_dream_v9";
+MURIM.LEGACY_SAVE_KEYS = ["murim_dream_v9", "murim_dream_v8"];
 MURIM.OPPOSITE_DIR = { 북:"남", 남:"북", 동:"서", 서:"동" };
 
 MURIM.SECTS = {
@@ -23,30 +25,50 @@ MURIM.REGIONS = {
   tomb:    { name:"지하 무덤", color:"#a855f7", labelX:330,  labelY:-520 }
 };
 
-// v9.0 레벨업 필요 경험치 (Lv.1=102 → Lv.10,000=약 6,370만)
-MURIM.expToNextLevel = function (lv) {
-  const n = Math.max(1, Math.floor(lv));
-  if (n < 30)   return Math.round(80 + n * 22);
-  if (n < 100)  return Math.round(740 + (n - 30) * 65);
-  if (n < 300)  return Math.round(5300 + (n - 100) * 180);
-  if (n < 700)  return Math.round(41300 + (n - 300) * 480);
-  if (n < 1000) return Math.round(233300 + (n - 700) * 1100);
-  if (n < 2000) return Math.round(563300 + (n - 1000) * 2200);
-  if (n < 5000) return Math.round(2763300 + (n - 2000) * 4500);
-  return Math.round(16263300 + (n - 5000) * 9500);
+// v10.0 9단계 경지 톱니바퀴형(Sawtooth) 경험치 곡선 (Lv.1~10,000, 총 누적 약 95.2억)
+MURIM.sawtoothMult = function (p) {
+  const x = Math.max(0, Math.min(1, Number(p) || 0));
+  if (x <= 0.25) return 0.35 + (x / 0.25) * 0.20;
+  if (x <= 0.55) return 0.55 + ((x - 0.25) / 0.30) * 0.45;
+  if (x <= 0.85) return 1.00 + ((x - 0.55) / 0.30) * 0.90;
+  return 1.90 + ((x - 0.85) / 0.15) * 1.60;
 };
 
 MURIM.REALMS = [
-  { id:0, name:"삼류(三流)",     reqLv:1,     statMult:1.0,  maxHp:110,     maxMp:70,      atkBonus:8,      defBonus:3,      quest:null },
-  { id:1, name:"이류(二流)",     reqLv:30,    statMult:1.6,  maxHp:450,     maxMp:300,     atkBonus:35,     defBonus:15,     quest:null },
-  { id:2, name:"일류(一流)",     reqLv:100,   statMult:2.6,  maxHp:1800,    maxMp:1200,    atkBonus:140,    defBonus:60,     quest:null },
-  { id:3, name:"절정(絕頂)",     reqLv:300,   statMult:4.2,  maxHp:8500,    maxMp:5500,    atkBonus:620,    defBonus:260,    quest:null },
-  { id:4, name:"초절정",         reqLv:700,   statMult:6.8,  maxHp:32000,   maxMp:21000,   atkBonus:2400,   defBonus:950,    quest:null },
-  { id:5, name:"화경(化境)",     reqLv:1000,  statMult:10.5, maxHp:110000,  maxMp:72000,   atkBonus:8500,   defBonus:3200,   quest:null },
-  { id:6, name:"현경(玄境)",     reqLv:2000,  statMult:16.0, maxHp:380000,  maxMp:250000,  atkBonus:29000,  defBonus:11000,  quest:{ title:"검총의 기운 체득", killMob:"swordman", silverCost:3000 } },
-  { id:7, name:"생사경(生死境)", reqLv:5000,  statMult:24.0, maxHp:1250000, maxMp:820000,  atkBonus:95000,  defBonus:36000,  quest:{ title:"독무림 심마 극복", killMob:"venom",    silverCost:12000 } },
-  { id:8, name:"자연경(自然境)", reqLv:10000, statMult:36.0, maxHp:3800000, maxMp:2600000, atkBonus:280000, defBonus:110000, quest:{ title:"천겁의 경지 증명", killMob:"boss",     silverCost:50000 } }
+  { id:0, name:"삼류(三流)",     reqLv:1,    maxLv:29,    tierBaseExp:150,     statMult:1.0,  maxHp:110,     maxMp:70,      atkBonus:8,      defBonus:3,      quest:null },
+  { id:1, name:"이류(二流)",     reqLv:30,   maxLv:99,    tierBaseExp:1200,    statMult:1.6,  maxHp:450,     maxMp:300,     atkBonus:35,     defBonus:15,     quest:null },
+  { id:2, name:"일류(一流)",     reqLv:100,  maxLv:200,   tierBaseExp:8000,    statMult:2.6,  maxHp:1800,    maxMp:1200,    atkBonus:140,    defBonus:60,     quest:null },
+  { id:3, name:"절정(絕頂)",     reqLv:201,  maxLv:1000,  tierBaseExp:24000,   statMult:4.2,  maxHp:8500,    maxMp:5500,    atkBonus:620,    defBonus:260,    quest:{ title:"소주천 돌파 · 인강시 우두머리", killMob:"boss_ingangsi_chief", silverCost:500, weakClue:"clue_pawnshop_herb", locHint:"지하 무덤 1층" } },
+  { id:4, name:"초절정",         reqLv:1001, maxLv:2500,  tierBaseExp:68000,   statMult:6.8,  maxHp:32000,   maxMp:21000,   atkBonus:2400,   defBonus:950,    quest:{ title:"대주천 돌파 · 혈부 천강시 & 심마전", killMob:"boss_cheongangsi", silverCost:2000, weakClue:"clue_tomb_stele", triggerInnerDemon:true, locHint:"지하 무덤 2층" } },
+  { id:5, name:"화경(化境)",     reqLv:2501, maxLv:4500,  tierBaseExp:180000,  statMult:10.5, maxHp:110000,  maxMp:72000,   atkBonus:8500,   defBonus:3200,   quest:null },
+  { id:6, name:"현경(玄境)",     reqLv:4501, maxLv:6500,  tierBaseExp:480000,  statMult:16.0, maxHp:380000,  maxMp:250000,  atkBonus:29000,  defBonus:11000,  quest:{ title:"봉인각 청운 대장로 돌파", killMob:"boss_hwagyeong_gatekeeper", silverCost:5000, weakClue:"clue_sect_seal", locHint:"봉인각 최심부" } },
+  { id:7, name:"생사경(生死境)", reqLv:6501, maxLv:8500,  tierBaseExp:1200000, statMult:24.0, maxHp:1250000, maxMp:820000,  atkBonus:95000,  defBonus:36000,  quest:{ title:"독무림 심마 극복", killMob:"venom", silverCost:12000, locHint:"촉중 독무림 3" } },
+  { id:8, name:"자연경(自然境)", reqLv:8501, maxLv:10000, tierBaseExp:2800000, statMult:36.0, maxHp:3800000, maxMp:2600000, atkBonus:280000, defBonus:110000, quest:{ title:"천겁 마존(1·2P) 정면 돌파", killMob:"boss", silverCost:50000, weakClue:"clue_demon_echo", locHint:"천겁대 2" } }
 ];
+
+MURIM.expToNextLevel = function (lv) {
+  const n = Math.max(1, Math.floor(lv));
+  let idx = 0;
+  for (let i = MURIM.REALMS.length - 1; i >= 0; i--) {
+    if (n >= MURIM.REALMS[i].reqLv) { idx = i; break; }
+  }
+  const r = MURIM.REALMS[idx];
+  const next = MURIM.REALMS[idx + 1];
+  const span = Math.max(1, (next ? next.reqLv : 10000) - r.reqLv);
+  const p = Math.max(0, Math.min(1, (n - r.reqLv) / span));
+  return Math.max(20, Math.round(r.tierBaseExp * MURIM.sawtoothMult(p)));
+};
+
+MURIM.getRealmSubStage = function (lv, realmId) {
+  const r = MURIM.REALMS[Math.max(0, Math.min(MURIM.REALMS.length - 1, realmId || 0))];
+  const next = MURIM.REALMS[r.id + 1];
+  const span = Math.max(1, (next ? next.reqLv : 10000) - r.reqLv);
+  const p = Math.max(0, Math.min(1, ((lv || 1) - r.reqLv) / span));
+  if (p < 0.25) return "초기";
+  if (p < 0.55) return "중기";
+  if (p < 0.85) return "후기";
+  return "원만";
+};
 
 // 19종 몬스터 (v8.7 정밀 조율) — T0→T8 단조 증가, T7 정예 보강, 상위 장비·비급 드랍률 완화
 MURIM.MONSTERS = {
@@ -271,15 +293,15 @@ MURIM.MONSTERS = {
 
 // v9.0 티어별 스케일링 (초반 삼류는 체력 45~160 유지, 생사경~자연경은 수백만~수천만)
 MURIM.TIER_SCALE = [
-  { hp:1,     atk:1,    exp:1,     silver:1 },     // T0 삼류
-  { hp:2.8,   atk:2.4,  exp:3.5,   silver:1.8 },   // T1 이류
-  { hp:9,     atk:6.5,  exp:14,    silver:3.2 },   // T2 일류
-  { hp:32,    atk:18,   exp:55,    silver:6 },     // T3 절정
-  { hp:95,    atk:48,   exp:180,   silver:12 },    // T4 초절정
-  { hp:260,   atk:125,  exp:550,   silver:22 },    // T5 화경
-  { hp:750,   atk:340,  exp:1800,  silver:40 },    // T6 현경
-  { hp:1650,  atk:780,  exp:5200,  silver:75 },    // T7 생사경
-  { hp:4000,  atk:1650, exp:22000, silver:180 }    // T8 자연경 보스 (천겁 마존 HP 3,520만)
+  { hp:1,     atk:1,    exp:1.0,  silver:1 },     // T0 삼류
+  { hp:2.8,   atk:2.4,  exp:3.5,  silver:1.8 },   // T1 이류
+  { hp:9,     atk:6.5,  exp:14,   silver:3.2 },   // T2 일류
+  { hp:32,    atk:18,   exp:42,   silver:6 },     // T3 절정
+  { hp:95,    atk:48,   exp:110,  silver:12 },    // T4 초절정
+  { hp:260,   atk:125,  exp:240,  silver:22 },    // T5 화경
+  { hp:750,   atk:340,  exp:420,  silver:40 },    // T6 현경
+  { hp:1650,  atk:780,  exp:700,  silver:75 },    // T7 생사경
+  { hp:4000,  atk:1650, exp:1400, silver:180 }    // T8 자연경 보스 (천겁 마존 HP 3,520만)
 ];
 
 for (const m of Object.values(MURIM.MONSTERS)) {
@@ -307,9 +329,9 @@ MURIM.FACTION_BASES = [
   { prefix:"bandit", label:"흑풍채 산적",   tier:2, baseHp:1800,    baseAtk:210,    baseExp:1100,    baseSil:240,   sound:"sword", ult:"흑풍 쾌검참",   drops:[{item:"청심단",chance:0.25},{item:"낙화유수비급",chance:0.04},{item:"철갑포",chance:0.04}] },
   { prefix:"sichuan",label:"독사단 무사",   tier:3, baseHp:14000,   baseAtk:950,    baseExp:9200,    baseSil:780,   sound:"qi",    ult:"만독 비침",     drops:[{item:"백초환",chance:0.15},{item:"만천화우비급",chance:0.035},{item:"혈천공비급",chance:0.035}] },
   { prefix:"cliff",  label:"종남 검객",     tier:5, baseHp:240000,  baseAtk:11500,  baseExp:180000,  baseSil:4200,  sound:"sword", ult:"파운 검강",     drops:[{item:"백초환",chance:0.25},{item:"달마삼검비급",chance:0.04},{item:"화산명검",chance:0.03}] },
-  { prefix:"demon",  label:"마교 혈마",     tier:7, baseHp:1800000, baseAtk:115000, baseExp:3200000, baseSil:28000, sound:"palm",  ult:"천마 혈뢰장",   drops:[{item:"음양속고구환단",chance:0.10},{item:"천마검비급",chance:0.04},{item:"독고구검비급",chance:0.035},{item:"강룡십팔장비급",chance:0.035}] },
+  { prefix:"demon",  label:"마교 혈마",     tier:7, baseHp:1800000, baseAtk:115000, baseExp:850000, baseSil:28000, sound:"palm",  ult:"천마 혈뢰장",   drops:[{item:"음양속고구환단",chance:0.10},{item:"천마검비급",chance:0.04},{item:"독고구검비급",chance:0.035},{item:"강룡십팔장비급",chance:0.035}] },
   { prefix:"shaolin",label:"소림 타락승",   tier:4, baseHp:52000,   baseAtk:3400,   baseExp:42000,   baseSil:1800,  sound:"palm",  ult:"나한 금강권",   drops:[{item:"백초환",chance:0.20},{item:"달마삼검비급",chance:0.04},{item:"금강불괴비급",chance:0.045},{item:"탄지신공비급",chance:0.04}] },
-  { prefix:"ice",    label:"북해 빙궁무사", tier:7, baseHp:2400000, baseAtk:145000, baseExp:4500000, baseSil:36000, sound:"qi",    ult:"만년 빙하장",   drops:[{item:"음양속고구환단",chance:0.12},{item:"태극무극진기비급",chance:0.04},{item:"능파미보비급",chance:0.035},{item:"현천보갑",chance:0.03}] }
+  { prefix:"ice",    label:"북해 빙궁무사", tier:7, baseHp:2400000, baseAtk:145000, baseExp:1100000, baseSil:36000, sound:"qi",    ult:"만년 빙하장",   drops:[{item:"음양속고구환단",chance:0.12},{item:"태극무극진기비급",chance:0.04},{item:"능파미보비급",chance:0.035},{item:"현천보갑",chance:0.03}] }
 ];
 
 for (const fb of MURIM.FACTION_BASES) {
@@ -390,7 +412,8 @@ MURIM.ROOMS = {
   // ── 명경심연 (11방, 절정 말 → 자연경) ──
   ab_cliff:    { region:"abyss",   name:"종남 절벽 1",    mx:0,    my:-528, safe:false, exits:{ 남:"jh_fort_3", 북:"ab_cliff_2" }, spawns:["assassin","cliff_guard"], spawnRule:{ min:3, max:5, pool:["assassin","cliff_guard","cliff_guard"] }, desc:"구름 아래로 강호가 내려다보이는 경계 절벽 초입이다. (절정~초절정)" },
   ab_cliff_2:  { region:"abyss",   name:"종남 설선 2",    mx:0,    my:-600, safe:false, exits:{ 남:"ab_cliff", 북:"ab_cliff_3" }, spawns:["cliff_guard"], spawnRule:{ min:4, max:6, pool:["cliff_guard"] }, desc:"찬바람이 몰아치는 설선 중턱이다. 수호무사들이 겹겹이 막아선다. (초절정)" },
-  ab_cliff_3:  { region:"abyss",   name:"종남 설봉 3",    mx:0,    my:-672, safe:false, exits:{ 남:"ab_cliff_2", 북:"ab_ice_1" }, spawns:["cliff_guard","swordman"], spawnRule:{ min:4, max:6, pool:["cliff_guard","swordman","swordman"] }, desc:"만년설이 덮인 높은 봉우리. 화경급 수호령이 길을 막는다. (화경)" },
+  ab_cliff_3:  { region:"abyss",   name:"종남 설봉 3",    mx:0,    my:-672, safe:false, exits:{ 남:"ab_cliff_2", 북:"ab_ice_1", 동:"ab_seal" }, spawns:["cliff_guard","swordman"], spawnRule:{ min:4, max:6, pool:["cliff_guard","swordman","swordman"] }, desc:"만년설이 덮인 높은 봉우리. 화경급 수호령이 길을 막는다. (화경)" },
+  ab_seal:     { region:"abyss",   name:"봉인각 최심부",  mx:165,  my:-672, safe:false, exits:{ 서:"ab_cliff_3" }, spawns:["boss_hwagyeong_gatekeeper"], spawnRule:{ min:1, max:1, pool:["boss_hwagyeong_gatekeeper"] }, desc:"명문 정파가 수백 년간 숨겨 온 봉인각 최심부. 백발의 청운 대장로가 통로를 가로막는다. (화경→현경 돌파 보스)" },
   ab_ice_1:    { region:"abyss",   name:"만년 빙굴 1",    mx:0,    my:-744, safe:false, exits:{ 남:"ab_cliff_3", 북:"ab_ice_2" }, spawns:["swordman","shade"], spawnRule:{ min:4, max:5, pool:["swordman","shade","shade"] }, desc:"서늘한 한기가 엄습하는 얼음 동굴 입구다. (화경~현경)" },
   ab_ice_2:    { region:"abyss",   name:"만년 빙굴 2",    mx:0,    my:-816, safe:false, exits:{ 남:"ab_ice_1", 북:"ab_ice" }, spawns:["shade","blood_monk"], spawnRule:{ min:4, max:6, pool:["shade","shade","blood_monk"] }, desc:"푸른 얼음 기둥이 줄지은 한기 회랑이다. (현경)" },
   ab_ice:      { region:"abyss",   name:"만년 빙굴 3",    mx:0,    my:-888, safe:false, exits:{ 남:"ab_ice_2", 동:"ab_altar_1" }, spawns:["shade","blood_monk"], spawnRule:{ min:4, max:6, pool:["shade","blood_monk"] }, desc:"빙굴 최심부 빙정실. 빙굴은자가 좌선하고 있다. (현경)" },
@@ -429,8 +452,8 @@ MURIM.ROOMS = {
   ns_summit:   { region:"northsea", name:"북해 극빙절정",  mx:825,  my:-1032,safe:false, horde:{ min:16, max:28 }, exits:{ 남:"ns_throne" }, spawns:["ice_r5","ice_r6","ice_r7","demon_r6","demon_r7"], desc:"천하 최북단의 극빙 절정! 빙궁·마교 최정예 대군(16~28명)이 쏟아지는 자연경 최종 사냥터다." },
 
   // ── 지하 무덤 (고대 황릉 1~5층, 일류~자연경 · 강시 대군 최대 30체) ──
-  tm_f1: { region:"tomb", name:"지하 무덤 1층", mx:330, my:-160, safe:false, exits:{ 남:"jh_temple", 북:"tm_f2" }, spawns:["jiangshi_white","jiangshi_human"], spawnRule:{ min:8, max:18, pool:["jiangshi_white","jiangshi_white","jiangshi_human"] }, desc:"백년 폐사찰 지하로 통하는 음산한 묘실 1층. 백강시와 인강시 무리가 관을 열고 일어선다. (일류~절정 · 8~18체)" },
-  tm_f2: { region:"tomb", name:"지하 무덤 2층", mx:330, my:-232, safe:false, exits:{ 남:"tm_f1", 북:"tm_f3" }, spawns:["jiangshi_human","jiangshi_bronze"], spawnRule:{ min:10, max:22, pool:["jiangshi_human","jiangshi_bronze","jiangshi_bronze"] }, desc:"시독과 냉기가 자욱한 지하 2층 회랑. 인강시와 단단한 동강시들이 줄지어 몰려든다. (절정~초절정 · 10~22체)" },
+  tm_f1: { region:"tomb", name:"지하 무덤 1층", mx:330, my:-160, safe:false, exits:{ 남:"jh_temple", 북:"tm_f2" }, spawns:["boss_ingangsi_chief","jiangshi_white","jiangshi_human"], spawnRule:{ min:8, max:18, pool:["jiangshi_white","jiangshi_white","jiangshi_human"] }, desc:"백년 폐사찰 지하로 통하는 음산한 묘실 1층. 백강시와 인강시 무리가 관을 열고 일어선다. (일류~절정 · 8~18체)" },
+  tm_f2: { region:"tomb", name:"지하 무덤 2층", mx:330, my:-232, safe:false, exits:{ 남:"tm_f1", 북:"tm_f3" }, spawns:["boss_cheongangsi","jiangshi_human","jiangshi_bronze"], spawnRule:{ min:10, max:22, pool:["jiangshi_human","jiangshi_bronze","jiangshi_bronze"] }, desc:"시독과 냉기가 자욱한 지하 2층 회랑. 인강시와 단단한 동강시들이 줄지어 몰려든다. (절정~초절정 · 10~22체)" },
   tm_f3: { region:"tomb", name:"지하 무덤 3층", mx:330, my:-304, safe:false, exits:{ 남:"tm_f2", 북:"tm_f4" }, spawns:["jiangshi_iron","jiangshi_silver"], spawnRule:{ min:12, max:26, pool:["jiangshi_iron","jiangshi_iron","jiangshi_silver"] }, desc:"고대 무장들의 석관이 늘어선 지하 3층. 철강시와 날렵한 은강시 대군이 사방을 에워싼다. (화경 · 12~26체)" },
   tm_f4: { region:"tomb", name:"지하 무덤 4층", mx:330, my:-376, safe:false, exits:{ 남:"tm_f3", 북:"tm_f5" }, spawns:["jiangshi_blood","jiangshi_gold"], spawnRule:{ min:15, max:30, pool:["jiangshi_blood","jiangshi_blood","jiangshi_gold"] }, desc:"붉은 부적이 찢겨 나간 지하 4층 제단실. 혈강시와 금강시가 최대 30체까지 쏟아진다. (현경~생사경 · 15~30체)" },
   tm_f5: { region:"tomb", name:"지하 무덤 5층(황릉)", mx:330, my:-448, safe:false, horde:{ min:18, max:30 }, exits:{ 남:"tm_f4" }, spawns:["jiangshi_king","jiangshi_heaven","jiangshi_gold"], desc:"고대 강시왕이 잠든 지하 5층 최심부 황릉! 천강시·금강시 대군(18~30체)과 강시왕이 도사리는 최상위 보물 던전이다. (자연경)" }
@@ -474,6 +497,7 @@ MURIM.QUICK_DESTS = [
   // 명경심연
   { id:"ab_cliff",    region:"abyss",   label:"종남 절벽 1 (초절정)" },
   { id:"ab_cliff_3",  region:"abyss",   label:"종남 설봉 3 (화경)" },
+  { id:"ab_seal",     region:"abyss",   label:"봉인각 최심부 (청운 대장로 · 현경 돌파)" },
   { id:"ab_ice_1",    region:"abyss",   label:"만년 빙굴 1 (화경~현경)" },
   { id:"ab_ice",      region:"abyss",   label:"만년 빙굴 3 (빙굴은자)" },
   { id:"ab_altar",    region:"abyss",   label:"무극단 제단 2 (사파)" },
@@ -498,8 +522,8 @@ MURIM.QUICK_DESTS = [
   { id:"ns_throne",   region:"northsea", label:"빙궁주 옥좌 (자연경)" },
   { id:"ns_summit",   region:"northsea", label:"북해 극빙절정 (16~28명 대군)" },
   // 지하 무덤 (강시 1~5층)
-  { id:"tm_f1",       region:"tomb",     label:"지하 무덤 1층 (백강시·인강시 · 일류~절정)" },
-  { id:"tm_f2",       region:"tomb",     label:"지하 무덤 2층 (인강시·동강시 · 초절정)" },
+  { id:"tm_f1",       region:"tomb",     label:"지하 무덤 1층 (인강시 우두머리 · 절정 돌파)" },
+  { id:"tm_f2",       region:"tomb",     label:"지하 무덤 2층 (혈부 천강시·봉인비 · 초절정 돌파)" },
   { id:"tm_f3",       region:"tomb",     label:"지하 무덤 3층 (철강시·은강시 · 화경)" },
   { id:"tm_f4",       region:"tomb",     label:"지하 무덤 4층 (혈강시·금강시 · 최대30체)" },
   { id:"tm_f5",       region:"tomb",     label:"지하 무덤 5층 (천강시·강시왕 · 자연경)" }
@@ -549,3 +573,271 @@ MURIM.GUIDE = {
     강호전체도: `                                               [천겁대 2]──동──[만마혈전터(15~20명)]\n                                                  │\n                                               [천겁대 1]\n                                                  │\n                         [만년 빙굴 3]─[제단 1]─[무극단 제단 2]\n                              │\n                         [만년 빙굴 2]\n                              │\n                         [만년 빙굴 1]\n                              │\n                         [종남 설봉 3]\n                              │\n                         [종남 설선 2]\n                              │\n                         [종남 절벽 1]\n                              │\n                         [흑풍채 내성 3]\n                              │\n                         [흑풍채 연무장 2]\n                              │\n  [검총 석실 3]          [흑풍채 산채 1]\n       │                      │\n  [검총 석실 2]─[장문전] [창랑 대나무숲 4]\n       │           │          │\n  [검총 석실 1]─[옥녀봉 2] [창랑 대나무숲 3]\n                   │          │           [백년 폐사찰 3]\n                [옥녀봉 1] [창랑 대나무숲 2]      │\n                   │          │                   │\n  [비취 약초답 2][화산산문]─[황하나루]─[대숲 1]─[폐사찰 1]─[폐사찰 2]\n       │                      │\n  [비취 약초답 1]        [저잣거리 4]\n       │                      │\n[당가]─[독무림 3]─[독무림 2] [저잣거리 3]\n                   │          │\n                  [독무림 1] [저잣거리 2]\n                   │          │\n                  [협곡 2]    │\n                   │          │\n                  [입구 1]─[회춘당]─[저잣거리 1]─[청풍 무관]\n                              │\n                          [낙양 객잔]\n                              │\n                          [낙양 표국]`
   }
 };
+
+
+// ============================================================================
+// v10.0 월드 확장 패치: 전조(Telegraph) 보스 5종 · 6플래그 단서 · 엔딩 4분기 · 환경/탁기 · 8슬롯 드랍 연동
+// ============================================================================
+(function () {
+  // 1) 신규 스토리 보스 5종 (_v10Direct: TIER_SCALE·applyV93MonsterBalance 이중 곱셈 방지)
+  //    (엔진 기본 데미지 공식 기준 절정/초절정/화경 체급에 정확히 맞춤)
+  Object.assign(MURIM.MONSTERS, {
+    boss_ingangsi_chief: {
+      name:"인강시 우두머리", tier:2, hp:34000, atk:360, exp:24000, silver:1800,
+      isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"palm",
+      ultName:"관 뚜껑 쇄도", ultChance:0.0, taintPerTurn:4, weakClue:"clue_pawnshop_herb",
+      drops:[
+        { item:"청심환(하)", chance:1.0 },
+        { item:"청동쇠말뚝", chance:0.30 },
+        { item:"낡은삼베호부", chance:0.32 },
+        { item:"노끈봉인요대", chance:0.22 },
+        { item:"백골야행관", chance:0.10 }
+      ],
+      telegraphs:[
+        { id:"coffin_rush", name:"관 뚜껑 쇄도", everyTurns:3, text:"썩은 손톱이 바닥을 긁더니, 몸을 낮춰 붉은 눈빛으로 도약한다!",
+          dmgMult:2.8, taintGain:0, breakReq:35, canBreak:true, weakNote:"무릎 아래 관절이 굳어 있어 신법으로 흘리기 쉽다." },
+        { id:"rot_mist", name:"부패의 독무", hpTriggers:[0.65, 0.30], text:"목구멍 깊은 곳에서 푸른 약재 냄새가 섞인 검은 김이 새어 나온다!",
+          dmgMult:1.7, taintGain:18, weakTaintGain:9, canBreak:false, weakNote:"[단서 반응: 약재 장부] 쓴 약내가 퍼지는 순간 바람을 비껴가라!" },
+        { id:"talisman_curse", name:"부적 흉살", belowHp:0.45, everyTurns:4, text:"이마에 붙은 찢긴 노란 부적이 붉게 타오르며 공기를 짓누른다!",
+          dmgMult:3.2, taintGain:6, healBlockTurns:2, breakReq:50, canBreak:true, defDrop:0.15, weakNote:"부적 귀퉁이가 들떠 있다!" }
+      ]
+    },
+    boss_cheongangsi: {
+      name:"혈부 천강시", tier:3, hp:260000, atk:1450, exp:160000, silver:9500,
+      isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"qi",
+      ultName:"붉은 살기", ultChance:0.0, taintPerTurn:6, weakClue:"clue_tomb_stele", auxClue:"clue_tomb_talisman",
+      shieldTriggers:[0.70, 0.35], shieldRatio:0.12,
+      drops:[
+        { item:"청심환(상)", chance:1.0 },
+        { item:"천강철골단", chance:0.40 },
+        { item:"파부장검", chance:0.22 },
+        { item:"한철음양호심경", chance:0.24 },
+        { item:"혈옥진기패", chance:0.10 }
+      ],
+      telegraphs:[
+        { id:"red_aura", name:"붉은 살기", everyTurns:3, text:"찢긴 정파 부적을 치켜들며 붉은 발톱을 모은다!",
+          dmgMult:3.0, taintGain:4, breakReq:85, canBreak:true, shieldCutRatio:0.45, weakNote:"[단서 반응: 봉인비 해독] 부적 이음새가 오른쪽 옆구리에서 떨린다!" },
+        { id:"dark_talisman", name:"검은 부적", hpTriggers:[0.70], everyTurns:5, text:"청동빛 가슴팍에서 수십 장의 부적이 솟아나 검은 잿가루를 흩뿌린다!",
+          dmgMult:1.8, taintGain:25, healBlockTurns:2, canBreak:false, weakNote:"부적이 흩날리는 중앙 대신 외곽으로 비껴가라!" },
+        { id:"break_array", name:"파쇄진", belowHp:0.40, everyTurns:4, text:"발밑 음기가 소용돌이치며 역류한 정파 진기를 사방으로 뿜어낸다!",
+          dmgMult:2.6, taintGain:8, gaugeLoss:45, breakReq:110, canBreak:true, stunOnBreak:true, weakNote:"발밑의 음기가 교차하는 맥을 강공으로 쳐라!" }
+      ]
+    },
+    boss_inner_demon_evil: {
+      name:"혈영 심마", tier:4, hp:340000, atk:3100, exp:320000, silver:16000,
+      isBoss:true, isStoryBoss:true, isInnerDemon:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"qi",
+      ultName:"혈독 폭주", ultChance:0.0, taintPerTurn:8, weakClue:"clue_sect_seal", drops:[],
+      telegraphs:[
+        { id:"dantian_strike", name:"단전 역습", everyTurns:4, text:"상대가 숨을 깊이 들이마셔 거꾸로 흐르는 진기를 심맥에 모은다!",
+          dmgMult:2.6, gaugeLoss:30, breakReq:95, canBreak:true, weakNote:"숨을 멈추는 순간이 바로 빈틈이다." },
+        { id:"blood_rage", name:"혈독 폭주", hpTriggers:[0.70, 0.30], text:"당신의 입가를 닮은 그림자가 붉은 핏물을 토하며 광기를 폭발시킨다!",
+          dmgMult:3.0, taintGain:22, breakReq:90, canBreak:true, selfDmgOnBreak:18000, weakNote:"광기가 솟는 심장을 강공으로 찔러라!" },
+        { id:"taint_burn", name:"내상 전염", belowHp:0.50, everyTurns:3, text:"저잣거리 노인의 웃음소리가 귓전에 울리며 피부 밑 검은 핏줄이 끓는다!",
+          dmgMult:1.8, taintScaleDmg:180, cleanseOnDodge:15, canBreak:false, weakNote:"신법으로 흘려내면 탁기가 15만큼 소각된다!" }
+      ]
+    },
+    boss_inner_demon_ortho: {
+      name:"백의 집행자", tier:4, hp:380000, atk:2700, exp:320000, silver:16000,
+      isBoss:true, isStoryBoss:true, isInnerDemon:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"sword",
+      ultName:"입막음의 일격", ultChance:0.0, taintPerTurn:2, weakClue:"clue_sect_seal", drops:[],
+      telegraphs:[
+        { id:"dantian_strike", name:"단전 역습", everyTurns:4, text:"상대가 숨을 깊이 들이마셔 거꾸로 흐르는 진기를 심맥에 모은다!",
+          dmgMult:2.5, gaugeLoss:30, breakReq:95, canBreak:true, weakNote:"검끝이 미세하게 떨린다." },
+        { id:"sword_array", name:"정파 검진", hpTriggers:[0.75, 0.35], text:"백의 집행자가 소매를 젖혀 일곱 갈래의 청명한 검기를 세운다!",
+          dmgMult:2.2, grantShieldRatio:0.12, breakReq:105, canBreak:true, stunOnBreak:true, weakNote:"중앙의 제사검을 부수면 검진이 무너진다!" },
+        { id:"silent_kill", name:"입막음의 일격", belowHp:0.45, everyTurns:4, text:"“네가 본 것은 없다.” 흰 칼날이 흔적도 없이 목울대를 겨눈다!",
+          dmgMult:3.2, sealTurns:1, canBreak:false, weakNote:"파쇄 불가! 오직 신법으로 흘려내라!" }
+      ]
+    },
+    boss_hwagyeong_gatekeeper: {
+      name:"청운 대장로", tier:5, hp:2400000, atk:14500, exp:1800000, silver:65000,
+      isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"sword",
+      ultName:"청운 봉인검", ultChance:0.0, taintPerTurn:4, weakClue:"clue_sect_seal", auxClue:"clue_pawnshop_herb",
+      shieldTriggers:[0.60, 0.30], shieldRatio:0.11,
+      drops:[
+        { item:"청심환(극)", chance:1.0 },
+        { item:"무문청운검", chance:0.22 },
+        { item:"칠성옥류도포", chance:0.24 },
+        { item:"태허답운화", chance:0.12 },
+        { item:"청운파갑호완", chance:0.26 },
+        { item:"칠성금부요대", chance:0.26 }
+      ],
+      telegraphs:[
+        { id:"seal_sword", name:"청운 봉인검", everyTurns:3, text:"백발을 휘날린 대장로가 정파 칠성검을 거꾸로 쥐며 심맥을 겨눈다!",
+          dmgMult:3.1, taintGain:2, breakReq:140, canBreak:true, shieldCutRatio:0.40, weakNote:"역수 검법의 손목 꺾임이 보인다!" },
+        { id:"hidden_incense", name:"은폐의 향로", hpTriggers:[0.60, 0.25], text:"소매 끝에서 달콤한 백단향과 함께 전당포의 쓴 약내가 짙게 퍼진다!",
+          dmgMult:1.9, taintGain:24, gaugeLoss:40, canBreak:false, weakNote:"[단서 반응: 약재 장부] 오염원은 동쪽 향로다!" },
+        { id:"gold_talisman_cage", name:"만천 금부진", belowHp:0.45, everyTurns:4, text:"바닥의 청석 아래서 수백 장의 붉은 금부가 솟아나 사방을 잠근다!",
+          dmgMult:2.8, sealTurns:1, breakReq:175, canBreak:true, stunOnBreak:true, defDrop:0.15, weakNote:"모서리 금부 세 장이 약점이다!" }
+      ]
+    }
+  });
+
+  // 2) 기존 최종 보스(천겁 마존) 1·2페이즈 전조 및 신규 전설 드랍 장착
+  if (MURIM.MONSTERS.boss) {
+    const b = MURIM.MONSTERS.boss;
+    b.weakClue = "clue_demon_echo";
+    b.taintPerTurn = 6;
+    b.shieldTriggers = [0.50];
+    b.shieldRatio = 0.08;
+    b.drops = [
+      { item:"천겁을가른검", chance:0.22 },
+      { item:"무극도의", chance:0.22 },
+      { item:"태초혼원지환", chance:0.18 },
+      { item:"천겁신검", chance:0.18 },
+      { item:"태초혼원단", chance:0.35 },
+      { item:"청심환(극)", chance:0.65 },
+      { item:"생사멸갑권비급", chance:0.20 },
+      { item:"독고구검비급", chance:0.20 },
+      { item:"강룡십팔장비급", chance:0.20 },
+      { item:"능파미보비급", chance:0.18 }
+    ];
+    b.telegraphs = [
+      // 1페이즈
+      { id:"karma_chain", phase:1, name:"업화 추락", everyTurns:3, text:"찢긴 사슬 수십 가닥이 먹구름을 가르며 붉은 쇳덩이처럼 쏟아진다!",
+        dmgMult:2.8, breakReq:190, canBreak:true, shieldCutRatio:0.40, weakNote:"사슬이 엮인 매듭을 노려라!" },
+      { id:"reverse_sect", phase:1, name:"역류한 정파진", hpTriggers:[0.65, 0.30], text:"마존의 등 뒤에서 명문 정파의 검기가 거꾸로 솟아오르며 탁기를 뿜는다!",
+        dmgMult:1.8, taintGain:30, healBlockTurns:2, canBreak:false, weakNote:"[단서 반응: 청동 봉인패] 균열은 봉인된 인장 쪽이다!" },
+      { id:"thunder_bind", phase:1, name:"천겁의 구속", belowHp:0.45, everyTurns:4, text:"하늘이 갈라진 틈으로 청백색 번개가 단전의 기혈을 휘감는다!",
+        dmgMult:2.5, gaugeLoss:60, breakReq:230, canBreak:true, stunOnBreak:true, weakNote:"번개 줄기를 쳐서 기혈을 끊어라!" },
+      // 2페이즈
+      { id:"heaven_bolt", phase:2, name:"천벌 낙뢰", everyTurns:3, text:"마존이 정파의 깨진 패를 밟아 부수자, 정수리 위로 새하얀 천벌이 고인다!",
+        dmgMult:3.3, taintGain:15, breakReq:220, canBreak:true, stopReflectTurns:2, weakNote:"간파 시 천겁 반사가 2턴 동안 멈춘다!" },
+      { id:"karma_reap", phase:2, name:"업보 회수", hpTriggers:[0.70, 0.35], text:"“네가 삼킨 것도, 네가 덮은 것도 모두 여기 있다!” 탁한 기운이 온몸의 핏줄을 역으로 잡아당긴다!",
+        dmgMult:2.0, taintScaleDmg:2800, cleanseOnDodge:20, canBreak:false, weakNote:"신법으로 흘리거나 청심환(극)으로 탁기를 먼저 씻어라!" },
+      { id:"void_palm", phase:2, name:"무극 파멸장", belowHp:0.35, everyTurns:4, text:"하늘과 땅의 기운이 마존의 손바닥 한 점으로 빨려 들어간다!",
+        dmgMult:3.0, gaugeLoss:100, sealTurns:1, breakReq:270, canBreak:true, stunOnBreak:true, defDrop:0.06, weakNote:"[6단서 공명] 손바닥 중앙의 진기 매듭이 보인다!" }
+    ];
+  }
+
+  // 기존 고대 강시왕에도 가벼운 전조 2종 부여
+  if (MURIM.MONSTERS.jiangshi_king) {
+    MURIM.MONSTERS.jiangshi_king.taintPerTurn = 5;
+    MURIM.MONSTERS.jiangshi_king.telegraphs = [
+      { id:"tomb_quake", name:"황릉 멸세진", everyTurns:4, text:"고대 강시왕이 황릉 바닥을 내려치며 검은 진동을 터뜨린다!",
+        dmgMult:2.8, taintGain:18, breakReq:200, canBreak:true, weakNote:"도약 직전 왼쪽 발이 무겁다." },
+      { id:"king_roar", name:"시왕 포효", belowHp:0.50, everyTurns:5, text:"수천 년 묵은 시기가 터져 나오며 숨을 틀어막는다!",
+        dmgMult:2.1, gaugeLoss:40, canBreak:false, weakNote:"신법으로 옆으로 빠져라!" }
+    ];
+  }
+
+  // 3) 기존 몹 드랍표에 신규 8슬롯 장비·권법 비급 추가 (선 득템 구조와 자연 연결)
+  const EXTRA_DROPS = {
+    bandit:       [{ item:"가죽호완", chance:0.06 }, { item:"삼짚보법화", chance:0.06 }, { item:"삼베요대", chance:0.05 }],
+    street_thug:  [{ item:"저잣거리청옥패", chance:0.04 }, { item:"철산고비급", chance:0.035 }],
+    forest_boar:  [{ item:"녹슨구리지환", chance:0.035 }, { item:"삼베요대", chance:0.05 }],
+    rogue:        [{ item:"저잣거리청옥패", chance:0.045 }, { item:"철산고비급", chance:0.04 }],
+    fort_scout:   [{ item:"녹슨구리지환", chance:0.04 }, { item:"노끈봉인요대", chance:0.035 }],
+    jiangshi_white:[{ item:"낡은삼베호부", chance:0.05 }, { item:"노끈봉인요대", chance:0.04 }],
+    jiangshi_human:[{ item:"청동쇠말뚝", chance:0.045 }, { item:"백골야행관", chance:0.04 }, { item:"청심환(하)", chance:0.18 }],
+    jiangshi_bronze:[{ item:"유영흑포화", chance:0.035 }, { item:"음기응축지환", chance:0.04 }],
+    jiangshi_iron:[{ item:"청운파갑호완", chance:0.035 }, { item:"파계옥관", chance:0.04 }],
+    jiangshi_silver:[{ item:"칠성금부요대", chance:0.035 }, { item:"청심환(상)", chance:0.14 }],
+    jiangshi_blood:[{ item:"생사반전완갑", chance:0.03 }, { item:"황천망혼옥", chance:0.035 }],
+    jiangshi_gold:[{ item:"음양윤회지환", chance:0.03 }, { item:"생사멸갑권비급", chance:0.04 }],
+    jiangshi_heaven:[{ item:"천겁을가른검", chance:0.03 }, { item:"무극도의", chance:0.03 }, { item:"청심환(극)", chance:0.16 }],
+    cliff_guard:  [{ item:"청운파갑호완", chance:0.035 }, { item:"파계옥관", chance:0.04 }],
+    swordman:     [{ item:"칠성금부요대", chance:0.04 }, { item:"무문청운검", chance:0.025 }],
+    blood_monk:   [{ item:"황천망혼옥", chance:0.03 }, { item:"생사멸갑권비급", chance:0.035 }],
+    abyss_general:[{ item:"생사반전완갑", chance:0.03 }, { item:"음양윤회지환", chance:0.03 }, { item:"청심환(극)", chance:0.14 }],
+    bandit_r5:    [{ item:"청동쇠말뚝", chance:0.04 }, { item:"노끈봉인요대", chance:0.04 }],
+    sichuan_r5:   [{ item:"백골야행관", chance:0.035 }, { item:"유영흑포화", chance:0.03 }],
+    shaolin_r5:   [{ item:"파계옥관", chance:0.04 }, { item:"청운파갑호완", chance:0.03 }],
+    cliff_r6:     [{ item:"칠성금부요대", chance:0.035 }, { item:"태허답운화", chance:0.02 }],
+    ice_r6:       [{ item:"황천망혼옥", chance:0.03 }, { item:"생사반전완갑", chance:0.025 }],
+    demon_r7:     [{ item:"음양윤회지환", chance:0.03 }, { item:"태초혼원지환", chance:0.02 }, { item:"생사멸갑권비급", chance:0.04 }]
+  };
+  for (const [mid, arr] of Object.entries(EXTRA_DROPS)) {
+    const m = MURIM.MONSTERS[mid];
+    if (!m) continue;
+    m.drops = Array.isArray(m.drops) ? [...m.drops] : [];
+    for (const d of arr) {
+      if (!m.drops.some((x) => x.item === d.item)) m.drops.push(d);
+    }
+  }
+
+  // 4) 보스 핵심 장비 천장(Pity) 테이블 (3~4회 격파 시 확정)
+  MURIM.BOSS_PITY_DROPS = {
+    boss_ingangsi_chief:       { limit:3, items:["청동쇠말뚝", "낡은삼베호부", "노끈봉인요대"] },
+    boss_cheongangsi:          { limit:4, items:["파부장검", "한철음양호심경", "혈옥진기패"] },
+    boss_hwagyeong_gatekeeper: { limit:4, items:["무문청운검", "칠성옥류도포", "태허답운화"] },
+    boss:                      { limit:3, items:["천겁을가른검", "무극도의", "태초혼원지환"] }
+  };
+
+  // 5) 권역별 기운(qiType) 및 턴/웨이브당 탁기 누적치(taintRate)
+  MURIM.REGION_ENV = {
+    luoyang:  { qiType:"평정", taintRate:0 },
+    jianghu:  { qiType:"평정", taintRate:0 },
+    huashan:  { qiType:"정기", taintRate:0 },
+    shaolin:  { qiType:"정기", taintRate:0 },
+    sichuan:  { qiType:"음독", taintRate:2 },
+    tomb:     { qiType:"음기", taintRate:3 },
+    northsea: { qiType:"극음", taintRate:2 },
+    dungeon:  { qiType:"혼탁", taintRate:4 },
+    abyss:    { qiType:"천겁 혼돈", taintRate:3 }
+  };
+
+  // 6) 단서 획득 후 변화하는 조건부 방 묘사 (2줄 법칙)
+  MURIM.ROOM_COND_DESC = {
+    ly_pawn: {
+      flag:"clue_pawnshop_herb",
+      text:"진열대 아래 놓인 약봉지에서 지하 무덤에서 맡던 것과 똑같은 쓴 약내가 배어 나온다. 전당포 뒷방의 장부는 어딘가 지워진 자국이 많다."
+    },
+    tm_f1: {
+      flag:"clue_tomb_talisman",
+      text:"관 뚜껑 안쪽에 손톱 자국이 겹겹이 패어 있다. 찢긴 부적 틈에서 놀랍게도 정파 도가의 향 냄새가 밴다."
+    },
+    tm_f2: {
+      flag:"clue_tomb_stele",
+      text:"부서진 봉인비의 글귀가 머릿속에 맴돈다. 되살아난 강시들은 마귀가 아니라, 봉인을 위해 희생된 옛 정파 고수들이었다."
+    },
+    ab_trib: {
+      flag:"clue_demon_echo",
+      text:"먹구름 속에서 수백 개의 정파 명패가 부서지는 소리가 들린다. 천겁 마존은 누군가 미뤄 둔 업보가 뭉쳐 태어난 형상이다."
+    }
+  };
+
+  // 7) 6개 복선 체인 메타데이터 (강호 수첩 탭 연동)
+  MURIM.STORY_CLUES = [
+    { id:"clue_pawnshop_herb", title:"전당포 약재 장부", where:"회춘당 전당포 ('뒤져')", effect:"인강시 우두머리 [부패의 독무] 약화 · 청운 대장로 오염원 노출" },
+    { id:"choice_oldman_pill", title:"수상한 노인의 환약", where:"낙양 저잣거리 1 ('수상한노인')", effect:"초절정 심마전 보스·비전 무공·엔딩 방향 2분기" },
+    { id:"clue_tomb_talisman", title:"찢긴 정파 부적", where:"지하 무덤 1층 ('인강시 우두머리')", effect:"천강시 보조 약점 · 봉인각 보호막 절반 약화" },
+    { id:"clue_tomb_stele",    title:"지하 봉인비 탁본", where:"지하 무덤 2층 ('뒤져')", effect:"혈부 천강시 보호막 50% 감소 · 방어 하락 · 옆구리 약점 표시" },
+    { id:"clue_sect_seal",     title:"청동 봉인패", where:"지하 무덤 2층 ('혈부 천강시')", effect:"심마전·청운 대장로 약화 · 봉인각 서고 열람 근거" },
+    { id:"clue_demon_echo",    title:"심마의 잔향", where:"절정→초절정 돌파 심마전 승리", effect:"천겁 마존 2페이즈 방어 하락 · 6단서 공명 해금" }
+  ];
+
+  // 8) 엔딩 4분기 정의 (위에서 아래 순서로 판정)
+  MURIM.ENDINGS = [
+    { id:"enlighten", name:"해탈 (진 엔딩)", title:"자연경 · 업보를 씻은 자",
+      desc:"순수한 진기로 정파의 업보와 천겁의 뿌리를 함께 씻어 내렸다. 먹구름이 걷히고 낙양 위로 첫 새벽빛이 내려앉는다." },
+    { id:"inherit",   name:"승계 (패도 엔딩)", title:"천겁의 새 주인",
+      desc:"마존의 힘을 온전히 삼키고 붉은 하늘을 등졌다. 이제 강호는 정파가 아니라 당신의 숨결 아래 떨게 된다." },
+    { id:"seal",      name:"봉인 (정도 엔딩)", title:"고독한 봉인주",
+      desc:"무너진 천겁대 위에 홀로 가부좌를 틀어 다음 백 년을 버틸 새 봉인이 되었다. 세상은 평온하나 이름은 곧 잊혀 간다." },
+    { id:"destroy",   name:"파괴 (일반 엔딩)", title:"천겁을 부순 자",
+      desc:"천겁 마존은 꺾였으나 정파가 덮어 둔 원인은 여전히 지하에 남아, 먼 훗날 또 다른 뇌운을 예고한다." }
+  ];
+
+  // 9) 강호안내서(GUIDE) v10.0 갱신 (24종 무공 + 신규 명령어 + 최신 이력)
+  if (MURIM.GUIDE) {
+    MURIM.GUIDE.skills = [
+      ...MURIM.GUIDE.skills,
+      { name:"철산고",     side:"공용", grade:"중급 권법 · 1~12성", desc:"어깨로 들이받아 내상을 쌓고 전조를 저지하는 중급 권법. (12성: 다수전 전체 방어 하락)" },
+      { name:"생사멸갑권", side:"극의", grade:"신공 권법 · 1~12성", desc:"최상위 파쇄력·저체력 폭딜 신공. (12성: 치명 피해 1회 버팀)" },
+      { name:"혈염천마결", side:"패도", grade:"분기 비전 · 1~12성", desc:"수상한 노인의 환약을 삼킨 뒤 심마전 승리 시 해금. 탁기 50+ 방어 무시!" },
+      { name:"청명태허결", side:"정도", grade:"분기 비전 · 1~12성", desc:"환약을 신고하고 심마전 승리 시 해금. 탁기 30 이하 시 전조 자동 정화!" }
+    ];
+    MURIM.GUIDE.commands.unshift(
+      { name:"12성 대성 · 무학심득 · 도감", usage:"무공 탭 → [승급] / [심득 대체]", desc:"10성 이후 11·12성 대성으로 승급해 변이·오의를 해금합니다. 12성 완료 무공서는 자동으로 무학심득으로 환원됩니다." },
+      { name:"8슬롯 장비 · 강화 · 분해 · 자동분해", usage:"강화 <장비>, 분해 <장비>, 자동분해 켬/끔", desc:"무기·갑옷·투구·호완·신발·요대·옥패·지환 8슬롯 체계. 지난 경지 일반/고급 장비는 자동 분해되어 정련석으로 환원됩니다." },
+      { name:"전조 3택 (신법 · 강공 · 운기)", usage:"전조 예고 시 버튼 클릭 (수동 +25%p)", desc:"보스가 전조를 띄우면 신법(간파→허점), 강공(파쇄→경직), 운기(주천 충전)로 대응하세요." },
+      { name:"6플래그 강호 수첩 & 4엔딩", usage:"수첩", desc:"전당포 약재, 노인의 환약, 무덤 부적·봉인비·봉인패, 심마의 잔향 6개를 모아 천겁 마존 2페이즈의 진실을 여세요." }
+    );
+    MURIM.GUIDE.events.unshift({
+      name:"v10.0 대개편 (12성 대성 · 8슬롯 파밍 · 전조 전투 · 6플래그 서사)",
+      meta:"24종 무공 · 톱니바퀴 EXP · 2A 자동분해 · 3A 세이브 이관 · 4엔딩",
+      desc:"9단계 경지 톱니바퀴 EXP 곡선(주천 저장고), 8슬롯 장비·5등급·접두사·4세트·선 득템·목표 핀·정련석 강화, 24종 무공 12성 대성·무학심득·도감, 전조 3택·내상/허점/주천/탁기/살기 전투, 6플래그·엔딩 4분기를 전면 적용했습니다."
+    });
+  }
+})();

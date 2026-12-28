@@ -5,6 +5,27 @@
     MONSTERS, REGION_SPAWN_RULES, ROOMS, QUICK_DESTS, GUIDE, SKILLS,
     ITEMS, SHOP_LIST, SLOT_NAMES, expToNextLevel
   } = M;
+  const SCHEMA_VERSION = M.SCHEMA_VERSION || 10;
+  const LEGACY_SAVE_KEYS = M.LEGACY_SAVE_KEYS || [LEGACY_SAVE_KEY].filter(Boolean);
+  const SLOT_ORDER = M.SLOT_ORDER || ["weapon", "armor", "helm", "bracer", "boots", "belt", "pendant", "ring"];
+  const LEGACY_SLOT_MAP = M.LEGACY_SLOT_MAP || { acc:"pendant" };
+  const MAX_SKILL_STAR = M.MAX_SKILL_STAR || 12;
+  const GRADE_SHARD_VALUE = M.GRADE_SHARD_VALUE || { "입문":1, "중급":2, "상급":5, "절기":12, "신공":25 };
+  const STAR_UP_REQ = M.STAR_UP_REQ || {};
+  const SHARD_EXCHANGE_COST = M.SHARD_EXCHANGE_COST || { "입문":4, "중급":6, "상급":10, "절기":16, "신공":24, refineStone:3 };
+  const CODEX_BONUS = M.CODEX_BONUS || {};
+  const ITEM_GRADES = M.ITEM_GRADES || { common:{ label:"일반", mult:1, affixes:0, color:"#9ca3af", stone:1, autoSalvage:true } };
+  const ITEM_PREFIXES = M.ITEM_PREFIXES || [];
+  const ITEM_SETS = M.ITEM_SETS || {};
+  const SALVAGE_RULES = M.SALVAGE_RULES || { autoSalvageEquipDefault:true, autoSalvage12StarDefault:true, realmLagThreshold:1, maxGearBag:120 };
+  const REFINE_CONFIG = M.REFINE_CONFIG || { maxLevel:10, statPerLevel:0.08, stoneCost:(lv)=>2+lv*2 };
+  const SKILL_BOOK_MAP = M.SKILL_BOOK_MAP || {};
+  const BOSS_PITY_DROPS = M.BOSS_PITY_DROPS || {};
+  const REGION_ENV = M.REGION_ENV || {};
+  const ROOM_COND_DESC = M.ROOM_COND_DESC || {};
+  const STORY_CLUES = M.STORY_CLUES || [];
+  const ENDINGS = M.ENDINGS || [];
+  const getRealmSubStage = M.getRealmSubStage || (() => "초기");
   const NPCS = M.NPCS || {};
   const QUESTS = M.QUESTS || {};
   const SEARCH_SPOTS = M.SEARCH_SPOTS || {};
@@ -160,16 +181,34 @@
     return (realmId - mobTier) <= 0 || !!m.isBoss || realmId >= 6;
   }
 
+  function emptyEquipSlots() {
+    const o = {};
+    for (const sl of SLOT_ORDER) o[sl] = null;
+    return o;
+  }
+
   function defaultSkills() {
     const o = {};
     for (const [id, sk] of Object.entries(SKILLS)) {
-      o[id] = { unlocked: !!sk.unlockedByDefault, star:1, mastery:0, formCursor:0 };
+      o[id] = { unlocked: !!sk.unlockedByDefault, star:1, mastery:0, formCursor:0, scrolls10Plus:0 };
     }
     return o;
   }
 
+  function defaultStoryFlags() {
+    return {
+      clue_pawnshop_herb: false,
+      choice_oldman_pill: null,
+      clue_tomb_talisman: false,
+      clue_tomb_stele: false,
+      clue_sect_seal: false,
+      clue_demon_echo: false
+    };
+  }
+
   function defaultState() {
     return {
+      schemaVersion: SCHEMA_VERSION,
       version: APP_VERSION,
       roomId: "ly_inn",
       visitedRooms: ["ly_inn"],
@@ -178,6 +217,7 @@
       level: 1,
       realmId: 0,
       exp: 0,
+      expBank: 0,
       naegi: 0,
       hp: REALMS[0].maxHp,
       mp: REALMS[0].maxMp,
@@ -190,43 +230,137 @@
       activeQinggongId: "chosangbi",
       autoHunt: false,
       autoPotionPct: 40,
+      autoSalvageEquip: !!SALVAGE_RULES.autoSalvageEquipDefault,
+      autoSalvage12Star: !!SALVAGE_RULES.autoSalvage12StarDefault,
       fsm: "IDLE",
-      equip: { weapon:null, armor:null, helm:null, boots:null, acc:null },
-      inventory: { 금창약:3, 청심단:1 },
+      equip: emptyEquipSlots(),
+      gearBag: [],
+      nextUid: 1,
+      pinnedGearUid: null,
+      inventory: { 금창약:3, 청심단:1, 정련석:0, 무학심득:0 },
       kills: {},
       flags: {},
+      storyFlags: defaultStoryFlags(),
+      clueLog: [],
+      endings: [],
+      activeTitle: "",
+      demonPassive: null,
+      pityCounts: {},
+      evolveTasks: { comboHit:0, counter:0, bossHit:0 },
+      taint: 0,
+      jucheonGauge: 0,
+      bloodlust: 0,
       quests: {},
       searched: {},
       skills: defaultSkills()
     };
   }
 
+  function makeGearUid(st) {
+    const id = `g_${st.nextUid || 1}`;
+    st.nextUid = (st.nextUid || 1) + 1;
+    return id;
+  }
+
+  function normalizeGearInst(raw, st) {
+    if (!raw || typeof raw !== "object" || !ITEMS[raw.name] || ITEMS[raw.name].type !== "equip") return null;
+    const it = ITEMS[raw.name];
+    const grade = ITEM_GRADES[raw.grade] ? raw.grade : (it.grade || "common");
+    const prefixId = raw.prefixId && ITEM_PREFIXES.some((p) => p.id === raw.prefixId) ? raw.prefixId : null;
+    const refine = Math.max(0, Math.min(REFINE_CONFIG.maxLevel, Math.floor(Number(raw.refine) || 0)));
+    const uid = typeof raw.uid === "string" && raw.uid ? raw.uid : makeGearUid(st);
+    return { uid, name: raw.name, grade, prefixId, refine };
+  }
+
+  function getItemSlot(name) {
+    const it = ITEMS[name];
+    if (!it || it.type !== "equip") return null;
+    const rawSlot = it.slot || "pendant";
+    return SLOT_ORDER.includes(rawSlot) ? rawSlot : (LEGACY_SLOT_MAP[rawSlot] || "pendant");
+  }
+
   function mergeSave(raw) {
     const d = defaultState();
     const p = raw && typeof raw === "object" ? raw : {};
+    const isLegacy = !p.schemaVersion || Number(p.schemaVersion) < SCHEMA_VERSION;
+
     const sk = defaultSkills();
     for (const id of Object.keys(SKILLS)) {
       if (p.skills?.[id]) {
         sk[id] = {
           unlocked: p.skills[id].unlocked !== undefined ? !!p.skills[id].unlocked : !!SKILLS[id].unlockedByDefault,
-          star: Math.max(1, Math.min(10, Number(p.skills[id].star) || 1)),
+          star: Math.max(1, Math.min(MAX_SKILL_STAR, Number(p.skills[id].star) || 1)),
           mastery: Math.max(0, Number(p.skills[id].mastery) || 0),
-          formCursor: Math.max(0, Number(p.skills[id].formCursor) || 0)
+          formCursor: Math.max(0, Number(p.skills[id].formCursor) || 0),
+          scrolls10Plus: Math.max(0, Math.floor(Number(p.skills[id].scrolls10Plus) || 0))
         };
       }
     }
+
     const inv = {};
     const srcInv = p.inventory || p.bag || d.inventory;
-    for (const [k, v] of Object.entries(srcInv)) {
-      if (ITEMS[k] && Number(v) > 0) inv[k] = Math.floor(Number(v));
-    }
-    const equip = { weapon:null, armor:null, helm:null, boots:null, acc:null };
-    if (p.equip && typeof p.equip === "object") {
-      for (const slot of Object.keys(equip)) {
-        const name = p.equip[slot];
-        if (name && ITEMS[name] && ITEMS[name].slot === slot) equip[slot] = name;
+    const legacyEquipQueue = [];
+    for (const [k, v] of Object.entries(srcInv || {})) {
+      const qty = Math.floor(Number(v) || 0);
+      if (!ITEMS[k] || qty <= 0) continue;
+      if (ITEMS[k].type === "equip") {
+        // 구버전 세이브의 인벤토리 장비는 gearBag 인스턴스로 자동 이관
+        for (let i = 0; i < Math.min(qty, 10); i++) legacyEquipQueue.push(k);
+      } else {
+        inv[k] = qty;
       }
     }
+    if (inv["정련석"] === undefined) inv["정련석"] = 0;
+    if (inv["무학심득"] === undefined) inv["무학심득"] = 0;
+
+    let nextUid = Math.max(1, Math.floor(Number(p.nextUid) || 1));
+    const tempMeta = { nextUid };
+    const gearBag = [];
+    const seenUids = new Set();
+
+    if (Array.isArray(p.gearBag)) {
+      for (const g of p.gearBag) {
+        const inst = normalizeGearInst(g, tempMeta);
+        if (inst && !seenUids.has(inst.uid)) {
+          seenUids.add(inst.uid);
+          gearBag.push(inst);
+        }
+      }
+    }
+
+    const equip = emptyEquipSlots();
+    if (p.equip && typeof p.equip === "object") {
+      for (const [rawSlot, val] of Object.entries(p.equip)) {
+        if (!val) continue;
+        if (typeof val === "string" && gearBag.some((g) => g.uid === val)) {
+          const g = gearBag.find((x) => x.uid === val);
+          const targetSlot = getItemSlot(g.name);
+          if (targetSlot) equip[targetSlot] = g.uid;
+        } else if (typeof val === "string" && ITEMS[val]?.type === "equip") {
+          // 3A 구버전 세이브(문자열 장비명) → gearBag 인스턴스 자동 생성 + acc→bracer/pendant 이관
+          const targetSlot = getItemSlot(val);
+          if (!targetSlot) continue;
+          const inst = normalizeGearInst({ name: val, grade: ITEMS[val].grade || "common", prefixId:null, refine:0 }, tempMeta);
+          if (inst) {
+            seenUids.add(inst.uid);
+            gearBag.push(inst);
+            equip[targetSlot] = inst.uid;
+          }
+        }
+      }
+    }
+
+    // 구버전 인벤토리 장비 자동 이관 (인벤토리 상한 초과분은 정련석으로 환원)
+    for (const eqName of legacyEquipQueue) {
+      if (gearBag.length < (SALVAGE_RULES.maxGearBag || 120)) {
+        const inst = normalizeGearInst({ name: eqName, grade: ITEMS[eqName].grade || "common", prefixId:null, refine:0 }, tempMeta);
+        if (inst) { seenUids.add(inst.uid); gearBag.push(inst); }
+      } else {
+        const stAdd = ITEM_GRADES[ITEMS[eqName].grade || "common"]?.stone || 1;
+        inv["정련석"] = (inv["정련석"] || 0) + stAdd;
+      }
+    }
+
     const roomId = ROOMS[p.roomId] ? p.roomId : d.roomId;
     const realmId = Math.max(0, Math.min(REALMS.length - 1, Number(p.realmId) || 0));
     const autoSkillId = p.autoSkillId === "none" || (SKILLS[p.autoSkillId] && sk[p.autoSkillId]?.unlocked && SKILLS[p.autoSkillId].type !== "heal" && SKILLS[p.autoSkillId].type !== "qinggong") ? p.autoSkillId : "samjae_sword";
@@ -238,13 +372,18 @@
     }
     const autoPotionPct = p.autoPotionPct === undefined ? 40 : Math.max(0, Math.min(80, Math.round(Number(p.autoPotionPct) || 0)));
 
+    const sf = { ...defaultStoryFlags(), ...(p.storyFlags && typeof p.storyFlags === "object" ? p.storyFlags : {}) };
+    const pinnedGearUid = p.pinnedGearUid && gearBag.some((g) => g.uid === p.pinnedGearUid) ? p.pinnedGearUid : null;
+
     const merged = {
       ...d,
+      schemaVersion: SCHEMA_VERSION,
       version: APP_VERSION,
       roomId,
-      level: Math.max(1, Math.floor(Number(p.level) || (REALMS[realmId]?.reqLv || 1))),
+      level: Math.max(1, Math.min(10000, Math.floor(Number(p.level) || (REALMS[realmId]?.reqLv || 1)))),
       realmId,
       exp: Math.max(0, Number(p.exp) || 0),
+      expBank: Math.max(0, Number(p.expBank) || 0),
       naegi: Math.max(0, Math.floor(Number(p.naegi) || 0)),
       permHp: Math.max(0, Number(p.permHp) || 0),
       permMp: Math.max(0, Number(p.permMp) || 0),
@@ -255,18 +394,38 @@
       activeQinggongId,
       autoHunt: false,
       autoPotionPct,
+      autoSalvageEquip: p.autoSalvageEquip !== undefined ? !!p.autoSalvageEquip : !!SALVAGE_RULES.autoSalvageEquipDefault,
+      autoSalvage12Star: p.autoSalvage12Star !== undefined ? !!p.autoSalvage12Star : !!SALVAGE_RULES.autoSalvage12StarDefault,
       fsm: "IDLE",
       sect: SECTS[p.sect] ? p.sect : "none",
       visitedRooms: Array.isArray(p.visitedRooms) && p.visitedRooms.length ? p.visitedRooms.filter((id) => ROOMS[id]) : [roomId],
       visitedEdges: Array.isArray(p.visitedEdges) ? p.visitedEdges.filter((k) => typeof k === "string" && k.includes("--")) : [],
       equip,
+      gearBag,
+      nextUid: tempMeta.nextUid,
+      pinnedGearUid,
       inventory: inv,
-      kills: p.kills && typeof p.kills === "object" ? p.kills : {},
+      kills: p.kills && typeof p.kills === "object" ? { ...p.kills } : {},
       flags: p.flags && typeof p.flags === "object" ? { ...p.flags } : {},
+      storyFlags: sf,
+      clueLog: Array.isArray(p.clueLog) ? p.clueLog.slice(-40) : [],
+      endings: Array.isArray(p.endings) ? [...new Set(p.endings)] : [],
+      activeTitle: typeof p.activeTitle === "string" ? p.activeTitle : "",
+      demonPassive: p.demonPassive === "evil" || p.demonPassive === "ortho" ? p.demonPassive : null,
+      pityCounts: p.pityCounts && typeof p.pityCounts === "object" ? { ...p.pityCounts } : {},
+      evolveTasks: {
+        comboHit: Math.max(0, Math.floor(Number(p.evolveTasks?.comboHit) || 0)),
+        counter: Math.max(0, Math.floor(Number(p.evolveTasks?.counter) || 0)),
+        bossHit: Math.max(0, Math.floor(Number(p.evolveTasks?.bossHit) || 0))
+      },
+      taint: Math.max(0, Math.min(100, Math.round(Number(p.taint) || 0))),
+      jucheonGauge: Math.max(0, Math.min(100, Math.round(Number(p.jucheonGauge) || 0))),
+      bloodlust: Math.max(0, Math.min(15, Math.round(Number(p.bloodlust) || 0))),
       quests: p.quests && typeof p.quests === "object" ? { ...p.quests } : {},
       searched: p.searched && typeof p.searched === "object" ? { ...p.searched } : {},
       skills: sk
     };
+    if (isLegacy) merged._migratedFrom = p.version || "v9";
     const stats = calcStats(merged);
     merged.hp = Math.max(1, Math.min(stats.maxHp, Number(p.hp) ?? stats.maxHp));
     merged.mp = Math.max(0, Math.min(stats.maxMp, Number(p.mp) ?? stats.maxMp));
@@ -295,6 +454,113 @@
     };
   }
 
+  function getGearByUid(st, uid) {
+    if (!uid || !st?.gearBag) return null;
+    return st.gearBag.find((g) => g.uid === uid) || null;
+  }
+
+  function getPrefixObj(prefixId) {
+    if (!prefixId) return null;
+    return ITEM_PREFIXES.find((p) => p.id === prefixId) || null;
+  }
+
+  function getGearDisplayName(inst) {
+    if (!inst) return "";
+    const px = getPrefixObj(inst.prefixId);
+    const refTxt = inst.refine > 0 ? ` +${inst.refine}` : "";
+    return `${px ? `${px.name} ` : ""}${inst.name}${refTxt}`;
+  }
+
+  function calcGearStats(inst) {
+    const empty = { atk:0, def:0, maxHp:0, maxMp:0, dodge:0, breakPower:0, detonatePct:0, taintResist:0, jucheonMult:0, counterBonus:0, expBonus:0, dropBonus:0, waveHaste:0, sealResist:0, lowHpDmg:0, cleanseBonus:0, reflectResist:0, undeadDmg:0 };
+    if (!inst) return empty;
+    const it = ITEMS[inst.name];
+    if (!it || it.type !== "equip") return empty;
+    const eqMult = Math.max(1, REALMS[it.reqRealm || 0]?.statMult || 1);
+    const gMeta = ITEM_GRADES[inst.grade] || ITEM_GRADES.common;
+    const refMult = 1 + (inst.refine || 0) * (REFINE_CONFIG.statPerLevel || 0.08);
+    const px = getPrefixObj(inst.prefixId);
+    const atkMult = gMeta.mult * refMult * (1 + (px?.atkPct || 0));
+    const defMult = gMeta.mult * refMult * (1 + (px?.defPct || 0));
+    const hpMult = gMeta.mult * refMult * (1 + (px?.hpPct || 0));
+    return {
+      atk: Math.round((it.atk || 0) * eqMult * atkMult),
+      def: Math.round((it.def || 0) * eqMult * defMult),
+      maxHp: Math.round((it.maxHp || 0) * eqMult * hpMult),
+      maxMp: Math.round((it.maxMp || 0) * eqMult * hpMult),
+      dodge: (it.dodge || 0) + (px?.dodge || 0),
+      breakPower: (it.breakPower || 0) + (px?.breakPower || 0),
+      detonatePct: (it.detonatePct || 0) + (px?.detonatePct || 0),
+      taintResist: (it.taintResist || 0) + (px?.taintResist || 0),
+      jucheonMult: (it.jucheonMult || 0) + (px?.jucheonMult || 0),
+      counterBonus: (it.counterBonus || 0) + (px?.counterBonus || 0),
+      expBonus: (it.expBonus || 0) + (px?.expBonus || 0),
+      dropBonus: (it.dropBonus || 0) + (px?.dropBonus || 0),
+      waveHaste: it.waveHaste || 0,
+      sealResist: it.sealResist || 0,
+      lowHpDmg: it.lowHpDmg || 0,
+      cleanseBonus: it.cleanseBonus || 0,
+      reflectResist: it.reflectResist || 0,
+      undeadDmg: it.undeadDmg || 0
+    };
+  }
+
+  function calcSetCounts(st) {
+    const counts = {};
+    for (const slot of SLOT_ORDER) {
+      const inst = getGearByUid(st, st.equip?.[slot]);
+      const setId = inst ? ITEMS[inst.name]?.setId : null;
+      if (setId && ITEM_SETS[setId]) counts[setId] = (counts[setId] || 0) + 1;
+    }
+    return counts;
+  }
+
+  function calcSetBonuses(st) {
+    const counts = calcSetCounts(st);
+    const out = { taintResist:0, undeadDmg:0, breakPower:0, jucheonMult:0, detonatePct:0, sealResist:0, lowHpDmg:0, dropBonus:0, cleanseBonus:0, reflectResist:0 };
+    for (const [setId, cnt] of Object.entries(counts)) {
+      const def = ITEM_SETS[setId];
+      if (!def) continue;
+      if (cnt >= 2 && def.b2) {
+        for (const [k, v] of Object.entries(def.b2)) out[k] = (out[k] || 0) + v;
+      }
+      if (cnt >= 4 && def.b4) {
+        for (const [k, v] of Object.entries(def.b4)) out[k] = (out[k] || 0) + v;
+      }
+    }
+    return { counts, bonuses: out };
+  }
+
+  function calcCodexBonuses(st) {
+    const counts = { sword:0, fist:0, finger:0, qi:0, step:0 };
+    const bonuses = { detonatePct:0, breakPower:0, critDmg:0, jucheonMult:0, counterBonus:0 };
+    for (const [id, sk] of Object.entries(SKILLS)) {
+      const s = st.skills?.[id];
+      if (s?.unlocked && s.star >= MAX_SKILL_STAR) {
+        const cat = sk.category || "qi";
+        counts[cat] = (counts[cat] || 0) + 1;
+      }
+    }
+    for (const [cat, meta] of Object.entries(CODEX_BONUS)) {
+      const c = counts[cat] || 0;
+      let val = 0;
+      if (c >= 5) val = meta.tiers[2] || 0;
+      else if (c >= 3) val = meta.tiers[1] || 0;
+      else if (c >= 1) val = meta.tiers[0] || 0;
+      bonuses[meta.stat] = (bonuses[meta.stat] || 0) + val;
+    }
+    return { counts, bonuses };
+  }
+
+  function canEquipGear(inst, st) {
+    if (!inst || !ITEMS[inst.name] || ITEMS[inst.name].type !== "equip") return { ok:false, reason:"유효하지 않은 장비" };
+    const req = ITEMS[inst.name].reqRealm ?? 0;
+    if ((st.realmId || 0) < req) {
+      return { ok:false, reqRealm:req, reason:`${REALMS[req].name.split("(")[0]} 이상 필요` };
+    }
+    return { ok:true, reqRealm:req, reason:"" };
+  }
+
   function calcStats(st) {
     const realm = REALMS[st.realmId] || REALMS[0];
     const mult = realm.statMult || 1.0;
@@ -306,23 +572,66 @@
     let atk = realm.atkBonus + Math.round(lvEff * 1.1 * mult) + Math.round(naegi * 0.4 * mult);
     let def = realm.defBonus + Math.round(lvEff * 0.45 * mult);
     let dodge = 0.08;
-    for (const itemName of Object.values(st.equip || {})) {
-      const it = ITEMS[itemName];
-      if (!it) continue;
-      const eqMult = Math.max(1, (REALMS[it.reqRealm || 0]?.statMult || 1));
-      atk += Math.round((it.atk || 0) * eqMult);
-      def += Math.round((it.def || 0) * eqMult);
-      maxHp += Math.round((it.maxHp || 0) * eqMult);
-      maxMp += Math.round((it.maxMp || 0) * eqMult);
-      dodge += it.dodge || 0;
+    let breakPower = 10 + (st.realmId || 0) * 12;
+    let detonatePct = 0, taintResist = 0, jucheonMult = 0, counterBonus = 0;
+    let expBonus = 0, dropBonus = 0, waveHaste = 0, sealResist = 0, lowHpDmg = 0;
+    let cleanseBonus = 0, reflectResist = 0, undeadDmg = 0;
+
+    for (const slot of SLOT_ORDER) {
+      const inst = getGearByUid(st, st.equip?.[slot]);
+      if (!inst) continue;
+      const gs = calcGearStats(inst);
+      atk += gs.atk; def += gs.def; maxHp += gs.maxHp; maxMp += gs.maxMp;
+      dodge += gs.dodge; breakPower += gs.breakPower; detonatePct += gs.detonatePct;
+      taintResist += gs.taintResist; jucheonMult += gs.jucheonMult; counterBonus += gs.counterBonus;
+      expBonus += gs.expBonus; dropBonus += gs.dropBonus; waveHaste += gs.waveHaste;
+      sealResist += gs.sealResist; lowHpDmg += gs.lowHpDmg; cleanseBonus += gs.cleanseBonus;
+      reflectResist += gs.reflectResist; undeadDmg += gs.undeadDmg;
     }
+
+    const sets = calcSetBonuses(st).bonuses;
+    taintResist += sets.taintResist; undeadDmg += sets.undeadDmg; breakPower += sets.breakPower;
+    jucheonMult += sets.jucheonMult; detonatePct += sets.detonatePct; sealResist += sets.sealResist;
+    lowHpDmg += sets.lowHpDmg; dropBonus += sets.dropBonus; cleanseBonus += sets.cleanseBonus;
+    reflectResist += sets.reflectResist;
+
+    const codex = calcCodexBonuses(st).bonuses;
+    detonatePct += codex.detonatePct; breakPower += codex.breakPower;
+    jucheonMult += codex.jucheonMult; counterBonus += codex.counterBonus;
+
+    if (st.demonPassive === "evil") atk = Math.round(atk * 1.10);
+    if (st.demonPassive === "ortho") counterBonus += 0.05;
+
     const qg = getQinggongInfo(st);
-    const maxDodge = qg ? 0.65 : 0.45;
+    const maxDodge = qg ? 0.68 : 0.45;
     if (qg) dodge += qg.dodge;
-    return { maxHp, maxMp, atk, def, dodge: Math.min(maxDodge, dodge), qgActive: !!qg, mult };
+
+    const safe = (v, fb = 0) => (Number.isFinite(v) ? v : fb);
+    return {
+      maxHp: Math.max(50, Math.round(safe(maxHp, 110))),
+      maxMp: Math.max(20, Math.round(safe(maxMp, 70))),
+      atk: Math.max(1, Math.round(safe(atk, 8))),
+      def: Math.max(0, Math.round(safe(def, 3))),
+      dodge: Math.min(maxDodge, Math.max(0, safe(dodge, 0.08))),
+      breakPower: Math.round(safe(breakPower, 10)),
+      detonatePct: safe(detonatePct, 0),
+      taintResist: Math.min(0.75, safe(taintResist, 0)),
+      jucheonMult: safe(jucheonMult, 0),
+      counterBonus: safe(counterBonus, 0),
+      critDmg: safe(codex.critDmg || 0, 0),
+      expBonus: safe(expBonus, 0),
+      dropBonus: safe(dropBonus, 0),
+      waveHaste: Math.min(0.35, safe(waveHaste, 0)),
+      sealResist: Math.min(0.80, safe(sealResist, 0)),
+      lowHpDmg: safe(lowHpDmg, 0),
+      cleanseBonus: safe(cleanseBonus, 0),
+      reflectResist: Math.min(0.80, safe(reflectResist, 0)),
+      undeadDmg: safe(undeadDmg, 0),
+      qgActive: !!qg, mult
+    };
   }
 
-  // v9.3 절정 이상 데미지 상향 & 중후반 몹 체력 밸런싱 (A안)
+  // v9.3 절정 이상 데미지 상향 & 중후반 몹 체력 밸런싱 (_v10Direct 신규 보스 제외)
   function getRealmDmgBoost(realmId) {
     if (realmId >= 3) return 2.8;
     if (realmId === 2) return 2.2;
@@ -332,7 +641,7 @@
 
   function applyV93MonsterBalance() {
     for (const m of Object.values(MONSTERS)) {
-      if (!m || m._v93Scaled) continue;
+      if (!m || m._v93Scaled || m._v10Direct) continue;
       m._v93Scaled = true;
       if (m.tier >= 4) m.hp = Math.round(m.hp * 2.0);
       else if (m.tier === 3) m.hp = Math.round(m.hp * 1.8);
@@ -340,42 +649,85 @@
     }
   }
 
-  // v9.0 경험치 획득 & 레벨업 처리
-  function gainExp(amt, silent = false) {
-    const add = Math.max(0, Math.round(amt));
+  // v10.0 경험치 획득 (톱니바퀴형 + 살기 보너스 + 장비 EXP% + 원만 소프트 캡 주천 저장고)
+  function getMaxExpBank(realmId) {
+    const next = REALMS[realmId + 1];
+    if (!next) return 0;
+    const span = Math.max(1, (REALMS[realmId + 2]?.reqLv || 10000) - next.reqLv);
+    return Math.round(next.tierBaseExp * 1.185 * span * 0.15);
+  }
+
+  function gainExp(amt, silent = false, skipMult = false) {
+    const st = calcStats(state);
+    const blMult = skipMult ? 1.0 : (1 + (state.bloodlust || 0) * 0.06);
+    const eqMult = skipMult ? 1.0 : (1 + (st.expBonus || 0));
+    const add = Math.max(0, Math.round(amt * blMult * eqMult));
     if (!add) return 0;
+
+    const nextRealm = REALMS[state.realmId + 1];
+    const softCapLv = nextRealm ? (nextRealm.reqLv - 1) : 10000;
+
+    if (state.level >= softCapLv && nextRealm) {
+      const capBank = getMaxExpBank(state.realmId);
+      const prevBank = state.expBank || 0;
+      if (prevBank < capBank) {
+        state.expBank = Math.min(capBank, prevBank + add);
+        if (!silent && prevBank === 0) {
+          log(`✦ [주천 저장고 적립] 현재 경지 원만(Lv.${fmtNum(softCapLv)}) 도달! 초과 경험치는 돌파 후 일괄 해방됩니다.`, "line-bt");
+        }
+      }
+      return 0;
+    }
+
     state.exp += add;
     const startLv = state.level;
     let gainedLv = 0;
-    while (gainedLv < 500) {
+    while (gainedLv < 600 && state.level < softCapLv) {
       const need = expToNextLevel(state.level);
       if (state.exp < need) break;
       state.exp -= need;
       state.level += 1;
       gainedLv += 1;
     }
+    if (state.level >= softCapLv && nextRealm && state.exp > expToNextLevel(state.level)) {
+      const overflow = state.exp - expToNextLevel(state.level);
+      state.exp = expToNextLevel(state.level);
+      state.expBank = Math.min(getMaxExpBank(state.realmId), (state.expBank || 0) + overflow);
+    }
+
     if (gainedLv > 0) {
-      const st = calcStats(state);
-      state.hp = st.maxHp;
-      state.mp = st.maxMp;
-      playSfx("heal");
-      triggerEffect("flash-gold");
-      log(`★ [레벨 업!] Lv.${fmtNum(startLv)} → Lv.${fmtNum(state.level)} (+${gainedLv})! 기혈 ${fmtShort(st.maxHp)} · 내공 ${fmtShort(st.maxMp)} · 공격 ${fmtShort(st.atk)}`, "line-levelup");
-      const next = REALMS[state.realmId + 1];
-      if (next && startLv < next.reqLv && state.level >= next.reqLv) {
-        log(`✦ [경지 돌파 가능!] Lv.${fmtNum(next.reqLv)} 달성! '돌파' 명령으로 【${next.name}】에 오르세요!`, "line-bt-done");
+      const ns = calcStats(state);
+      state.hp = ns.maxHp;
+      state.mp = ns.maxMp;
+      if (!silent) {
+        playSfx("heal");
+        triggerEffect("flash-gold");
+        const stage = getRealmSubStage(state.level, state.realmId);
+        log(`★ [레벨 업!] Lv.${fmtNum(startLv)} → Lv.${fmtNum(state.level)} (+${gainedLv} · ${stage}) 기혈 ${fmtShort(ns.maxHp)} · 내공 ${fmtShort(ns.maxMp)} · 공격 ${fmtShort(ns.atk)}`, "line-levelup");
+      }
+      if (nextRealm && state.level >= nextRealm.reqLv - 1) {
+        log(`✦ [경지 돌파 문턱!] Lv.${fmtNum(state.level)} 도달! '돌파'로 【${nextRealm.name}】 조건을 확인하세요!`, "line-bt-done");
       }
     }
     return gainedLv;
   }
 
   let state = null;
+  let migratedNotice = "";
   state = (() => {
     try {
-      const v8 = localStorage.getItem(SAVE_KEY);
-      if (v8) return mergeSave(JSON.parse(v8));
-      const legacy = localStorage.getItem(LEGACY_SAVE_KEY);
-      if (legacy) return mergeSave(JSON.parse(legacy));
+      const cur = localStorage.getItem(SAVE_KEY);
+      if (cur) return mergeSave(JSON.parse(cur));
+      for (const lk of LEGACY_SAVE_KEYS) {
+        const legacy = localStorage.getItem(lk);
+        if (legacy) {
+          try { localStorage.setItem(`${lk}_backup`, legacy); } catch {}
+          const ms = mergeSave(JSON.parse(legacy));
+          migratedNotice = `✦ [세이브 자동 이관] ${lk} 데이터를 v10.0(8슬롯·12성·9경지) 구조로 이관했습니다. (원본 백업: ${lk}_backup)`;
+          try { localStorage.setItem(SAVE_KEY, JSON.stringify(ms)); } catch {}
+          return ms;
+        }
+      }
     } catch {}
     return defaultState();
   })();
@@ -390,7 +742,7 @@
   const AGGRO_GRACE_MS = 3500;
   let fullMapZoomPct = 100;
   let sideMapMode = "local"; // local | full
-  let activeLeftTab = "quests"; // quests | equip | bag
+  let activeLeftTab = "quests"; // quests | equip | bag | skills | notes
   let lastAutoSelSig = "";
   let lastDestSelSig = "";
   let lastQgSelSig = "";
@@ -401,6 +753,26 @@
   let btStep = 0;
   let btTargetRealmId = -1;
   let btStageText = "";
+  // v10.0 전조·연계·심마전·주천·탁기 상태 머신
+  let telegraphState = null; // { enemy, m, pattern, timerId, deadline, fromAuto }
+  let telegraphCooldown = 0; // 전조 최소 2턴 간격
+  let isResolvingAction = false;
+  let innerDemonSession = null; // 절정→초절정 돌파 심마전 전용 플래그
+  let combatDebuff = { internalDmg:0, vulnerableTurns:0, stunTurns:0, defDrop:0 };
+  let playerBuff = { daejucheonTurns:0, sojucheonReady:false, sealTurns:0, healBlockTurns:0, cheatDeathUsed:false, neungpaShieldCd:0 };
+  let activeEquipFilter = "all";
+  let activeSkillCatFilter = "all";
+
+  function resetCombatRuntime() {
+    if (telegraphState?.timerId) { clearTimeout(telegraphState.timerId); }
+    telegraphState = null;
+    telegraphCooldown = 0;
+    isResolvingAction = false;
+    innerDemonSession = null;
+    combatDebuff = { internalDmg:0, vulnerableTurns:0, stunTurns:0, defDrop:0 };
+    playerBuff = { daejucheonTurns:0, sojucheonReady:false, sealTurns:0, healBlockTurns:0, cheatDeathUsed:false, neungpaShieldCd:0 };
+    renderTelegraphBar();
+  }
 
   // v9.2 운기조식(소주천·대주천) 채널링 상태 및 경지·레벨별 내기 상한
   let medTimers = [];
@@ -590,13 +962,16 @@
     const cap = Math.min(30, rule.max);
     const count = rule.min + Math.floor(Math.random() * (cap - rule.min + 1));
     const list = [];
-    if (r.spawns.includes("boss")) {
-      list.push({ slot:1, mId:"boss", hp:MONSTERS.boss.hp, phase2:false, turn:0, charging:false, respawnAt:0 });
+    const storyBossIds = r.spawns.filter((id) => MONSTERS[id]?.isStoryBoss || id === "boss");
+    for (const bid of storyBossIds) {
+      if (MONSTERS[bid]) {
+        list.push({ slot:list.length + 1, mId:bid, hp:MONSTERS[bid].hp, phase2:false, turn:0, charging:false, shield:0, shieldFlags:{}, respawnAt:0, reflectStopTurns:0 });
+      }
     }
-    const nonBossPool = rule.pool.filter((id) => id !== "boss");
+    const nonBossPool = rule.pool.filter((id) => !storyBossIds.includes(id));
     while (list.length < count) {
       const mId = pick(nonBossPool.length ? nonBossPool : r.spawns);
-      list.push({ slot:list.length + 1, mId, hp:MONSTERS[mId].hp, phase2:false, turn:0, charging:false, respawnAt:0 });
+      list.push({ slot:list.length + 1, mId, hp:MONSTERS[mId].hp, phase2:false, turn:0, charging:false, shield:0, shieldFlags:{}, respawnAt:0, reflectStopTurns:0 });
     }
     roomEnemies[roomId] = list;
   }
@@ -773,23 +1148,25 @@
     }, 1500);
   }
 
-  function save() { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }
+  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {} }
   function log(msg, cls = "") {
     const el = document.getElementById("log");
     const d = document.createElement("div");
     if (cls) d.className = cls;
     d.textContent = msg;
     el.appendChild(d);
-    while (el.children.length > 800) el.removeChild(el.firstChild);
+    while (el.children.length > 150) el.removeChild(el.firstChild);
     el.scrollTop = el.scrollHeight;
   }
 
   function printPrompt() {
     const st = calcStats(state);
     const realmShort = REALMS[state.realmId].name.split("(")[0];
+    const sub = getRealmSubStage(state.level, state.realmId);
     const guardTag = Date.now() < guardUntil ? " [호신]" : "";
-    const fsmLabel = state.fsm === "COMBAT" ? "교전" : state.fsm === "BREAKTHROUGH" ? "돌파" : state.fsm === "MEDITATE" ? "운기" : state.fsm === "GRACE" ? "경계" : state.fsm === "REST" ? "휴식" : "평상";
-    log(`<${fsmLabel}${guardTag} | Lv.${fmtNum(state.level)} ${realmShort} | 기혈 ${fmtShort(state.hp)}/${fmtShort(st.maxHp)} · 내공 ${fmtShort(state.mp)}/${fmtShort(st.maxMp)} · 내기 ${fmtNum(state.naegi)}/${fmtNum(getMaxNaegi(state))} · 은량 ${fmtShort(state.silver)}냥>`, "line-prompt");
+    const djcTag = playerBuff.daejucheonTurns > 0 ? ` [대주천 ${playerBuff.daejucheonTurns}턴]` : (playerBuff.sojucheonReady ? " [소주천 준비]" : "");
+    const fsmLabel = telegraphState ? "전조" : state.fsm === "COMBAT" ? "교전" : state.fsm === "BREAKTHROUGH" ? "돌파" : state.fsm === "MEDITATE" ? "운기" : state.fsm === "GRACE" ? "경계" : state.fsm === "REST" ? "휴식" : "평상";
+    log(`<${fsmLabel}${guardTag}${djcTag} | Lv.${fmtNum(state.level)} ${realmShort} ${sub} | 기혈 ${fmtShort(state.hp)}/${fmtShort(st.maxHp)} · 내공 ${fmtShort(state.mp)}/${fmtShort(st.maxMp)} · 주천 ${state.jucheonGauge}% · 탁기 ${state.taint} · 살기 ${state.bloodlust}>`, "line-prompt");
   }
 
   function stopRest() {
@@ -800,21 +1177,24 @@
   function stopCombat() {
     clearCombatQueue();
     clearAggroGrace();
-    if (state.fsm === "COMBAT") state.fsm = "IDLE";
+    resetCombatRuntime();
+    if (state.fsm === "COMBAT" || state.fsm === "TELEGRAPH") state.fsm = "IDLE";
   }
 
   // ---------- v8.9 가부좌·운기조식 경지 돌파 상태 머신 ----------
   function getBreakthroughCheck() {
     const next = REALMS[state.realmId + 1];
     if (!next) return { ready:false, maxed:true, next:null, reason:"이미 최고 경지인 자연경(自然境)입니다." };
-    const missLv = Math.max(0, next.reqLv - state.level);
+    const reqCeilLv = Math.max(1, next.reqLv - 1);
+    const missLv = Math.max(0, reqCeilLv - state.level);
     const needMob = next.quest ? next.quest.killMob : null;
-    const mobDone = !needMob || (state.kills[needMob] || 0) >= 1;
+    const mobDone = !needMob || (state.kills[needMob] || 0) >= 1 || (needMob === "boss_ingangsi_chief" && (state.kills.jiangshi_king || 0) >= 1);
     const needSilver = next.quest ? next.quest.silverCost : 0;
     const silverDone = state.silver >= needSilver;
-    if (missLv > 0) return { ready:false, maxed:false, next, missExp:missLv, missLv, mobDone, silverDone, needMob, needSilver, reason:`레벨 ${fmtNum(missLv)} 부족 (필요 Lv.${fmtNum(next.reqLv)})` };
-    if (!mobDone) return { ready:false, maxed:false, next, missExp:0, missLv:0, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: ${MONSTERS[needMob].name} 1회 격파 필요.` };
-    if (!silverDone) return { ready:false, maxed:false, next, missExp:0, missLv:0, mobDone, silverDone, needMob, needSilver, reason:`돌파 퀘스트 미완료: 은량 ${fmtNum(needSilver)}냥 필요.` };
+    const locTxt = next.quest?.locHint ? ` (${next.quest.locHint})` : "";
+    if (missLv > 0) return { ready:false, maxed:false, next, missExp:missLv, missLv, mobDone, silverDone, needMob, needSilver, reason:`레벨 ${fmtNum(missLv)} 부족 (필요 원만 Lv.${fmtNum(reqCeilLv)})` };
+    if (!mobDone) return { ready:false, maxed:false, next, missExp:0, missLv:0, mobDone, silverDone, needMob, needSilver, reason:`돌파 조건 미완료: ${MONSTERS[needMob]?.name || needMob} 1회 격파 필요${locTxt}` };
+    if (!silverDone) return { ready:false, maxed:false, next, missExp:0, missLv:0, mobDone, silverDone, needMob, needSilver, reason:`돌파 조건 미완료: 은량 ${fmtNum(needSilver)}냥 필요.` };
     return { ready:true, maxed:false, next, missExp:0, missLv:0, mobDone:true, silverDone:true, needMob, needSilver, reason:`${next.name} 돌파 가능!` };
   }
 
@@ -854,6 +1234,18 @@
     if (state.fsm === "MEDITATE") clearMeditate("");
 
     const next = chk.next;
+    // v10.0: 절정 -> 초절정 돌파 시 선택지(choice_oldman_pill) 2분기 심마전 자동 개시!
+    if (next.quest?.triggerInnerDemon && !state.storyFlags?.clue_demon_echo) {
+      startInnerDemonDuel(next);
+      return;
+    }
+    if ((state.taint || 0) >= 75) {
+      const pSt = calcStats(state);
+      state.hp = Math.max(1, Math.round(state.hp * 0.6));
+      state.jucheonGauge = Math.max(0, (state.jucheonGauge || 0) - 25);
+      playSfx("warn");
+      log("⚠️ [주화입마 경고!] 탁기가 75 이상으로 과도하게 쌓여 기혈이 요동칩니다! (청심환 복용 권장)", "line-combat");
+    }
     const isHighRealm = next.id >= 6; // 현경 / 생사경 / 자연경
     const room = ROOMS[state.roomId];
     if (!room?.safe) {
@@ -931,6 +1323,15 @@
         state.silver -= next.quest.silverCost;
       }
       state.realmId = next.id;
+      if (state.level < next.reqLv) state.level = next.reqLv;
+      // 주천 저장고(expBank) 일괄 해방!
+      if ((state.expBank || 0) > 0) {
+        const banked = state.expBank;
+        state.expBank = 0;
+        log(`🌟 [주천 저장고 해방!] 저장된 경험치 +${fmtNum(banked)} 일괄 흡수!`, "line-bt-done");
+        gainExp(banked, false, true);
+      }
+      state.taint = Math.max(0, (state.taint || 0) - 25);
       const afterStats = calcStats(state);
       state.hp = afterStats.maxHp;
       state.mp = afterStats.maxMp;
@@ -943,11 +1344,9 @@
       const costNote = (next.quest && next.quest.silverCost > 0) ? ` · 소모 은량 ${next.quest.silverCost}냥` : "";
       log(`  └ 기혈 ${beforeStats.maxHp}→${afterStats.maxHp} (+${afterStats.maxHp - beforeStats.maxHp}) · 내공 ${beforeStats.maxMp}→${afterStats.maxMp} (+${afterStats.maxMp - beforeStats.maxMp}) · 공격 ${beforeStats.atk}→${afterStats.atk} (+${afterStats.atk - beforeStats.atk}) · 방어 ${beforeStats.def}→${afterStats.def} (+${afterStats.def - beforeStats.def})${costNote}`, "line-gold");
 
-      const newlyWearable = Object.entries(ITEMS)
-        .filter(([, it]) => it.type === "equip" && it.reqRealm === state.realmId)
-        .map(([k]) => k);
-      if (newlyWearable.length) {
-        log(`  ★ 신규 착용 해금 장비: ${newlyWearable.join(", ")}`, "line-loot");
+      const bagUnlocked = (state.gearBag || []).filter((g) => (ITEMS[g.name]?.reqRealm ?? 0) === state.realmId);
+      if (bagUnlocked.length) {
+        log(`  ★★ [선 득템 착용 해금!] 가방 속 장비 ${bagUnlocked.map((g) => getGearDisplayName(g)).join(", ")} 이제 착용 가능!`, "line-gold");
       }
       printPrompt();
       renderHUD(); save();
@@ -977,42 +1376,143 @@
     scheduleCombatStep(delayFirstMs, runStaggeredCombatCycle);
   }
 
-  function addItem(name, qty = 1) {
-    if (!ITEMS[name]) return;
-    state.inventory[name] = (state.inventory[name] || 0) + qty;
+  function rollGearInstance(name, opts = {}) {
+    const it = ITEMS[name];
+    if (!it || it.type !== "equip") return null;
+    let grade = it.grade || "common";
+    const gradeOrder = ["common", "uncommon", "rare", "hero", "legend"];
+    let gi = Math.max(0, gradeOrder.indexOf(grade));
+    if (opts.fromDrop && Math.random() < (opts.isBoss ? 0.22 : 0.08) && gi < gradeOrder.length - 1) {
+      gi += 1;
+      grade = gradeOrder[gi];
+    }
+    let prefixId = null;
+    if (ITEM_PREFIXES.length && gi >= 1 && (opts.fromDrop ? Math.random() < (0.45 + gi * 0.14) : gi >= 2)) {
+      prefixId = pick(ITEM_PREFIXES).id;
+    }
+    return { uid: makeGearUid(state), name, grade, prefixId, refine:0 };
   }
+
+  function salvageGearByUid(uid, silent = false) {
+    const idx = (state.gearBag || []).findIndex((g) => g.uid === uid);
+    if (idx < 0) return false;
+    const inst = state.gearBag[idx];
+    const slot = getItemSlot(inst.name);
+    if (slot && state.equip[slot] === uid) {
+      if (!silent) log("착용 중인 장비는 분해할 수 없습니다. 먼저 해제하세요.", "line-muted");
+      return false;
+    }
+    state.gearBag.splice(idx, 1);
+    if (state.pinnedGearUid === uid) state.pinnedGearUid = null;
+    const gMeta = ITEM_GRADES[inst.grade] || ITEM_GRADES.common;
+    const stones = gMeta.stone + (inst.refine || 0);
+    const silverGain = Math.max(10, Math.round((ITEMS[inst.name]?.price || 20) * 0.35) + (inst.refine || 0) * 30);
+    state.inventory["정련석"] = (state.inventory["정련석"] || 0) + stones;
+    state.silver += silverGain;
+    if (!silent) {
+      log(`🔨 [분해] ${getGearDisplayName(inst)} → 정련석 +${stones}, 은량 +${silverGain}냥`, "line-muted");
+    }
+    return { stones, silverGain };
+  }
+
+  function addGearToBag(name, qty = 1, opts = {}) {
+    const it = ITEMS[name];
+    if (!it || it.type !== "equip") return [];
+    const results = [];
+    for (let i = 0; i < qty; i++) {
+      const inst = rollGearInstance(name, opts);
+      if (!inst) continue;
+      const gMeta = ITEM_GRADES[inst.grade] || ITEM_GRADES.common;
+      const reqRealm = it.reqRealm ?? 0;
+      const slot = getItemSlot(name);
+      const hasEquipped = !!(slot && state.equip[slot]);
+
+      // 2A: 지난 경지 일반·고급 장비 자동 분해 (드랍 한정 + 기본 ON)
+      if (opts.fromDrop && state.autoSalvageEquip && gMeta.autoSalvage && reqRealm <= (state.realmId - (SALVAGE_RULES.realmLagThreshold || 1)) && hasEquipped) {
+        const stones = gMeta.stone;
+        const silverGain = Math.max(8, Math.round((it.price || 20) * 0.35));
+        state.inventory["정련석"] = (state.inventory["정련석"] || 0) + stones;
+        state.silver += silverGain;
+        if (!opts.silent) log(`♻ [자동분해] ${getGearDisplayName(inst)} → 정련석 +${stones}, 은량 +${silverGain}냥`, "line-muted");
+        results.push(`(분해)${name}`);
+        continue;
+      }
+
+      // 가방 상한(120칸) 초과 시 하급 자동 분해
+      if (state.gearBag.length >= (SALVAGE_RULES.maxGearBag || 120)) {
+        const stones = gMeta.stone;
+        state.inventory["정련석"] = (state.inventory["정련석"] || 0) + stones;
+        if (!opts.silent) log(`♻ [가방가득 자동분해] ${getGearDisplayName(inst)} → 정련석 +${stones}`, "line-muted");
+        continue;
+      }
+
+      state.gearBag.push(inst);
+      const dName = getGearDisplayName(inst);
+      const lockTag = reqRealm > state.realmId ? ` [착용불가·${REALMS[reqRealm].name.split("(")[0]}]` : "";
+      if (!opts.silent) {
+        if (inst.grade === "legend") log(`★★★ [신기 출현!!] ${dName}${lockTag}`, "line-grade-legend");
+        else if (inst.grade === "hero") log(`★★ [보구 강림!] ${dName}${lockTag}`, "line-grade-hero");
+        else if (inst.grade === "rare") log(`★ [명품 득템!] ${dName}${lockTag}`, "line-grade-rare");
+        else if (opts.fromDrop && reqRealm > state.realmId) log(`✦ [선 득템!] ${dName}${lockTag}`, "line-loot");
+      }
+      results.push(dName + lockTag);
+    }
+    return results;
+  }
+
+  function addItem(name, qty = 1, opts = {}) {
+    const it = ITEMS[name];
+    if (!it || qty <= 0) return null;
+    if (it.type === "equip") {
+      return addGearToBag(name, qty, opts);
+    }
+    // 2A: 12성 대성 완료 무공서 자동 무학심득 환원
+    if (it.type === "scroll" && state.autoSalvage12Star && opts.fromDrop) {
+      const skSt = state.skills[it.skillId];
+      if (skSt && skSt.unlocked && skSt.star >= MAX_SKILL_STAR) {
+        const sh = (it.shardValue || GRADE_SHARD_VALUE[it.grade] || 1) * qty;
+        state.inventory["무학심득"] = (state.inventory["무학심득"] || 0) + sh;
+        if (!opts.silent) log(`♻ [12성 초과 환원] ${name} ×${qty} → 무학심득 +${sh}`, "line-muted");
+        return [`무학심득+${sh}`];
+      }
+    }
+    state.inventory[name] = (state.inventory[name] || 0) + qty;
+    return [qty > 1 ? `${name} ×${qty}` : name];
+  }
+
   function removeItem(name, qty = 1) {
     if ((state.inventory[name] || 0) < qty) return false;
     state.inventory[name] -= qty;
-    if (state.inventory[name] <= 0) delete state.inventory[name];
+    if (state.inventory[name] <= 0 && name !== "정련석" && name !== "무학심득") delete state.inventory[name];
     return true;
   }
 
-  // ---------- v8.7 장비 스탯 비교 & 전당포 중복정리 ----------
-  function formatEquipDiffHtml(itemName) {
-    const it = ITEMS[itemName];
-    if (!it || it.type !== "equip") return "";
-    const curName = state.equip[it.slot];
-    if (curName === itemName) return `<div class="stat-diff"><span class="diff-eq">현재 착용 중인 장비</span></div>`;
-    const cur = curName ? ITEMS[curName] : null;
+  function formatEquipDiffHtml(inst) {
+    if (!inst || !ITEMS[inst.name]) return "";
+    const slot = getItemSlot(inst.name);
+    const curUid = state.equip[slot];
+    if (curUid === inst.uid) return `<div class="stat-diff"><span class="diff-eq">현재 착용 중인 장비</span></div>`;
+    const curInst = getGearByUid(state, curUid);
+    const nStat = calcGearStats(inst);
+    const cStat = curInst ? calcGearStats(curInst) : calcGearStats(null);
     const fields = [
-      { key:"atk",   label:"공",   fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
-      { key:"def",   label:"방",   fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
-      { key:"maxHp", label:"기혈", fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
-      { key:"maxMp", label:"내공", fmt:(v) => (v > 0 ? `+${v}` : `${v}`) },
-      { key:"dodge", label:"회피", fmt:(v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%` }
+      { key:"atk", label:"공", fmt:(v)=> (v > 0 ? `+${fmtShort(v)}` : `${fmtShort(v)}`) },
+      { key:"def", label:"방", fmt:(v)=> (v > 0 ? `+${fmtShort(v)}` : `${fmtShort(v)}`) },
+      { key:"maxHp", label:"기혈", fmt:(v)=> (v > 0 ? `+${fmtShort(v)}` : `${fmtShort(v)}`) },
+      { key:"breakPower", label:"파쇄", fmt:(v)=> (v > 0 ? `+${v}` : `${v}`) },
+      { key:"detonatePct", label:"기폭", fmt:(v)=> `${v > 0 ? "+" : ""}${Math.round(v*100)}%` },
+      { key:"dodge", label:"회피", fmt:(v)=> `${v > 0 ? "+" : ""}${Math.round(v*100)}%` }
     ];
     const chunks = [];
     fields.forEach((f) => {
-      const diff = (it[f.key] || 0) - (cur ? (cur[f.key] || 0) : 0);
-      if (Math.abs(diff) < 1e-6) return;
+      const diff = (nStat[f.key] || 0) - (cStat[f.key] || 0);
+      if (Math.abs(diff) < 0.005) return;
       const cls = diff > 0 ? "diff-up" : "diff-down";
       chunks.push(`<span class="${cls}">${f.label}${f.fmt(diff)}</span>`);
     });
     if (!chunks.length) return `<div class="stat-diff"><span class="diff-eq">능력치 변동 없음</span></div>`;
-    return `<div class="stat-diff"><span class="line-muted">${cur ? `대비(${escapeXml(curName)}):` : "미착용 대비:"}</span>${chunks.join("")}</div>`;
+    return `<div class="stat-diff"><span class="line-muted">${curInst ? "착용대비:" : "빈슬롯:"}</span>${chunks.join("")}</div>`;
   }
-
 
   // ---------- v8.8 신법(경공) · 자동물약 · 자동사냥 엔진 ----------
   function tryResumeQinggong() {
@@ -1154,12 +1654,13 @@
     const sect = SECTS[state.sect] || SECTS.none;
     const target = alive[0];
     const tm = MONSTERS[target.mId];
-    const weaponName = state.equip.weapon || "맨손";
+    const wInst = getGearByUid(state, state.equip.weapon);
+    const weaponName = wInst ? getGearDisplayName(wInst) : "맨손";
     const isCrit = Math.random() < 0.16;
     const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * getRealmDmgBoost(state.realmId) * (isCrit ? 1.75 : 1.0)));
     target.hp = Math.max(0, target.hp - baseAuto);
     const inten = describeIntensity(baseAuto, tm.hp);
-    const sfxType = state.equip.weapon ? "sword" : "palm";
+    const sfxType = wInst ? "sword" : "palm";
     startCombat(1000);
     if (isCrit) {
       playSfx("crit"); triggerEffect("flash-gold");
@@ -1274,52 +1775,48 @@
     const it = ITEMS[itemName];
     if (!it || it.type !== "scroll") return false;
     const skSt = state.skills[it.skillId];
-    return !!(skSt && skSt.unlocked && skSt.star >= 10);
+    return !!(skSt && skSt.unlocked && skSt.star >= MAX_SKILL_STAR);
   }
 
   function bulkSellDuplicates() {
-    if (!ROOMS[state.roomId].shop) return log("회춘당 전당포에서만 중복정리가 가능합니다.", "line-muted");
-    let soldUnits = 0;
-    let totalSilver = 0;
-    const soldLines = [];
+    let salvagedGear = 0, stonesGot = 0, shardsGot = 0, silverGot = 0;
 
-    for (const [name, qty] of Object.entries({ ...state.inventory })) {
-      const it = ITEMS[name];
-      if (!it || qty <= 0) continue;
-      if (it.type === "quest" || it.soulbound) continue;
-      if (it.type === "medicine" || it.type === "elixir") continue;
-
-      let sellQty = 0;
-      if (it.type === "scroll") {
-        // 10성 만렙 비급만 일괄 판매 (미습득·1~9성 비급 보존)
-        if (isScrollMaxed(name)) sellQty = qty;
-      } else if (it.type === "equip") {
-        if (state.equip[it.slot] === name) {
-          sellQty = qty; // 이미 착용 중이면 가방 안 동일 장비 전량 판매
-        } else if (qty > 1) {
-          sellQty = qty - 1; // 미착용 장비는 1개 남기고 여분 판매
-        }
+    // 1) 미착용 하급(일반/고급) 또는 지난 경지 중복 장비 일괄 분해 → 정련석 + 은량
+    const copyBag = [...(state.gearBag || [])];
+    for (const inst of copyBag) {
+      const slot = getItemSlot(inst.name);
+      if (slot && state.equip[slot] === inst.uid) continue;
+      if (state.pinnedGearUid === inst.uid) continue;
+      const it = ITEMS[inst.name];
+      const gMeta = ITEM_GRADES[inst.grade] || ITEM_GRADES.common;
+      const reqR = it?.reqRealm ?? 0;
+      const isOldLow = gMeta.autoSalvage && reqR <= state.realmId;
+      const isDupLower = reqR < state.realmId && inst.grade !== "legend" && inst.grade !== "hero";
+      if (isOldLow || isDupLower) {
+        const res = salvageGearByUid(inst.uid, true);
+        if (res) { salvagedGear += 1; stonesGot += res.stones; silverGot += res.silverGain; }
       }
-      if (sellQty <= 0) continue;
-      const unitPrice = Math.max(5, Math.floor((it.price || 10) * 0.5));
-      const gain = unitPrice * sellQty;
-      removeItem(name, sellQty);
-      state.silver += gain;
-      soldUnits += sellQty;
-      totalSilver += gain;
-      soldLines.push(`${name} ×${sellQty}(+${gain}냥)`);
     }
 
-    if (!soldUnits) {
-      log("정리할 중복 장비나 만렙 비급이 없습니다. (기연·약품·미습득/수련중 비급·장비 각 1점은 보호됨)", "line-muted");
-      return;
+    // 2) 12성 완료 무공서 일괄 환원 → 무학심득
+    for (const [name, qty] of Object.entries({ ...state.inventory })) {
+      const it = ITEMS[name];
+      if (!it || it.type !== "scroll" || qty <= 0) continue;
+      if (isScrollMaxed(name)) {
+        const sh = (it.shardValue || GRADE_SHARD_VALUE[it.grade] || 1) * qty;
+        removeItem(name, qty);
+        state.inventory["무학심득"] = (state.inventory["무학심득"] || 0) + sh;
+        shardsGot += sh;
+      }
+    }
+
+    if (!salvagedGear && !shardsGot) {
+      return log("정리할 지난 경지 하급 장비나 12성 초과 무공서가 없습니다. (보구/신기·핀 고정·착용중·수련중 비급은 보호됨)", "line-muted");
     }
     playSfx("heal");
     triggerEffect("flash-gold");
-    log(`★ [중복정리 완료] 총 ${soldUnits}점 판매 → 은량 +${totalSilver}냥`, "line-gold");
-    log(`  내역: ${soldLines.join(", ")}`, "line-muted");
+    log(`♻ [일괄 정리 완료] 장비 분해 ${salvagedGear}점(정련석 +${stonesGot}, 은량 +${silverGot}냥) · 12성 비급 환원(무학심득 +${shardsGot})`, "line-gold");
   }
-
 
   // ---------- v8.4 시나리오 · NPC · 기연 퀘스트 엔진 ----------
   function getRoomNpcs(roomId) {
@@ -1376,6 +1873,16 @@
     if (!obj) return;
     if (Array.isArray(obj.setFlags)) {
       obj.setFlags.forEach((fl) => { state.flags[fl] = true; });
+    }
+    if (obj.setStoryFlags && typeof obj.setStoryFlags === "object") {
+      state.storyFlags = state.storyFlags || defaultStoryFlags();
+      for (const [k, v] of Object.entries(obj.setStoryFlags)) {
+        state.storyFlags[k] = v;
+        const clue = STORY_CLUES.find((c) => c.id === k);
+        if (clue && !state.clueLog.some((x) => x.id === k)) {
+          state.clueLog.push({ id:k, title:clue.title, text:clue.effect });
+        }
+      }
     }
     if (obj.startQuest && QUESTS[obj.startQuest] && !state.quests[obj.startQuest]) {
       state.quests[obj.startQuest] = "active";
@@ -1436,7 +1943,7 @@
     }
 
     logEl.appendChild(row);
-    while (logEl.children.length > 800) logEl.removeChild(logEl.firstChild);
+    while (logEl.children.length > 150) logEl.removeChild(logEl.firstChild);
     logEl.scrollTop = logEl.scrollHeight;
   }
 
@@ -1466,6 +1973,21 @@
         if (branch.rewardOnceFlag) state.flags[branch.rewardOnceFlag] = true;
         applyReward(branch.reward);
       }
+    }
+    if (Array.isArray(branch.choices) && branch.choices.length) {
+      const logEl = document.getElementById("log");
+      const crow = document.createElement("div");
+      crow.className = "inline-actions";
+      branch.choices.forEach((ch) => {
+        const cb = document.createElement("button");
+        cb.type = "button";
+        cb.className = "act-give";
+        cb.textContent = `▶ ${ch.label}`;
+        cb.addEventListener("click", () => exec(ch.cmd));
+        crow.appendChild(cb);
+      });
+      logEl.appendChild(crow);
+      logEl.scrollTop = logEl.scrollHeight;
     }
     renderInlineRoomActions(state.roomId);
   }
@@ -1902,12 +2424,428 @@
   }
 
   // ---------- v8.5 좌측 패널 (임무 / 장비 / 소지품) & 우측 현장 브리핑 ----------
+  // ---------- v10.0 심마전 · 전조 3택 · 6플래그 · 4엔딩 · 12성 승급 엔진 ----------
+  function countCollectedClues() {
+    const sf = state.storyFlags || {};
+    let cnt = 0;
+    for (const c of STORY_CLUES) {
+      if (sf[c.id]) cnt += 1;
+    }
+    return cnt;
+  }
+
+  function hasAllSixClues() {
+    return countCollectedClues() >= 6;
+  }
+
+  function handleStoryChoice(choiceArg) {
+    if (state.storyFlags?.choice_oldman_pill) {
+      return log(`이미 노인의 환약 선택을 마쳤습니다. (현재 루트: ${state.storyFlags.choice_oldman_pill === "pill_swallowed" ? "패도·환약 복용" : "정도·정파 신고"})`, "line-muted");
+    }
+    if (choiceArg.includes("복용") || choiceArg.includes("삼킨")) {
+      state.storyFlags.choice_oldman_pill = "pill_swallowed";
+      state.flags.choice_oldman_pill_done = true;
+      state.taint = Math.min(100, (state.taint || 0) + 18);
+      if (!state.clueLog.some((x) => x.id === "choice_oldman_pill")) {
+        state.clueLog.push({ id:"choice_oldman_pill", title:"수상한 노인의 환약 (패도)", text:"붉은 환약을 삼켰다. 초절정 심마전에 혈영 심마가 나타난다." });
+      }
+      addItem("청심환(하)", 1);
+      playSfx("warn");
+      log("★ [선택 확정 · 패도] 쓴 약기가 혈관을 타고 번지며 단전에 붉은 실금이 그어졌다! (탁기 +18, 청심환(하) 획득)", "line-purple");
+      log("  → 초절정 돌파 시 [혈영 심마]와 마주하며, 승리 시 비전 [혈염천마결]을 해금합니다!", "line-clue");
+    } else if (choiceArg.includes("신고") || choiceArg.includes("거절")) {
+      state.storyFlags.choice_oldman_pill = "pill_reported";
+      state.flags.choice_oldman_pill_done = true;
+      state.silver += 200;
+      addItem("청심단", 1);
+      if (!state.clueLog.some((x) => x.id === "choice_oldman_pill")) {
+        state.clueLog.push({ id:"choice_oldman_pill", title:"수상한 노인의 환약 (정도)", text:"환약을 전당포와 정파에 알렸다. 초절정 심마전에 백의 집행자가 나타난다." });
+      }
+      playSfx("guard");
+      log("★ [선택 확정 · 정도] 환약을 거절하고 장삼에게 넘겼다. 노인은 씁쓸히 웃으며 골목 너머로 사라졌다. (은량 +200냥, 청심단 획득)", "line-heal");
+      log("  → 초절정 돌파 시 [백의 집행자]와 마주하며, 승리 시 비전 [청명태허결]을 해금합니다!", "line-clue");
+    } else {
+      log("사용법: 선택 환약복용 | 선택 환약신고", "line-muted");
+    }
+  }
+
+  function startInnerDemonDuel(nextRealm) {
+    if (state.autoHunt) stopAutoHunt("심마전 돌파를 위해 자동사냥을 멈췄습니다.");
+    if (state.fsm === "REST") stopRest();
+    if (state.fsm === "MEDITATE") clearMeditate("");
+    const isEvil = state.storyFlags?.choice_oldman_pill === "pill_swallowed";
+    const bossId = isEvil ? "boss_inner_demon_evil" : "boss_inner_demon_ortho";
+    const bm = MONSTERS[bossId];
+    if (!bm) return;
+    resetCombatRuntime();
+    innerDemonSession = { nextRealmId: nextRealm.id, silverCost: nextRealm.quest?.silverCost || 0, isEvil, bossId };
+    roomEnemies[state.roomId] = [{
+      slot:1, mId:bossId, hp:bm.hp, phase2:false, turn:0, charging:false, shield:0, shieldFlags:{}, respawnAt:0, reflectStopTurns:0, isTempDemon:true
+    }];
+    state.fsm = "COMBAT";
+    playSfx("warn");
+    triggerEffect("flash-red");
+    log(`⚡ [초절정 돌파 심마전 개시!] ${isEvil ? "단전 깊은 곳에서 붉은 안개가 피어오르며" : "대나무 숲 안개가 갈라지며"} 【${bm.name}】이(가) 모습을 드러냈다!`, "line-purple");
+    if (state.storyFlags?.clue_sect_seal) {
+      log(`  * [단서 반응: 청동 봉인패] ${isEvil ? "환약의 정체를 깨달아 심마의 탁기 증가량이 35% 감소합니다!" : "집행자의 위선을 간파해 방어력이 크게 떨어집니다!"}`, "line-clue");
+    }
+    renderHUD(); save();
+    scheduleCombatStep(900, runStaggeredCombatCycle);
+  }
+
+  function resolveInnerDemonVictory(session) {
+    innerDemonSession = null;
+    const next = REALMS[session.nextRealmId];
+    if (session.silverCost > 0 && state.silver >= session.silverCost) state.silver -= session.silverCost;
+    state.realmId = next.id;
+    if (state.level < next.reqLv) state.level = next.reqLv;
+    state.storyFlags.clue_demon_echo = true;
+    state.demonPassive = session.isEvil ? "evil" : "ortho";
+    if (!state.clueLog.some((x) => x.id === "clue_demon_echo")) {
+      state.clueLog.push({
+        id:"clue_demon_echo",
+        title: session.isEvil ? "심마의 잔향 (패도)" : "심마의 잔향 (정도)",
+        text: session.isEvil ? "환약의 기원은 천겁 마존이 버린 단약이었다." : "정파가 숨기는 것은 마존이 아니라, 첫 봉인 날의 배신이다."
+      });
+    }
+    const secretBook = session.isEvil ? "혈염천마결비급" : "청명태허결비급";
+    addItem(secretBook, 1, { fromDrop:false });
+    if ((state.expBank || 0) > 0) {
+      const banked = state.expBank;
+      state.expBank = 0;
+      log(`🌟 [주천 저장고 해방!] 저장된 경험치 +${fmtNum(banked)} 일괄 흡수!`, "line-bt-done");
+      gainExp(banked, false, true);
+    }
+    const st = calcStats(state);
+    state.hp = st.maxHp;
+    state.mp = st.maxMp;
+    rollRoomEnemies(state.roomId);
+    playSfx("heal");
+    triggerEffect("flash-gold");
+    log(`✦ [초절정 돌파 완성!!] ${session.isEvil ? "혈영 심마를 집어삼키고 [탁기를 삼킨 자](공격+10%)" : "백의 집행자를 꺾고 [청명의 간파자](간파+5%p)"} 경지를 얻었습니다!`, "line-bt-done");
+    log(`★ [분기 비전 획득] ${secretBook} 지급! (비전투 중 연독하여 습득)`, "line-gold");
+  }
+
+  function evaluateEndingOnBossKill() {
+    const sf = state.storyFlags || {};
+    const clues = countCollectedClues();
+    const taint = state.taint || 0;
+    const bl = state.bloodlust || 0;
+    let endId = "destroy";
+    if (clues >= 6 && taint <= 30) endId = "enlighten";
+    else if (sf.choice_oldman_pill === "pill_swallowed" && (taint >= 60 || bl >= 10)) endId = "inherit";
+    else if (sf.choice_oldman_pill === "pill_reported" && clues >= 4) endId = "seal";
+
+    const ed = ENDINGS.find((x) => x.id === endId) || ENDINGS[ENDINGS.length - 1];
+    if (!ed) return;
+    if (!state.endings.includes(ed.id)) state.endings.push(ed.id);
+    state.activeTitle = ed.title;
+    playSfx("heal");
+    triggerEffect("flash-gold");
+    log(`════════════════════════════════`, "line-gold");
+    log(`🏆 [엔딩 도달: ${ed.name}] 칭호 【${ed.title}】 획득!`, "line-bt-done");
+    log(`  ${ed.desc}`, "line-gold");
+    log(`  (단서 ${clues}/6 · 격파 시 탁기 ${taint} · 살기 ${bl}중첩 · 누적 엔딩 ${state.endings.length}/4)`, "line-muted");
+    log(`════════════════════════════════`, "line-gold");
+  }
+
+  function renderTelegraphBar() {
+    const bar = document.getElementById("telegraph-bar");
+    if (!bar) return;
+    if (!telegraphState) {
+      bar.style.display = "none";
+      bar.innerHTML = "";
+      return;
+    }
+    const { m, pattern } = telegraphState;
+    const st = calcStats(state);
+    const hasWeak = !!(m.weakClue && state.storyFlags?.[m.weakClue]);
+    const footId = state.activeQinggongId && state.activeQinggongId !== "none" ? state.activeQinggongId : "chosangbi";
+    const footStar = state.skills[footId]?.star || 1;
+    const manualDodgePct = Math.min(95, Math.max(45, Math.round(20 + footStar * 4.5 + (state.realmId - m.tier) * 4 + 25 + (hasWeak ? 10 : 0) + (st.counterBonus || 0) * 100)));
+    const breakLbl = pattern.canBreak ? `✊ 강공 (${st.breakPower}/${pattern.breakReq})` : `✊ 파쇄 불가`;
+    bar.style.display = "flex";
+    bar.innerHTML = `
+      <div class="tg-msg">⚠️ <b>[${escapeXml(m.name)}] ${escapeXml(pattern.name)}</b> — ${escapeXml(pattern.text)}${hasWeak && pattern.weakNote ? ` <span class="tg-weak">${escapeXml(pattern.weakNote)}</span>` : ""}</div>
+      <div class="tg-btns">
+        <button type="button" class="tg-btn tg-dodge" data-tg="dodge">🌬️ 신법 간파 (${manualDodgePct}%)</button>
+        <button type="button" class="tg-btn tg-break" data-tg="break" ${pattern.canBreak ? "" : "disabled"}>${breakLbl}</button>
+        <button type="button" class="tg-btn tg-qi" data-tg="qi">🌀 운기 갈무리 (+30주천)</button>
+      </div>
+    `;
+    bar.querySelectorAll("[data-tg]").forEach((b) =>
+      b.addEventListener("click", () => resolveTelegraph(b.dataset.tg, true))
+    );
+  }
+
+  function triggerBossTelegraph(e, m) {
+    if (!Array.isArray(m.telegraphs) || !m.telegraphs.length) return false;
+    if (telegraphCooldown > 0 || telegraphState) return false;
+    const phase = m.isBoss && e.phase2 ? 2 : 1;
+    const hpRatio = e.hp / Math.max(1, m.hp);
+    const pool = m.telegraphs.filter((t) => !t.phase || t.phase === phase);
+    let chosen = null;
+    for (const t of pool) {
+      if (Array.isArray(t.hpTriggers)) {
+        for (const thr of t.hpTriggers) {
+          const key = `tg_${t.id}_${thr}`;
+          if (hpRatio <= thr && !e.shieldFlags?.[key]) {
+            e.shieldFlags = e.shieldFlags || {};
+            e.shieldFlags[key] = true;
+            chosen = t;
+            break;
+          }
+        }
+      }
+      if (chosen) break;
+    }
+    if (!chosen) {
+      const eligible = pool.filter((t) => (!t.belowHp || hpRatio <= t.belowHp) && t.everyTurns && e.turn > 0 && e.turn % t.everyTurns === 0);
+      if (eligible.length) chosen = pick(eligible);
+    }
+    if (!chosen) return false;
+
+    clearCombatQueue();
+    state.fsm = "TELEGRAPH";
+    telegraphState = { enemy:e, m, pattern:chosen, timerId:null, deadline:Date.now() + 4500 };
+    playSfx("warn");
+    log(`⚠️ [전조!] ${e.slot}.${m.name} — [${chosen.name}] ${chosen.text}`, "line-warn");
+    if (m.weakClue && state.storyFlags?.[m.weakClue] && chosen.weakNote) {
+      log(`  * ${chosen.weakNote}`, "line-clue");
+    }
+    renderTelegraphBar();
+    renderHUD();
+
+    // 4.5초 내 수동 미입력 시 자동 판정(자동 성공률)으로 매끄럽게 진행
+    telegraphState.timerId = setTimeout(() => {
+      if (telegraphState) resolveTelegraph("dodge", false);
+    }, 4500);
+    return true;
+  }
+
+  function resolveTelegraph(action, isManual) {
+    if (!telegraphState || isResolvingAction) return;
+    isResolvingAction = true;
+    const { enemy:e, m, pattern, timerId } = telegraphState;
+    if (timerId) clearTimeout(timerId);
+    telegraphState = null;
+    telegraphCooldown = 2; // 전조 최소 2턴 쿨타임 강제
+    if (state.fsm === "TELEGRAPH") state.fsm = "COMBAT";
+    renderTelegraphBar();
+
+    const pStats = calcStats(state);
+    const hasWeak = !!(m.weakClue && state.storyFlags?.[m.weakClue]);
+    const footId = state.activeQinggongId && state.activeQinggongId !== "none" ? state.activeQinggongId : "chosangbi";
+    const footStar = state.skills[footId]?.star || 1;
+    const footSk = SKILLS[footId];
+    const foot12 = footSk && state.skills[footId]?.unlocked && state.skills[footId]?.star >= 12;
+    const pure12 = state.skills.pure_taeheo_art?.unlocked && state.skills.pure_taeheo_art.star >= 12 && (state.taint || 0) <= 30;
+    const autoBase = Math.min(70, Math.max(20, 20 + footStar * 4.5 + (state.realmId - m.tier) * 4));
+    const chancePct = Math.min(95, autoBase + (isManual ? 25 : 0) + (hasWeak ? 10 : 0) + (pStats.counterBonus || 0) * 100 + (pure12 ? 6 : 0));
+
+    // 능파미보 12성 완전 방벽 체크
+    const usedNeungpaShield = footId === "neungpa" && foot12 && playerBuff.neungpaShieldCd <= 0;
+
+    if (pure12) {
+      state.taint = Math.max(0, (state.taint || 0) - 10);
+      log("  ✦ [청명태허결 12성 오의] 전조의 기운을 씻어 탁기 -10 자동 정화!", "line-heal");
+    }
+
+    if (action === "dodge") {
+      if (usedNeungpaShield || Math.random() * 100 < chancePct) {
+        if (usedNeungpaShield) playerBuff.neungpaShieldCd = 6;
+        const vulnTurns = (footId === "neungpa" && footStar >= 11) ? 3 : 2;
+        combatDebuff.vulnerableTurns = Math.max(combatDebuff.vulnerableTurns, vulnTurns);
+        const jAdd = Math.round((25 + (footId === "dapseol" && footStar >= 11 ? 12 : 0)) * (1 + pStats.jucheonMult));
+        addJucheonGauge(jAdd);
+        state.evolveTasks.counter = (state.evolveTasks.counter || 0) + 1;
+        if (footSk && state.skills[footId]?.unlocked) gainMastery(footId, isManual ? 8 : 4);
+        if (pattern.cleanseOnDodge) {
+          const cl = Math.round(pattern.cleanseOnDodge * (1 + pStats.cleanseBonus));
+          state.taint = Math.max(0, (state.taint || 0) - cl);
+        }
+        if (pattern.stopReflectTurns) e.reflectStopTurns = pattern.stopReflectTurns;
+        playSfx("guard");
+        triggerEffect("flash-gold");
+        log(`🌬️ [${isManual ? "수동 간파!" : "자동 간파"}] ${pattern.name}을(를) 유려하게 흘려보냈다! [허점 ${vulnTurns}턴 · 주천 +${jAdd}]`, "line-heal");
+        // 답설무흔 12성 잔영 자동 반격
+        if (footId === "dapseol" && foot12 && e.hp > 0) {
+          const cDmg = Math.round(pStats.atk * 1.4);
+          e.hp = Math.max(0, e.hp - cDmg);
+          log(`  ✦ [답설무흔 12성 잔영] 흘림과 동시에 반격! (-${fmtNum(cDmg)})`, "line-gold");
+        }
+      } else {
+        applyTelegraphHit(e, m, pattern, 1.0);
+      }
+    } else if (action === "break" && pattern.canBreak) {
+      const dokgo12 = state.skills.dokgo_sword?.unlocked && state.skills.dokgo_sword.star >= 12 ? 20 : 0;
+      const myBreak = pStats.breakPower + dokgo12;
+      if (myBreak >= (pattern.breakReq || 999)) {
+        combatDebuff.stunTurns = Math.max(combatDebuff.stunTurns, 1);
+        if (pattern.shieldCutRatio && e.shield > 0) {
+          e.shield = Math.max(0, e.shield - Math.round(e.shield * pattern.shieldCutRatio));
+        }
+        if (pattern.defDrop) combatDebuff.defDrop = Math.min(0.45, (combatDebuff.defDrop || 0) + pattern.defDrop);
+        if (pattern.selfDmgOnBreak) e.hp = Math.max(1, e.hp - pattern.selfDmgOnBreak);
+        addJucheonGauge(Math.round(20 * (1 + pStats.jucheonMult)));
+        playSfx("crit");
+        triggerEffect("flash-gold");
+        log(`✊ [강공 파쇄 성공!!] 파쇄 ${myBreak}/${pattern.breakReq} — [${pattern.name}] 분쇄! 적 [경직 1턴]${pattern.defDrop ? " · 방어 하락" : ""}`, "line-gold");
+      } else {
+        log(`✖ [파쇄 실패!] 파쇄 ${myBreak}/${pattern.breakReq} 부족으로 정면 피격!`, "line-combat");
+        applyTelegraphHit(e, m, pattern, 1.0);
+      }
+    } else if (action === "qi") {
+      const jAdd = Math.round(30 * (1 + pStats.jucheonMult));
+      addJucheonGauge(jAdd);
+      log(`🌀 [운기 갈무리] 피해를 30% 흘리며 주천 +${jAdd} 충전!`, "line-bt");
+      applyTelegraphHit(e, m, pattern, 0.70);
+    }
+
+    isResolvingAction = false;
+    if (e.hp <= 0) processMobDeath(e, m, false);
+    if (!finishCombatIfCleared(state.roomId) && state.fsm === "COMBAT" && state.hp > 0) {
+      scheduleCombatStep(650, runStaggeredCombatCycle);
+    }
+    renderHUD(); save();
+  }
+
+  function applyTelegraphHit(e, m, pattern, scale) {
+    const pStats = calcStats(state);
+    let baseDmg = m.atk * (pattern.dmgMult || 2.5);
+    if (pattern.taintScaleDmg) {
+      const mult = (e.mId === "boss" && state.storyFlags?.clue_pawnshop_herb) ? 2200 : pattern.taintScaleDmg;
+      baseDmg += (state.taint || 0) * mult;
+    }
+    const raw = Math.max(10, baseDmg * scale - pStats.def * 0.35);
+    let dmg = Math.max(1, Math.round(raw * (Date.now() < guardUntil ? 0.55 : 1.0)));
+    // 생사멸갑권 12성 치명 1회 생존
+    if (state.hp - dmg <= 0 && !playerBuff.cheatDeathUsed && state.skills.saengsa_fist?.unlocked && state.skills.saengsa_fist.star >= 12) {
+      playerBuff.cheatDeathUsed = true;
+      state.hp = Math.max(1, Math.round(pStats.maxHp * 0.15));
+      log("✦ [생사멸갑권 12성 오의] 죽음의 문턱에서 기혈을 되돌려 생존했습니다!", "line-gold");
+    } else {
+      state.hp = Math.max(0, state.hp - dmg);
+    }
+
+    let tGain = (m.weakClue && state.storyFlags?.[m.weakClue] && pattern.weakTaintGain !== undefined) ? pattern.weakTaintGain : (pattern.taintGain || 0);
+    if (tGain > 0) {
+      tGain = Math.round(tGain * (1 - pStats.taintResist));
+      state.taint = Math.min(100, (state.taint || 0) + tGain);
+    }
+    if (pattern.healBlockTurns) playerBuff.healBlockTurns = Math.max(playerBuff.healBlockTurns, pattern.healBlockTurns);
+    if (pattern.sealTurns && Math.random() >= pStats.sealResist) playerBuff.sealTurns = Math.max(playerBuff.sealTurns, pattern.sealTurns);
+    if (pattern.gaugeLoss) {
+      const loss = state.equip.belt && getGearByUid(state, state.equip.belt)?.name === "칠성금부요대" ? Math.round(pattern.gaugeLoss * 0.6) : pattern.gaugeLoss;
+      state.jucheonGauge = Math.max(0, (state.jucheonGauge || 0) - loss);
+    }
+    if (pattern.grantShieldRatio) {
+      e.shield = (e.shield || 0) + Math.round(m.hp * pattern.grantShieldRatio);
+    }
+    playSfx("crit");
+    triggerEffect("flash-red");
+    log(`🔥 [${pattern.name} 피격!] 기혈 -${fmtNum(dmg)}${tGain ? ` · 탁기 +${tGain}` : ""}${pattern.gaugeLoss ? ` · 주천 -${pattern.gaugeLoss}` : ""}`, "line-combat");
+    if (state.hp <= 0) handlePlayerDeath();
+    else checkAutoPotion(true);
+  }
+
+  function addJucheonGauge(amt) {
+    if (amt <= 0) return;
+    state.jucheonGauge = Math.min(100, (state.jucheonGauge || 0) + amt);
+    if (state.jucheonGauge >= 100) {
+      state.jucheonGauge = 0;
+      const st = calcStats(state);
+      const mpGain = Math.round(st.maxMp * (state.demonPassive === "ortho" ? 0.36 : 0.30));
+      state.mp = Math.min(st.maxMp, state.mp + mpGain);
+      if (state.realmId >= 4) {
+        const extraTurn = (state.skills.taiji_supreme?.unlocked && state.skills.taiji_supreme.star >= 11) ? 1 : 0;
+        playerBuff.daejucheonTurns = 3 + extraTurn;
+        state.taint = Math.max(0, (state.taint || 0) - 12);
+        log(`🌟 [대주천 폭발 발동!!] ${playerBuff.daejucheonTurns}턴간 전 무공 ×1.40 · 내공 +${fmtShort(mpGain)} · 탁기 -12`, "line-bt-done");
+      } else {
+        playerBuff.sojucheonReady = true;
+        state.taint = Math.max(0, (state.taint || 0) - 8);
+        log(`✦ [소주천 완성!] 다음 1회 관통 강타 ×1.50 · 내공 +${fmtShort(mpGain)} · 탁기 -8`, "line-bt");
+      }
+      playSfx("heal");
+      triggerEffect("flash-gold");
+    }
+  }
+
+  function ascendSkill(id, useShardsForMissing = false) {
+    const sk = SKILLS[id], st = state.skills[id];
+    if (!sk || !st?.unlocked) return log("미습득 무공입니다.", "line-muted");
+    if (st.star < 10) return log("10성 달성 후 11·12성 대성 승급이 가능합니다.", "line-muted");
+    if (st.star >= MAX_SKILL_STAR) return log("이미 12성 대성(만렙)입니다.", "line-gold");
+    const target = st.star + 1;
+    const grade = sk.grade || "입문";
+    const req = STAR_UP_REQ[grade]?.[target === 11 ? "s11" : "s12"];
+    if (!req) return;
+    if (state.realmId < req.reqRealm) {
+      return log(`✖ ${target}성 승급은 ${REALMS[req.reqRealm].name.split("(")[0]} 이상 경지부터 가능합니다.`, "line-combat");
+    }
+    if (req.task && (state.evolveTasks?.[req.task] || 0) < req.count) {
+      const taskLabel = req.task === "comboHit" ? "기폭 연계" : req.task === "counter" ? "전조 간파" : "보스 타격";
+      return log(`✖ ${target}성 실전 조건 미달: ${taskLabel} ${state.evolveTasks?.[req.task] || 0}/${req.count}`, "line-combat");
+    }
+    const haveScrolls = st.scrolls10Plus || 0;
+    const missing = Math.max(0, req.scrolls - haveScrolls);
+    const subCost = missing * (SHARD_EXCHANGE_COST[grade] || 10);
+    const totalShards = req.shards + (useShardsForMissing ? subCost : 0);
+    const haveShards = state.inventory["무학심득"] || 0;
+    if (missing > 0 && !useShardsForMissing) {
+      return log(`✖ 비급이 ${missing}권 부족합니다. ([심득 대체 승급] 시 무학심득 총 ${totalShards}개 필요, 보유 ${haveShards})`, "line-muted");
+    }
+    if (haveShards < totalShards) {
+      return log(`✖ 무학심득이 부족합니다. (필요 ${totalShards}, 보유 ${haveShards})`, "line-muted");
+    }
+    st.scrolls10Plus = Math.max(0, haveScrolls - req.scrolls);
+    state.inventory["무학심득"] = haveShards - totalShards;
+    st.star = target;
+    playSfx("heal");
+    triggerEffect("flash-gold");
+    const ev = sk.evolve?.[target === 11 ? "s11" : "s12"] || "";
+    log(`🌟 [${target === 12 ? "12성 대성!! 반박귀진" : "11성 승화! 등봉조극"}] ${sk.name} → ${target}성! (${ev})`, "line-bt-done");
+    renderHUD(); save();
+  }
+
+  function refineGearByUid(uid) {
+    const inst = getGearByUid(state, uid);
+    if (!inst) return log("강화할 장비를 찾지 못했습니다.", "line-muted");
+    if (inst.refine >= REFINE_CONFIG.maxLevel) return log("이미 최대 강화(+10)입니다.", "line-gold");
+    const cost = REFINE_CONFIG.stoneCost(inst.refine || 0);
+    const have = state.inventory["정련석"] || 0;
+    if (have < cost) return log(`정련석이 부족합니다. (필요 ${cost}, 보유 ${have})`, "line-muted");
+    state.inventory["정련석"] = have - cost;
+    inst.refine = (inst.refine || 0) + 1;
+    playSfx("guard");
+    log(`🔨 [강화 성공!] ${getGearDisplayName(inst)} (전 능력치 +${inst.refine * 8}%)`, "line-gold");
+    renderHUD(); save();
+  }
+
+  function pinGearByUid(uid) {
+    if (state.pinnedGearUid === uid) {
+      state.pinnedGearUid = null;
+      log("목표 장비 고정을 해제했습니다.", "line-muted");
+    } else {
+      const inst = getGearByUid(state, uid);
+      if (!inst) return;
+      state.pinnedGearUid = uid;
+      const req = ITEMS[inst.name]?.reqRealm ?? 0;
+      log(`📌 [목표 고정] ${getGearDisplayName(inst)} — ${REALMS[req].name.split("(")[0]} 도달 시 착용 가능!`, "line-loot");
+    }
+    renderHUD(); save();
+  }
+
   function renderLeftSideContent() {
     const qAll = Object.values(QUESTS);
     const doneCnt = qAll.filter((q) => state.flags[q.doneFlag] || state.quests[q.id] === "done").length;
     const progCnt = qAll.filter((q) => !(state.flags[q.doneFlag] || state.quests[q.id] === "done") && state.quests[q.id] === "active").length;
     const tabQBtn = document.getElementById("ltab-btn-quests");
     if (tabQBtn) tabQBtn.textContent = `임무 ${doneCnt}/${qAll.length}`;
+    const clueCnt = countCollectedClues();
+    const tabNBtn = document.getElementById("ltab-btn-notes");
+    if (tabNBtn) tabNBtn.textContent = `수첩 ${clueCnt}/6`;
 
     // 1. 임무 패널
     const qPane = document.getElementById("lpane-quests");
@@ -1928,19 +2866,19 @@
         qCards.push(
           `<div class="s-card is-bt-ready">` +
           `<div class="s-card-head"><b>✦ 돌파 가능!</b><span class="q-badge-prog">${escapeXml(btChk.next.name)}</span></div>` +
-          `<div class="s-card-desc">가부좌·운기조식으로 ${escapeXml(btChk.next.name)}에 오를 수 있습니다.</div>` +
-          `<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-gold" data-btact="돌파">🧘 가부좌 돌파 시작</button></div>` +
+          `<div class="s-card-desc">${btChk.next.quest?.triggerInnerDemon ? "심마전 승리 후 초절정 돌파!" : `가부좌 운기로 ${escapeXml(btChk.next.name)} 진입!`}</div>` +
+          `<div class="s-card-actions"><button type="button" class="btn-mini btn-mini-gold" data-btact="돌파">🧘 돌파 시작</button></div>` +
           `</div>`
         );
       } else {
         qCards.push(
           `<div class="s-card is-active">` +
-          `<div class="s-card-head"><b>⚔ 경지 돌파</b><span class="q-badge-prog">${escapeXml(REALMS[state.realmId].name)}</span></div>` +
+          `<div class="s-card-head"><b>⚔ 경지 돌파</b><span class="q-badge-prog">${escapeXml(REALMS[state.realmId].name)} ${getRealmSubStage(state.level, state.realmId)}</span></div>` +
           `<div class="s-card-desc">${escapeXml(getQuestStatus())}</div>` +
           `</div>`
         );
       }
-      qCards.push(`<div class="item-group-title">기연 시나리오 (완료 ${doneCnt} · 진행 ${progCnt} · 전체 ${qAll.length})</div>`);
+      qCards.push(`<div class="item-group-title">기연 시나리오 (${doneCnt}/${qAll.length} · 진행 ${progCnt})</div>`);
       qAll.forEach((q) => {
         const done = state.flags[q.doneFlag] || state.quests[q.id] === "done";
         const active = !done && state.quests[q.id] === "active";
@@ -1959,97 +2897,196 @@
       qPane.querySelectorAll("[data-btact]").forEach((b) => b.addEventListener("click", () => exec(b.dataset.btact)));
     }
 
-    // 2. 장비 패널
+    // 2. 장비 패널 (8슬롯 2x4 + 세트 + 2A 자동분해 토글)
     const eqPane = document.getElementById("lpane-equip");
     if (eqPane) {
-      const eqCards = Object.entries(SLOT_NAMES).map(([slot, label]) => {
-        const name = state.equip[slot];
-        if (!name) {
-          return `<div class="s-card"><div class="s-card-head"><b>[${escapeXml(label)}]</b><span class="line-muted">미착용</span></div></div>`;
-        }
-        return (
-          `<div class="s-card">` +
-          `<div class="s-card-head"><b>[${escapeXml(label)}] ${escapeXml(name)}</b>` +
-          `<button type="button" class="btn-mini" data-unequip="${escapeXml(name)}">벗기</button></div>` +
-          `<div class="s-card-desc">${escapeXml(ITEMS[name]?.desc || "")}</div>` +
-          `</div>`
-        );
+      const { counts: setCnts } = calcSetBonuses(state);
+      const setLines = Object.entries(setCnts).map(([sid, cnt]) => {
+        const nm = ITEM_SETS[sid]?.name || sid;
+        const cls = cnt >= 4 ? "diff-up" : cnt >= 2 ? "line-loot" : "line-muted";
+        return `<span class="${cls}">${escapeXml(nm)} ${cnt}/4</span>`;
       });
-      eqPane.innerHTML = eqCards.join("");
-      eqPane.querySelectorAll("[data-unequip]").forEach((b) =>
-        b.addEventListener("click", () => { exec(`벗어 ${b.dataset.unequip}`); })
-      );
+      const stones = state.inventory["정련석"] || 0;
+      const headHtml =
+        `<div class="s-card">` +
+        `<div class="s-card-head"><b>8슬롯 장비 · 정련석 ${fmtNum(stones)}</b>` +
+        `<button type="button" class="btn-mini btn-mini-cyan" id="btn-toggle-salv-eq">자동분해:${state.autoSalvageEquip ? "ON" : "OFF"}</button></div>` +
+        `<div class="s-card-desc">세트: ${setLines.length ? setLines.join(" · ") : "활성 세트 없음"}</div>` +
+        `</div>`;
+      const gridCards = SLOT_ORDER.map((slot) => {
+        const label = SLOT_NAMES[slot] || slot;
+        const inst = getGearByUid(state, state.equip[slot]);
+        if (!inst) {
+          return `<div class="eq-slot-card is-empty"><div class="eq-slot-lbl">[${escapeXml(label)}]</div><div class="line-muted">미착용</div></div>`;
+        }
+        const gMeta = ITEM_GRADES[inst.grade] || ITEM_GRADES.common;
+        const cost = REFINE_CONFIG.stoneCost(inst.refine || 0);
+        const canRef = inst.refine < REFINE_CONFIG.maxLevel && stones >= cost;
+        return (
+          `<div class="eq-slot-card" style="border-color:${gMeta.color}66">` +
+          `<div class="eq-slot-lbl">[${escapeXml(label)}] <span style="color:${gMeta.color}">${gMeta.label}</span></div>` +
+          `<div class="eq-slot-name" style="color:${gMeta.color}">${escapeXml(getGearDisplayName(inst))}</div>` +
+          `<div class="s-card-btns" style="margin-top:3px">` +
+          (inst.refine < REFINE_CONFIG.maxLevel ? `<button type="button" class="btn-mini ${canRef ? "btn-mini-gold" : ""}" data-refuid="${escapeXml(inst.uid)}">강화(${cost})</button>` : `<span class="badge-maxed">+10</span>`) +
+          `<button type="button" class="btn-mini" data-unslot="${escapeXml(slot)}">해제</button>` +
+          `</div></div>`
+        );
+      }).join("");
+      eqPane.innerHTML = headHtml + `<div class="eq-grid-8">${gridCards}</div>`;
+      const tgl = document.getElementById("btn-toggle-salv-eq");
+      if (tgl) tgl.onclick = () => {
+        state.autoSalvageEquip = !state.autoSalvageEquip;
+        log(`♻ 하급 장비 자동 분해: ${state.autoSalvageEquip ? "ON" : "OFF"}`, "line-muted");
+        save(); renderHUD();
+      };
+      eqPane.querySelectorAll("[data-unslot]").forEach((b) => b.addEventListener("click", () => { unequipItem(SLOT_NAMES[b.dataset.unslot] || b.dataset.unslot); save(); renderHUD(); }));
+      eqPane.querySelectorAll("[data-refuid]").forEach((b) => b.addEventListener("click", () => refineGearByUid(b.dataset.refuid)));
     }
 
-    // 3. 소지품 패널 (카테고리별 + 원클릭 버튼)
+    // 3. 소지품 패널 (gearBag + 스택 물품 + 재료 + 필터)
     const bagPane = document.getElementById("lpane-bag");
     if (bagPane) {
-      const entries = Object.entries(state.inventory);
+      const invEntries = Object.entries(state.inventory).filter(([, qty]) => qty > 0);
+      const gearList = (state.gearBag || []).filter((g) => !SLOT_ORDER.some((sl) => state.equip[sl] === g.uid));
       const tabBagBtn = document.getElementById("ltab-btn-bag");
-      if (tabBagBtn) tabBagBtn.textContent = `소지품(${entries.length})`;
+      if (tabBagBtn) tabBagBtn.textContent = `가방(${gearList.length + invEntries.length})`;
 
-      if (!entries.length) {
-        bagPane.innerHTML = `<div class="s-card"><div class="s-card-desc">소지품이 비어 있습니다.</div></div>`;
-      } else {
-        const groups = [
-          { key:"quest",    title:"기연 물품 (귀속·보호)" },
-          { key:"scroll",   title:"무공서 (비급)" },
-          { key:"elixir",   title:"영약" },
-          { key:"medicine", title:"회복 약품" },
-          { key:"equip",    title:"장비" }
-        ];
-        const parts = [];
-        groups.forEach((g) => {
-          const list = entries.filter(([k]) => ITEMS[k]?.type === g.key);
-          if (!list.length) return;
-          parts.push(`<div class="item-group-title">${g.title}</div>`);
-          const inShop = !!ROOMS[state.roomId].shop;
-          list.forEach(([k, qty]) => {
-            const it = ITEMS[k];
-            const btns = [];
-            let extraHtml = "";
-            if (g.key === "medicine" || g.key === "elixir") {
-              btns.push(`<button type="button" class="btn-mini btn-mini-cyan" data-act="먹어 ${escapeXml(k)}">복용</button>`);
-            } else if (g.key === "scroll") {
-              const skSt = state.skills[it.skillId];
-              if (skSt && skSt.unlocked && skSt.star >= 10) {
-                btns.push(`<span class="badge-disabled badge-maxed">만렙</span>`);
-              } else {
-                const stTag = skSt && skSt.unlocked ? ` (${skSt.star}성)` : " (신규)";
-                btns.push(`<button type="button" class="btn-mini btn-mini-purple" data-act="연독 ${escapeXml(k)}">연독${stTag}</button>`);
-              }
-            } else if (g.key === "equip") {
-              const isEq = state.equip[it.slot] === k;
-              const reqRealm = it.reqRealm ?? 0;
-              extraHtml = formatEquipDiffHtml(k);
-              if (isEq) {
-                btns.push(`<span class="badge-disabled badge-equipped">착용중</span>`);
-              } else if (state.realmId < reqRealm) {
-                const rShort = REALMS[reqRealm].name.split("(")[0];
-                btns.push(`<span class="badge-disabled badge-req">${escapeXml(rShort)} 필요</span>`);
-              } else {
-                btns.push(`<button type="button" class="btn-mini btn-mini-gold" data-act="입어 ${escapeXml(k)}">착용</button>`);
-              }
-            }
-            if (inShop && g.key !== "quest" && !it.soulbound) {
-              btns.push(`<button type="button" class="btn-mini btn-mini-sell" data-act="판매 ${escapeXml(k)}">판매</button>`);
-            }
-            const nameCls = g.key === "quest" ? "line-qitem" : g.key === "scroll" ? "line-loot" : "";
-            const reqMeta = g.key === "equip" && (it.reqRealm ?? 0) > 0 ? ` · 요구:${REALMS[it.reqRealm].name.split("(")[0]}` : "";
-            parts.push(
-              `<div class="s-card">` +
-              `<div class="s-card-head"><b class="${nameCls}">${escapeXml(k)} ×${qty}</b><span class="s-card-btns">${btns.join("")}</span></div>` +
-              `<div class="s-card-desc">${escapeXml((it.desc || "") + reqMeta)}</div>` +
-              extraHtml +
-              `</div>`
-            );
-          });
+      const parts = [];
+      parts.push(
+        `<div class="s-card"><div class="s-card-head"><b>재료 · 정리</b>` +
+        `<button type="button" class="btn-mini btn-mini-sell" data-act="중복정리">일괄분해/환원</button></div>` +
+        `<div class="s-card-desc">정련석 ${fmtNum(state.inventory["정련석"] || 0)} · 무학심득 ${fmtNum(state.inventory["무학심득"] || 0)} · 장비가방 ${state.gearBag.length}/${SALVAGE_RULES.maxGearBag || 120}</div></div>`
+      );
+
+      if (gearList.length) {
+        parts.push(`<div class="item-group-title">장비 가방 (${gearList.length}점 · 선 득템 포함)</div>`);
+        gearList.sort((a, b) => ((ITEMS[b.name]?.reqRealm || 0) - (ITEMS[a.name]?.reqRealm || 0)));
+        gearList.forEach((inst) => {
+          const it = ITEMS[inst.name];
+          const gMeta = ITEM_GRADES[inst.grade] || ITEM_GRADES.common;
+          const chk = canEquipGear(inst, state);
+          const isPinned = state.pinnedGearUid === inst.uid;
+          const gs = calcGearStats(inst);
+          const statSummary = [`공+${fmtShort(gs.atk)}`, `방+${fmtShort(gs.def)}`, `기혈+${fmtShort(gs.maxHp)}`].filter((s) => !s.endsWith("+0")).join(" ");
+          const btns = [];
+          if (chk.ok) btns.push(`<button type="button" class="btn-mini btn-mini-gold" data-eq-uid="${escapeXml(inst.uid)}">착용</button>`);
+          else btns.push(`<span class="badge-disabled badge-req">${escapeXml(chk.reason)}</span>`);
+          btns.push(`<button type="button" class="btn-mini ${isPinned ? "btn-mini-cyan" : ""}" data-pin-uid="${escapeXml(inst.uid)}">${isPinned ? "📌고정중" : "핀"}</button>`);
+          btns.push(`<button type="button" class="btn-mini btn-mini-sell" data-salv-uid="${escapeXml(inst.uid)}">분해</button>`);
+          parts.push(
+            `<div class="s-card" style="border-left:3px solid ${gMeta.color}">` +
+            `<div class="s-card-head"><b style="color:${gMeta.color}">${escapeXml(getGearDisplayName(inst))}</b><span class="s-card-btns">${btns.join("")}</span></div>` +
+            `<div class="s-card-desc">[${SLOT_NAMES[getItemSlot(inst.name)]}] ${gMeta.label} · ${escapeXml(statSummary)}${it?.setId ? ` · 세트:${ITEM_SETS[it.setId]?.name || ""}` : ""}</div>` +
+            (it?.lore ? `<div class="line-muted" style="font-size:10.5px;font-style:italic">${escapeXml(it.lore)}</div>` : "") +
+            formatEquipDiffHtml(inst) +
+            `</div>`
+          );
         });
-        bagPane.innerHTML = parts.join("");
-        bagPane.querySelectorAll("[data-act]").forEach((b) =>
-          b.addEventListener("click", () => { exec(b.dataset.act); })
-        );
       }
+
+      const groups = [
+        { key:"quest",    title:"기연·단서 물품 (귀속)" },
+        { key:"scroll",   title:"무공서 (비급)" },
+        { key:"elixir",   title:"영약" },
+        { key:"medicine", title:"회복 · 탁기정화 약품" }
+      ];
+      const inShop = !!ROOMS[state.roomId].shop;
+      groups.forEach((g) => {
+        const list = invEntries.filter(([k]) => ITEMS[k]?.type === g.key);
+        if (!list.length) return;
+        parts.push(`<div class="item-group-title">${g.title}</div>`);
+        list.forEach(([k, qty]) => {
+          const it = ITEMS[k];
+          const btns = [];
+          if (g.key === "medicine" || g.key === "elixir") btns.push(`<button type="button" class="btn-mini btn-mini-cyan" data-act="먹어 ${escapeXml(k)}">복용</button>`);
+          else if (g.key === "scroll") {
+            const skSt = state.skills[it.skillId];
+            if (skSt?.unlocked && skSt.star >= MAX_SKILL_STAR) btns.push(`<span class="badge-disabled badge-maxed">12성대성</span>`);
+            else btns.push(`<button type="button" class="btn-mini btn-mini-purple" data-act="연독 ${escapeXml(k)}">연독${skSt?.unlocked ? `(${skSt.star}성)` : "(신규)"}</button>`);
+          }
+          if (inShop && g.key !== "quest" && !it.soulbound) btns.push(`<button type="button" class="btn-mini btn-mini-sell" data-act="판매 ${escapeXml(k)}">판매</button>`);
+          parts.push(
+            `<div class="s-card"><div class="s-card-head"><b class="${g.key === "quest" ? "line-qitem" : g.key === "scroll" ? "line-loot" : ""}">${escapeXml(k)} ×${qty}</b><span class="s-card-btns">${btns.join("")}</span></div>` +
+            `<div class="s-card-desc">${escapeXml(it.desc || "")}</div></div>`
+          );
+        });
+      });
+
+      bagPane.innerHTML = parts.join("");
+      bagPane.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => exec(b.dataset.act)));
+      bagPane.querySelectorAll("[data-eq-uid]").forEach((b) => b.addEventListener("click", () => { equipGearByUid(b.dataset.eqUid); save(); renderHUD(); }));
+      bagPane.querySelectorAll("[data-pin-uid]").forEach((b) => b.addEventListener("click", () => pinGearByUid(b.dataset.pinUid)));
+      bagPane.querySelectorAll("[data-salv-uid]").forEach((b) => b.addEventListener("click", () => { salvageGearByUid(b.dataset.salvUid, false); save(); renderHUD(); }));
+    }
+
+    // 4. 무공 패널 (24종 · 12성 대성 · 무학심득 · 도감 보너스)
+    const skPane = document.getElementById("lpane-skills");
+    if (skPane) {
+      const { counts: cCnt, bonuses: cBon } = calcCodexBonuses(state);
+      const total12 = Object.values(cCnt).reduce((a, b) => a + b, 0);
+      const filterRow = ["all", "sword", "fist", "finger", "qi", "step"].map((k) => {
+        const lbl = k === "all" ? "전체" : (M.SKILL_CAT_NAMES[k] || k).split("(")[0];
+        return `<button type="button" class="btn-mini ${activeSkillCatFilter === k ? "on" : ""}" data-skcat="${k}">${lbl}</button>`;
+      }).join("");
+      const head =
+        `<div class="s-card"><div class="s-card-head"><b>12성 도감 (${total12}/24 대성)</b>` +
+        `<button type="button" class="btn-mini btn-mini-cyan" id="btn-toggle-salv-12">초과환원:${state.autoSalvage12Star ? "ON" : "OFF"}</button></div>` +
+        `<div class="s-card-desc">무학심득: ${fmtNum(state.inventory["무학심득"] || 0)} · 기폭+${Math.round(cBon.detonatePct*100)}% · 파쇄+${cBon.breakPower} · 주천+${Math.round(cBon.jucheonMult*100)}%</div>` +
+        `<div class="s-card-actions">${filterRow}</div></div>`;
+      const cards = Object.values(SKILLS)
+        .filter((sk) => activeSkillCatFilter === "all" || (sk.category || "qi") === activeSkillCatFilter)
+        .map((sk) => {
+          const st = state.skills[sk.id];
+          if (!st?.unlocked) {
+            return `<div class="s-card" style="opacity:0.65"><div class="s-card-head"><b>${escapeXml(sk.name)}</b><span class="line-muted">${escapeXml(sk.grade || "입문")} · 미습득</span></div><div class="s-card-desc">${escapeXml(SKILL_BOOK_MAP[sk.id] || "비급")} 연독 필요</div></div>`;
+          }
+          const is12 = st.star >= 12;
+          let actionHtml = `<button type="button" class="btn-mini" data-scast="${escapeXml(sk.name)}">${sk.type === "qinggong" ? "전환" : "시전"}</button>`;
+          let progDesc = "";
+          if (st.star < 10) {
+            const req = getMasteryReq(st.star);
+            progDesc = `숙련 ${Math.min(99, Math.floor((st.mastery / req) * 100))}% (${fmtNum(st.mastery)}/${fmtNum(req)})`;
+          } else if (st.star === 10 || st.star === 11) {
+            const tgt = st.star + 1;
+            const req = STAR_UP_REQ[sk.grade || "입문"]?.[tgt === 11 ? "s11" : "s12"];
+            if (req) {
+              const tNote = req.task ? ` · 실전 ${state.evolveTasks?.[req.task] || 0}/${req.count}` : "";
+              progDesc = `${tgt}성: 비급 ${st.scrolls10Plus || 0}/${req.scrolls} · 심득 ${req.shards}${tNote}`;
+              actionHtml += ` <button type="button" class="btn-mini btn-mini-gold" data-asc="${sk.id}">승급</button> <button type="button" class="btn-mini btn-mini-purple" data-ascsh="${sk.id}">심득대체</button>`;
+            }
+          } else {
+            progDesc = sk.evolve?.s12 || "【12성 대성】";
+          }
+          return `<div class="s-card ${is12 ? "is-star12" : ""}"><div class="s-card-head"><b class="${is12 ? "line-star12" : ""}">${escapeXml(sk.name)} (${st.star}★)</b><span class="s-card-btns">${actionHtml}</span></div><div class="s-card-desc">[${escapeXml(sk.grade || "")}] ${escapeXml(progDesc)}</div></div>`;
+        }).join("");
+      skPane.innerHTML = head + cards;
+      const tgl12 = document.getElementById("btn-toggle-salv-12");
+      if (tgl12) tgl12.onclick = () => {
+        state.autoSalvage12Star = !state.autoSalvage12Star;
+        log(`♻ 12성 완료 무공서 자동 심득 환원: ${state.autoSalvage12Star ? "ON" : "OFF"}`, "line-muted");
+        save(); renderHUD();
+      };
+      skPane.querySelectorAll("[data-skcat]").forEach((b) => b.addEventListener("click", () => { activeSkillCatFilter = b.dataset.skcat; renderLeftSideContent(); }));
+      skPane.querySelectorAll("[data-scast]").forEach((b) => b.addEventListener("click", () => exec(`시전 ${b.dataset.scast}`)));
+      skPane.querySelectorAll("[data-asc]").forEach((b) => b.addEventListener("click", () => ascendSkill(b.dataset.asc, false)));
+      skPane.querySelectorAll("[data-ascsh]").forEach((b) => b.addEventListener("click", () => ascendSkill(b.dataset.ascsh, true)));
+    }
+
+    // 5. 강호 수첩 패널 (6개 복선 + 엔딩 4분기)
+    const notePane = document.getElementById("lpane-notes");
+    if (notePane) {
+      const sf = state.storyFlags || {};
+      const cluesHtml = STORY_CLUES.map((c) => {
+        const val = sf[c.id];
+        const done = !!val;
+        const extra = c.id === "choice_oldman_pill" && val ? ` [${val === "pill_swallowed" ? "패도·복용" : "정도·신고"}]` : "";
+        return `<div class="s-card ${done ? "is-done" : ""}"><div class="s-card-head"><b>${done ? "✓" : "○"} ${escapeXml(c.title)}${extra}</b><span class="${done ? "q-badge-done" : "q-badge-idle"}">${done ? "확보" : "미확보"}</span></div><div class="s-card-desc">출처: ${escapeXml(c.where)}<br/>효과: ${escapeXml(c.effect)}</div></div>`;
+      }).join("");
+      const endHtml = ENDINGS.map((ed) => {
+        const unlocked = state.endings.includes(ed.id);
+        return `<div class="s-card ${unlocked ? "is-bt-ready" : ""}"><div class="s-card-head"><b>${unlocked ? "🏆" : "🔒"} ${escapeXml(ed.name)}</b><span class="line-muted">${escapeXml(ed.title)}</span></div><div class="s-card-desc">${unlocked ? escapeXml(ed.desc) : "천겁 마존 2페이즈 격파 시 조건에 따라 해금"}</div></div>`;
+      }).join("");
+      notePane.innerHTML = `<div class="item-group-title">거꾸로 흐르는 내공 (${clueCnt}/6 단서)</div>` + cluesHtml + `<div class="item-group-title">엔딩 4분기 (${state.endings.length}/4 해금)</div>` + endHtml;
     }
   }
 
@@ -2349,7 +3386,28 @@
     if (naegiEl) naegiEl.innerHTML = `내기 <b>${fmtShort(state.naegi)}/${fmtShort(getMaxNaegi(state))}</b>`;
     document.getElementById("pill-ins").innerHTML = `보험 <b>${state.insuranceCount}회</b>`;
     const rankEl = document.getElementById("pill-rank");
-    if (rankEl) rankEl.innerHTML = `경지 <b>${realm.name.split("(")[0]}</b>`;
+    const subStage = getRealmSubStage(state.level, state.realmId);
+    if (rankEl) rankEl.innerHTML = `경지 <b>${realm.name.split("(")[0]} ${subStage}</b>`;
+    const tEl = document.getElementById("pill-taint");
+    if (tEl) tEl.innerHTML = `탁기 <b class="${state.taint >= 60 ? "diff-down" : ""}">${state.taint}</b>`;
+    const jEl = document.getElementById("pill-jucheon");
+    if (jEl) jEl.innerHTML = `주천 <b>${state.jucheonGauge}%</b>`;
+    const blEl = document.getElementById("pill-blood");
+    if (blEl) blEl.innerHTML = `살기 <b>${state.bloodlust}/${state.realmId >= 4 ? 15 : 10}</b>`;
+    const pinEl = document.getElementById("pinned-gear-bar");
+    if (pinEl) {
+      const pg = getGearByUid(state, state.pinnedGearUid);
+      if (pg) {
+        const reqR = ITEMS[pg.name]?.reqRealm ?? 0;
+        const ok = state.realmId >= reqR;
+        pinEl.style.display = "block";
+        pinEl.textContent = ok
+          ? `📌 [착용 가능!] ${getGearDisplayName(pg)} — 가방 탭에서 착용하세요!`
+          : `📌 [목표] ${getGearDisplayName(pg)} — ${REALMS[reqR].name.split("(")[0]} 필요 (현재: ${realm.name.split("(")[0]} ${subStage})`;
+      } else {
+        pinEl.style.display = "none";
+      }
+    }
 
     const btInfo = getBreakthroughCheck();
     const qMiniEl = document.getElementById("txt-quest");
@@ -2450,9 +3508,12 @@
   function describeRoom(triggerAggro = true) {
     tickRespawns();
     const r = ROOMS[state.roomId];
+    if (r.safe && state.bloodlust > 0) state.bloodlust = Math.max(0, state.bloodlust - 3);
     const alive = (roomEnemies[state.roomId] || []).filter((e) => e.hp > 0);
     log(`【 ${REGIONS[r.region].name} · ${r.name} 】`, "line-room-title");
-    log(r.desc);
+    const cond = ROOM_COND_DESC[state.roomId];
+    const descTxt = (cond && state.storyFlags?.[cond.flag]) ? cond.text : r.desc;
+    log(descTxt);
     log(`[ 출 구 : ${formatExits(state.roomId)} ]`, "line-exits");
     const roomNpcs = getRoomNpcs(state.roomId);
     if (roomNpcs.length) {
@@ -2578,15 +3639,55 @@
     gainExp(exp, silent);
     const looted = [];
     const isTrainingDungeon = (room?.expMult || 1) > 1;
-    const dropBoost = isTrainingDungeon ? 1.0 : 1.5;
+    const ps = calcStats(state);
+    const blCap = state.realmId >= 4 ? 15 : 10;
+    if (!m.isInnerDemon) state.bloodlust = Math.min(blCap, (state.bloodlust || 0) + 1);
+    const env = REGION_ENV[room?.region] || { taintRate:0 };
+    if (env.taintRate > 0) {
+      const tAdd = Math.max(0, Math.round(env.taintRate * (1 - ps.taintResist)));
+      state.taint = Math.min(100, (state.taint || 0) + tAdd);
+    }
+
+    const dropBoost = (isTrainingDungeon ? 1.0 : 1.5) * (1 + (state.bloodlust || 0) * 0.06 + (ps.dropBonus || 0));
     for (const d of (m.drops || [])) {
       const itMeta = ITEMS[d.item];
       const isGearOrScroll = itMeta && (itMeta.type === "equip" || itMeta.type === "scroll");
       const effChance = Math.min(0.95, d.chance * (isGearOrScroll ? dropBoost : 1.0));
       if (Math.random() < effChance) {
-        addItem(d.item, 1);
-        looted.push(d.item);
+        const res = addItem(d.item, 1, { fromDrop:true, isBoss:!!m.isBoss, silent:silent });
+        if (Array.isArray(res)) looted.push(...res);
       }
+    }
+
+    // 보스 핵심 장비 천장(Pity) 확정 드랍
+    const pityDef = BOSS_PITY_DROPS[e.mId];
+    if (pityDef) {
+      state.pityCounts[e.mId] = (state.pityCounts[e.mId] || 0) + 1;
+      if (state.pityCounts[e.mId] >= pityDef.limit) {
+        state.pityCounts[e.mId] = 0;
+        const pItem = pick(pityDef.items);
+        const res = addItem(pItem, 1, { fromDrop:true, isBoss:true, silent:false });
+        log(`🎯 [천장 확정 보구!] ${pItem} 획득!`, "line-grade-hero");
+        if (Array.isArray(res)) looted.push(...res);
+      }
+    }
+
+    // 선 득템(reqRealm + 1) 확률 드랍 (정예/보스)
+    const isElite = m.isBoss || /_r[567]$/.test(e.mId);
+    if (isElite && state.realmId < 8 && Math.random() < (m.isBoss ? 0.14 : 0.04)) {
+      const nextEqs = Object.keys(ITEMS).filter((nm) => ITEMS[nm].type === "equip" && (ITEMS[nm].reqRealm || 0) === state.realmId + 1 && ["rare","hero","legend"].includes(ITEMS[nm].grade));
+      if (nextEqs.length) {
+        const pickNm = pick(nextEqs);
+        const res = addItem(pickNm, 1, { fromDrop:true, isBoss:true, silent:false });
+        if (Array.isArray(res)) looted.push(...res);
+      }
+    }
+
+    // 심마전 승리 처리 / 천겁 마존 4엔딩 판정
+    if (m.isInnerDemon && innerDemonSession) {
+      resolveInnerDemonVictory(innerDemonSession);
+    } else if (e.mId === "boss") {
+      evaluateEndingOnBossKill();
     }
     if (!silent && looted.length) {
       log(`  ★ 전리품 획득(${e.slot}.${m.name}): ${looted.join(", ")}`, "line-loot");
@@ -2603,11 +3704,36 @@
     const isGuarding = Date.now() < guardUntil;
     e.turn += 1;
 
+    if (combatDebuff.stunTurns > 0) {
+      combatDebuff.stunTurns -= 1;
+      log(`💫 ${e.slot}.${m.name}은(는) [경직] 상태로 행동하지 못했습니다!`, "line-heal");
+      return;
+    }
+    if (e.reflectStopTurns > 0) e.reflectStopTurns -= 1;
     if (m.isBoss && !e.phase2 && e.hp <= m.hp * 0.5) {
       e.phase2 = true;
       playSfx("warn");
-      log("⚡ [2페이즈 각성] 천겁 마존의 눈동자가 핏빛으로 물들며 하늘에서 검은 겁뢰가 쏟아집니다!", "line-purple");
+      log(e.mId === "boss"
+        ? "⚡ [2페이즈 각성] 천겁 마존의 갑주 속에서 정파 명패 수백 개가 쏟아지며 업보의 진신이 깨어납니다!"
+        : `⚡ [2페이즈 각성] ${m.name}의 기세가 폭주합니다!`, "line-purple");
     }
+    // 보스 보호막 트리거 (복선 보유 시 절반!)
+    if (Array.isArray(m.shieldTriggers) && m.shieldRatio) {
+      const ratio = e.hp / Math.max(1, m.hp);
+      for (const thr of m.shieldTriggers) {
+        const key = `sh_${thr}`;
+        if (ratio <= thr && !e.shieldFlags?.[key]) {
+          e.shieldFlags = e.shieldFlags || {};
+          e.shieldFlags[key] = true;
+          const clueHalf = (m.auxClue && state.storyFlags?.[m.auxClue]) || (m.weakClue && state.storyFlags?.[m.weakClue]);
+          const amt = Math.round(m.hp * m.shieldRatio * (clueHalf ? 0.5 : 1.0));
+          e.shield = (e.shield || 0) + amt;
+          log(`🛡️ [${m.name} 보호막 전개] +${fmtShort(amt)}${clueHalf ? " (단서 약화 -50%!)" : ""}`, "line-warn");
+        }
+      }
+    }
+    // v10.0 전조(Telegraph) 발동 (최소 2턴 쿨타임 보장)
+    if (!isPreemptive && !isAssist && triggerBossTelegraph(e, m)) return;
 
     if (m.isBoss && e.phase2 && e.turn % 4 === 0 && !e.charging) {
       const heal = Math.round(m.hp * 0.06);
@@ -2677,7 +3803,7 @@
     const mult = m.isBoss && e.phase2 ? 0.58 : 0.36;
     const normMit = m.atk * mult - pStats.def * 0.45;
     const normFloor = m.atk * prNorm * p2Mult;
-    let dmg = Math.max(1, Math.round(Math.max(normMit, normFloor)));
+    let dmg = Math.max(1, Math.round(Math.max(normMit, normFloor) * (1 + (state.bloodlust || 0) * 0.05)));
     if (isGuarding) dmg = Math.max(1, Math.round(dmg * 0.45));
     state.hp = Math.max(0, state.hp - dmg);
     const eInten = describeIntensity(dmg, pStats.maxHp);
@@ -2695,9 +3821,15 @@
 
   // ---------- 시차 실시간 공방 사이클 ----------
   function runStaggeredCombatCycle() {
-    if (state.fsm !== "COMBAT") return;
+    if (state.fsm !== "COMBAT" || telegraphState) return;
     const roomId = state.roomId;
     if (finishCombatIfCleared(roomId)) { renderHUD(); save(); return; }
+    if (telegraphCooldown > 0) telegraphCooldown -= 1;
+    if (combatDebuff.vulnerableTurns > 0) combatDebuff.vulnerableTurns -= 1;
+    if (playerBuff.daejucheonTurns > 0) playerBuff.daejucheonTurns -= 1;
+    if (playerBuff.sealTurns > 0) playerBuff.sealTurns -= 1;
+    if (playerBuff.healBlockTurns > 0) playerBuff.healBlockTurns -= 1;
+    if (playerBuff.neungpaShieldCd > 0) playerBuff.neungpaShieldCd -= 1;
 
     consumeQinggongMpForCycle();
     checkAutoPotion(true);
@@ -2725,12 +3857,13 @@
       const sect = SECTS[state.sect] || SECTS.none;
       const target = alive[0];
       const tm = MONSTERS[target.mId];
-      const weaponName = state.equip.weapon || "맨손";
+      const wInst = getGearByUid(state, state.equip.weapon);
+      const weaponName = wInst ? getGearDisplayName(wInst) : "맨손";
       const isCrit = Math.random() < 0.16;
       const baseAuto = Math.max(6, Math.round((10 + pStats.atk * 0.85) * sect.atkMult * getRealmDmgBoost(state.realmId) * (isCrit ? 1.75 : 1.0)));
       target.hp = Math.max(0, target.hp - baseAuto);
       const inten = describeIntensity(baseAuto, tm.hp);
-      const sfxType = state.equip.weapon ? "sword" : "palm";
+      const sfxType = wInst ? "sword" : "palm";
       const sfxText = pick(SOUND_POOL[sfxType]);
 
       if (isCrit) {
@@ -2926,13 +4059,63 @@
       const variance = 0.93 + Math.random() * 0.14;
       const skillScale = (sk.baseScale || 1.2) + (st.star - 1) * (sk.starStep || 0.1);
       const naegiBonus = (state.naegi || 0) * (sk.naegiScale || 0.5) * (pStats.mult || 1);
-      const hasSwordWep = !!(state.equip.weapon && /검|도/.test(state.equip.weapon));
-      const hasFistSetup = !state.equip.weapon || !!(state.equip.acc && /아대/.test(state.equip.acc));
+      const wInst = getGearByUid(state, state.equip.weapon);
+      const bInst = getGearByUid(state, state.equip.bracer);
+      const hasSwordWep = !!(wInst && /검|도/.test(wInst.name));
+      const hasFistSetup = !wInst || !!(bInst && /아대|호완|완갑/.test(bInst.name));
       const catBonus = (sk.category === "sword" && hasSwordWep) ? 1.20 : (sk.category === "fist" && hasFistSetup) ? 1.20 : 1.0;
-      const dmg = Math.max(1, Math.round((form.power * (pStats.mult || 1) + pStats.atk * skillScale + naegiBonus) * sect.atkMult * alignMult * tierMult * catBonus * aoePenalty * getRealmDmgBoost(state.realmId) * variance));
+      const hasWeakClue = !!(m.weakClue && state.storyFlags?.[m.weakClue]);
+      let comboMult = 1.0;
+      const isBuild = sk.comboRole === "build";
+      const isDetonate = sk.comboRole === "detonate";
+      if (isBuild) {
+        const capStack = (state.skills.dragon_palm?.unlocked && state.skills.dragon_palm.star >= 11) ? 4 : 3;
+        combatDebuff.internalDmg = Math.min(capStack, (combatDebuff.internalDmg || 0) + 1);
+        addJucheonGauge(Math.round(10 * (1 + pStats.jucheonMult)));
+        if (combatDebuff.internalDmg >= 4 && state.skills.dragon_palm?.unlocked && state.skills.dragon_palm.star >= 12) {
+          comboMult *= 1.45;
+          combatDebuff.internalDmg = 0;
+          log("  ✦ [강룡십팔장 12성] 4중첩 용장 파열!", "line-gold");
+        }
+      } else if (isDetonate) {
+        const stacks = combatDebuff.internalDmg || 0;
+        const vuln = combatDebuff.vulnerableTurns > 0;
+        if (stacks > 0 || vuln) {
+          comboMult *= (1 + stacks * 0.25) * (vuln ? 1.50 : 1.0) * (1 + (pStats.detonatePct || 0));
+          state.evolveTasks.comboHit = (state.evolveTasks.comboHit || 0) + 1;
+          const keepOne = (sk.id === "nakhwa_yusu" && st.star >= 11) || (sk.id === "samjae_sword" && st.star >= 12);
+          combatDebuff.internalDmg = keepOne ? 1 : 0;
+        }
+        addJucheonGauge(Math.round(15 * (1 + pStats.jucheonMult)));
+      }
+      if (hasWeakClue) comboMult *= 1.25;
+      if (playerBuff.daejucheonTurns > 0) comboMult *= 1.40;
+      else if (playerBuff.sojucheonReady) { comboMult *= 1.50; playerBuff.sojucheonReady = false; }
+      if (state.hp <= pStats.maxHp * 0.30 && pStats.lowHpDmg > 0) comboMult *= (1 + pStats.lowHpDmg);
+      if (m.isBoss) state.evolveTasks.bossHit = (state.evolveTasks.bossHit || 0) + 1;
+      const defDropMult = 1 + (combatDebuff.defDrop || 0);
+      const isDefIgnore12 = (sk.id === "cheonma_sword" && st.star >= 12) || (sk.id === "nakhwa_yusu" && st.star >= 12) || (state.skills.blood_demon_art?.unlocked && state.skills.blood_demon_art.star >= 12 && (state.taint || 0) >= 50);
+      const dmg = Math.max(1, Math.round((form.power * (pStats.mult || 1) + pStats.atk * skillScale + naegiBonus) * sect.atkMult * alignMult * tierMult * catBonus * aoePenalty * getRealmDmgBoost(state.realmId) * comboMult * defDropMult * (isDefIgnore12 ? 1.28 : 1.0) * variance));
       hitCount += 1;
       totalDmg += dmg;
-      e.hp = Math.max(0, e.hp - dmg);
+      // 보스 보호막 우선 차감
+      let remDmg = dmg;
+      if ((e.shield || 0) > 0) {
+        const absorb = Math.min(e.shield, remDmg);
+        e.shield -= absorb;
+        remDmg -= absorb;
+        if (e.shield === 0 && sk.id === "dalma_sword" && st.star >= 12) {
+          combatDebuff.stunTurns = Math.max(combatDebuff.stunTurns, 1);
+          log("  ✦ [달마삼검 12성] 보호막 파열 → 경직 1턴!", "line-gold");
+        }
+      }
+      e.hp = Math.max(0, e.hp - remDmg);
+      // 천겁 마존 2페이즈 천겁 반사 (탁기 60+ · 정지 상태 아닐 때)
+      if (e.mId === "boss" && e.phase2 && !e.reflectStopTurns && (state.taint || 0) >= 60) {
+        const all6 = hasAllSixClues();
+        const refDmg = Math.max(1, Math.round(dmg * 0.04 * (all6 ? 0.30 : 1.0) * (1 - pStats.reflectResist)));
+        state.hp = Math.max(1, state.hp - refDmg);
+      }
       if (sk.type === "drain") totalDrain += Math.round(dmg * (form.drainRate || 0.35));
 
       const inten = describeIntensity(dmg, m.hp);
@@ -3002,8 +4185,15 @@
       const hpG = Math.round(hpBase * mult), mpG = Math.round(mpBase * mult);
       state.hp = Math.min(pStats.maxHp, state.hp + hpG);
       state.mp = Math.min(pStats.maxMp, state.mp + mpG);
+      let taintNote = "";
+      if (it.cleanseTaint) {
+        const cl = Math.round(it.cleanseTaint * (1 + (pStats.cleanseBonus || 0)));
+        const beforeT = state.taint || 0;
+        state.taint = Math.max(0, beforeT - cl);
+        if (beforeT > 0) taintNote = `, 탁기 -${beforeT - state.taint}`;
+      }
       playSfx("heal");
-      log(`${name} 복용! 음음음— 기혈 +${fmtShort(hpG)}, 내공 +${fmtShort(mpG)}`, "line-heal");
+      log(`${name} 복용! 음음음— 기혈 +${fmtShort(hpG)}, 내공 +${fmtShort(mpG)}${taintNote}`, "line-heal");
       tryResumeQinggong();
     } else if (it.type === "elixir") {
       removeItem(name, 1);
@@ -3030,46 +4220,57 @@
     if (state.fsm === "COMBAT") return log("✖ 교전 중에는 비급을 연독할 수 없습니다.", "line-combat");
 
     const sk = SKILLS[it.skillId], st = state.skills[it.skillId];
-    if (st.unlocked && st.star >= 10) {
-      return log(`✖ [${sk.name}]은(는) 이미 10성 극의(만렙)에 도달해 더 이상 [${name}]을(를) 연독할 수 없습니다. (전당포 '판매'/'중복정리'로 환전 가능)`, "line-muted");
+    if (st.unlocked && st.star >= MAX_SKILL_STAR) {
+      const sh = it.shardValue || GRADE_SHARD_VALUE[it.grade] || 1;
+      removeItem(name, 1);
+      state.inventory["무학심득"] = (state.inventory["무학심득"] || 0) + sh;
+      return log(`♻ [${sk.name}]은(는) 이미 12성 대성! [${name}] → 무학심득 +${sh} 환원`, "line-gold");
     }
     removeItem(name, 1);
     playSfx("heal");
     if (!st.unlocked) {
-      st.unlocked = true; st.star = 1; st.mastery = 0;
+      st.unlocked = true; st.star = 1; st.mastery = 0; st.scrolls10Plus = 0;
       log(`✦ [${name}]을(를) 연독하여 새 무공 [${sk.name}]을(를) 깨우쳤습니다!`, "line-gold");
+    } else if (st.star >= 10) {
+      st.scrolls10Plus = (st.scrolls10Plus || 0) + 1;
+      log(`✦ [${name}] 축적! [${sk.name} ${st.star}→${st.star + 1}성 승급 비급 ${st.scrolls10Plus}권]`, "line-gold");
     } else {
       log(`✦ [${name}]을(를) 연독하여 [${sk.name}]의 깨달음을 얻었습니다!`, "line-gold");
       gainMastery(it.skillId, it.masteryGain || 120, true);
     }
   }
 
+  function equipGearByUid(uid) {
+    const inst = getGearByUid(state, uid);
+    if (!inst) return log("가방에서 해당 장비를 찾지 못했습니다.", "line-muted");
+    const chk = canEquipGear(inst, state);
+    if (!chk.ok) return log(`✖ [${getGearDisplayName(inst)}]은(는) ${chk.reason}`, "line-combat");
+    const slot = getItemSlot(inst.name);
+    if (state.equip[slot] === uid) return log(`이미 [${SLOT_NAMES[slot]}]에 착용 중입니다.`, "line-muted");
+    state.equip[slot] = uid;
+    if (state.pinnedGearUid === uid) state.pinnedGearUid = null;
+    playSfx("guard");
+    log(`★ [${SLOT_NAMES[slot]}] ${getGearDisplayName(inst)} 착용!`, "line-gold");
+  }
+
   function equipItem(name) {
     const it = ITEMS[name];
     if (!it || it.type !== "equip") return log(`${name}은(는) 착용할 수 있는 장비가 아닙니다.`, "line-muted");
-    if ((state.inventory[name] || 0) <= 0) return log(`${name}${josa(name, ["이", "가"])} 소지품에 없습니다.`, "line-muted");
-    const prev = state.equip[it.slot];
-    if (prev === name) {
-      return log(`이미 [${SLOT_NAMES[it.slot]}]에 [${name}]을(를) 착용 중입니다.`, "line-muted");
-    }
-    const reqRealm = it.reqRealm ?? 0;
-    if (state.realmId < reqRealm) {
-      return log(`✖ [${name}]은(는) ${REALMS[reqRealm].name} 이상 경지부터 착용할 수 있습니다. (현재: ${REALMS[state.realmId].name})`, "line-combat");
-    }
-    removeItem(name, 1);
-    if (prev) addItem(prev, 1);
-    state.equip[it.slot] = name;
-    log(`★ [${SLOT_NAMES[it.slot]}] ${name} 착용! (${it.desc})`, "line-gold");
+    const inst = (state.gearBag || []).find((g) => g.name === name && !SLOT_ORDER.some((sl) => state.equip[sl] === g.uid));
+    if (!inst) return log(`${name}${josa(name, ["이", "가"])} 가방에 없습니다.`, "line-muted");
+    equipGearByUid(inst.uid);
   }
 
   function unequipItem(target) {
     const slotKey = Object.entries(SLOT_NAMES).find(([, label]) => label === target)?.[0]
-      || Object.entries(state.equip).find(([, name]) => name === target)?.[0];
+      || SLOT_ORDER.find((sl) => {
+        const g = getGearByUid(state, state.equip[sl]);
+        return g && (g.name === target || getGearDisplayName(g) === target);
+      });
     if (!slotKey || !state.equip[slotKey]) return log(`착용 중인 '${target}' 장비를 찾지 못했습니다.`, "line-muted");
-    const removed = state.equip[slotKey];
+    const g = getGearByUid(state, state.equip[slotKey]);
     state.equip[slotKey] = null;
-    addItem(removed, 1);
-    log(`[${SLOT_NAMES[slotKey]}] ${removed}을(를) 벗어 소지품에 넣었습니다.`, "line-muted");
+    log(`[${SLOT_NAMES[slotKey]}] ${g ? getGearDisplayName(g) : ""}을(를) 해제했습니다.`, "line-muted");
   }
 
   function attemptFlee(dirArg) {
@@ -3105,18 +4306,18 @@
       clearBreakthrough(""); clearMeditate(""); stopRest(); stopCombat();
       const top = REALMS[REALMS.length - 1];
       state.realmId = top.id; state.level = top.reqLv; state.exp = 0; state.naegi = Math.max(state.naegi || 0, 5000); state.silver += 500000;
-      state.insuranceCount += 5;
-      state.kills = { swordman:1, venom:1, boss:1 };
-      for (const id of Object.keys(SKILLS)) state.skills[id] = { unlocked:true, star:10, mastery:100, formCursor:0 };
-      state.autoSkillId = "dokgo_sword";
-      state.activeQinggongId = "neungpa";
-      qinggongSuspended = false;
-      addItem("천겁신검", 1); addItem("현천보갑", 1); addItem("태극옥패", 1); addItem("백초환", 5);
-      const st = calcStats(state);
-      state.hp = st.maxHp; state.mp = st.maxMp;
+      state.insuranceCount += 5; state.inventory["정련석"] = (state.inventory["정련석"] || 0) + 500; state.inventory["무학심득"] = (state.inventory["무학심득"] || 0) + 500;
+      state.kills = { ...state.kills, swordman:1, venom:1, boss:1, boss_ingangsi_chief:1, boss_cheongangsi:1, boss_hwagyeong_gatekeeper:1 };
+      state.storyFlags = { clue_pawnshop_herb:true, choice_oldman_pill:"pill_reported", clue_tomb_talisman:true, clue_tomb_stele:true, clue_sect_seal:true, clue_demon_echo:true };
+      for (const id of Object.keys(SKILLS)) state.skills[id] = { unlocked:true, star:MAX_SKILL_STAR, mastery:100, formCursor:0, scrolls10Plus:0 };
+      state.autoSkillId = "dokgo_sword"; state.activeQinggongId = "neungpa"; qinggongSuspended = false;
+      ["천겁을가른검","무극도의","태허답운화","생사반전완갑","황천망혼옥","태초혼원지환","칠성금부요대","파계옥관"].forEach((g) => addItem(g, 1, { fromDrop:false }));
+      addItem("청심환(극)", 10);
+      const st = calcStats(state); state.hp = st.maxHp; state.mp = st.maxMp;
       playSfx("heal");
-      log("★ 비급 개방: 자연경 도달, 전 무공 16종(20체 광역 포함) 10성 극의, 신병/보갑 지급!", "line-gold");
+      log("★ 비급 개방: 자연경 · 전 무공 24종 12성 대성 · 8슬롯 신기/보구 · 6단서 완성!", "line-gold");
       printPrompt();
+
     } else if (["북", "남", "동", "서"].includes(cmd)) {
       if (!canLeaveRoom()) return;
       const r = ROOMS[state.roomId], nextId = r.exits[cmd];
@@ -3273,7 +4474,7 @@
             return;
           }
           const req = st.star < 10 ? getMasteryReq(st.star) : 0;
-          const pct = st.star >= 10 ? "극의" : `${Math.min(99, Math.floor((st.mastery / req) * 100))}%`;
+          const pct = st.star >= MAX_SKILL_STAR ? "12성대성" : st.star >= 10 ? "승급가능" : `${Math.min(99, Math.floor((st.mastery / req) * 100))}%`;
           if (sk.type === "qinggong") {
             const f = unlockedForms(sk, st.star).slice(-1)[0] || sk.forms[0];
             const act = state.activeQinggongId === sk.id ? (qinggongSuspended ? " [내공대기]" : " [활성]") : "";
@@ -3297,22 +4498,34 @@
       const skName = skOk ? SKILLS[state.autoSkillId].name : "삼재검법";
       castSkill(arg ? `${skName} ${arg}` : skName, false); printPrompt();
     } else if (cmd === "소지품" || cmd === "가방") {
-      const entries = Object.entries(state.inventory);
-      if (!entries.length) log("소지품이 비어 있습니다.", "line-muted");
+      const entries = Object.entries(state.inventory).filter(([, v]) => v > 0);
+      const gearBagFree = (state.gearBag || []).filter((g) => !SLOT_ORDER.some((sl) => state.equip[sl] === g.uid));
+      if (!entries.length && !gearBagFree.length) log("소지품이 비어 있습니다.", "line-muted");
       else {
         log("── 소지품 목록 ──", "line-gold");
+        gearBagFree.forEach((g) => {
+          const it = ITEMS[g.name];
+          const gMeta = ITEM_GRADES[g.grade] || ITEM_GRADES.common;
+          const reqR = it?.reqRealm ?? 0;
+          const reqTag = state.realmId < reqR ? ` [${REALMS[reqR].name.split("(")[0]} 필요]` : "";
+          log(`- [${SLOT_NAMES[getItemSlot(g.name)] || "장비"}·${gMeta.label}] ${getGearDisplayName(g)}${reqTag} (${it?.desc || ""})`, g.grade === "legend" ? "line-grade-legend" : g.grade === "hero" ? "line-grade-hero" : "line-loot");
+        });
         entries.forEach(([k, v]) => {
           const t = ITEMS[k]?.type;
-          const badge = t === "quest" ? "[기연·귀속] " : t === "scroll" ? "[비급] " : "";
+          const badge = t === "quest" ? "[기연·귀속] " : t === "scroll" ? "[비급] " : t === "material" ? "[재료] " : "";
           const cls = t === "quest" ? "line-qitem" : t === "scroll" ? "line-loot" : "";
-          const extraTag = t === "scroll" && isScrollMaxed(k) ? " [만렙]" : t === "equip" && state.equip[ITEMS[k].slot] === k ? " [착용중]" : t === "equip" && state.realmId < (ITEMS[k].reqRealm ?? 0) ? ` [${REALMS[ITEMS[k].reqRealm].name.split("(")[0]} 필요]` : ""; log(`- ${badge}${k} × ${v}${extraTag} (${ITEMS[k]?.desc || ""})`, cls);
+          const extraTag = t === "scroll" && isScrollMaxed(k) ? " [12성대성]" : "";
+          log(`- ${badge}${k} × ${v}${extraTag} (${ITEMS[k]?.desc || ""})`, cls);
         });
       }
     } else if (cmd === "장비") {
-      log("── 착용 장비 ──", "line-gold");
-      for (const [slot, label] of Object.entries(SLOT_NAMES)) {
-        const name = state.equip[slot];
-        log(`- [${label}] ${name ? `${name} (${ITEMS[name].desc})` : "없음"}`, name ? "line-loot" : "line-muted");
+      log("── 착용 장비 (8슬롯) ──", "line-gold");
+      for (const slot of SLOT_ORDER) {
+        const label = SLOT_NAMES[slot];
+        const inst = getGearByUid(state, state.equip[slot]);
+        const gMeta = inst ? (ITEM_GRADES[inst.grade] || ITEM_GRADES.common) : null;
+        const desc = inst ? (ITEMS[inst.name]?.desc || "") : "";
+        log(`- [${label}] ${inst ? `[${gMeta.label}] ${getGearDisplayName(inst)} (${desc})` : "없음"}`, inst ? "line-loot" : "line-muted");
       }
       printPrompt();
     } else if (cmd.startsWith("입어 ")) { equipItem(cmd.replace(/^입어\s*/, "").trim()); printPrompt(); }
@@ -3400,8 +4613,28 @@
       gainExp(gain, false); printPrompt();
     } else if (cmd === "돌파") {
       startBreakthrough();
+    } else if (cmd.startsWith("선택 ")) {
+      handleStoryChoice(cmd.replace(/^선택\s*/, "").trim());
+    } else if (cmd === "수첩" || cmd === "단서") {
+      openSidePanel("left", "notes");
+      log(`📓 [강호 수첩] 단서 ${countCollectedClues()}/6 · 해금 엔딩 ${state.endings.length}/4`, "line-clue");
+    } else if (cmd.startsWith("자동분해")) {
+      const a = cmd.replace(/^자동분해\s*/, "").trim();
+      if (a === "끔" || a === "끄기") { state.autoSalvageEquip = false; state.autoSalvage12Star = false; }
+      else { state.autoSalvageEquip = true; state.autoSalvage12Star = true; }
+      log(`♻ 자동분해(하급장비·12성무공서): ${state.autoSalvageEquip ? "ON" : "OFF"}`, "line-gold");
+    } else if (cmd.startsWith("강화 ")) {
+      const q = cmd.replace(/^강화\s*/, "").trim();
+      const target = (state.gearBag || []).find((g) => g.name === q || getGearDisplayName(g).includes(q));
+      if (!target) log(`가방/착용 중인 '${q}' 장비를 찾지 못했습니다.`, "line-muted");
+      else refineGearByUid(target.uid);
+    } else if (cmd.startsWith("분해 ")) {
+      const q = cmd.replace(/^분해\s*/, "").trim();
+      const target = (state.gearBag || []).find((g) => !SLOT_ORDER.some((sl) => state.equip[sl] === g.uid) && (g.name === q || getGearDisplayName(g).includes(q)));
+      if (!target) log(`미착용 '${q}' 장비를 찾지 못했습니다.`, "line-muted");
+      else salvageGearByUid(target.uid, false);
     } else {
-      log("명령어: 북/남/동/서, 이동 <장소>, 귀환, 돌파/중단, 자동사냥 [끔], 자동물약 <비율|끔>, 신법 <이름|끔>, 자동무공 <무공>, 대화/전달/뒤져/임무, 입어/벗어/연독/중복정리", "line-muted");
+      log("명령어: 북/남/동/서, 이동 <장소>, 귀환, 돌파/중단, 자동사냥 [끔], 신법 <이름|끔>, 강화/분해/자동분해, 선택 환약복용|환약신고, 수첩, 대화/전달/뒤져/임무", "line-muted");
     }
     save();
     renderHUD();
@@ -3489,10 +4722,11 @@
   document.getElementById("guide-q").addEventListener("input", (e) => { guideQ = e.target.value; renderGuide(); });
   document.getElementById("cmd-form").addEventListener("submit", (e) => { e.preventDefault(); const inp = document.getElementById("cmd-input"); exec(inp.value); inp.value = ""; });
   document.querySelectorAll(".quick-bar button[data-cmd]").forEach((b) => b.addEventListener("click", () => exec(b.dataset.cmd)));
-  document.getElementById("btn-skills").onclick = () => exec("무공");
+  document.getElementById("btn-skills").onclick = () => { openSidePanel("left", "skills"); exec("무공"); };
   document.getElementById("btn-equip").onclick = () => { openSidePanel("left", "equip"); exec("장비"); };
   document.getElementById("btn-bag").onclick = () => { openSidePanel("left", "bag"); exec("소지품"); };
   document.getElementById("btn-quest").onclick = () => { openSidePanel("left", "quests"); exec("임무"); };
+  const btnNotes = document.getElementById("btn-notes"); if (btnNotes) btnNotes.onclick = () => { openSidePanel("left", "notes"); };
 
   
   // ---------- v8.5 와이드 3열 패널 컨트롤 ----------
@@ -3605,8 +4839,23 @@
       describeRoom(false);
     } catch { log("유효하지 않은 세이브 JSON 파일입니다.", "line-combat"); }
   });
+  const shareBtn = document.getElementById("btn-share");
+  if (shareBtn) {
+    shareBtn.onclick = async () => {
+      const rShort = REALMS[state.realmId].name.split("(")[0];
+      const sub = getRealmSubStage(state.level, state.realmId);
+      const st = calcStats(state);
+      const txt = `[무림의 꿈 v10.0] ${state.activeTitle ? `<${state.activeTitle}> ` : ""}Lv.${fmtNum(state.level)} ${rShort} ${sub} | 공격 ${fmtShort(st.atk)} · 방어 ${fmtShort(st.def)} · 단서 ${countCollectedClues()}/6 · 엔딩 ${state.endings.length}/4`;
+      try {
+        await navigator.clipboard.writeText(txt);
+        log("📋 캐릭터 요약을 클립보드에 복사했습니다! (카카오톡 등에 붙여 넣기)", "line-gold");
+      } catch {
+        log(`📋 요약: ${txt}`, "line-gold");
+      }
+    };
+  }
   document.getElementById("btn-reset").onclick = () => {
-    clearBreakthrough(""); clearMeditate(""); stopAutoHunt(""); stopRest(); stopCombat(); qinggongSuspended = false;
+    clearBreakthrough(""); clearMeditate(""); stopAutoHunt(""); stopRest(); stopCombat(); resetCombatRuntime(); qinggongSuspended = false;
     localStorage.removeItem(SAVE_KEY);
     state = defaultState(); resetAllEnemies(); cooldowns = {}; guardUntil = 0;
     document.getElementById("log").innerHTML = "";
@@ -3620,7 +4869,8 @@
   applyV93MonsterBalance();
   resetAllEnemies();
   startRespawnWatcher();
-  log(`무림의 꿈 ${APP_VERSION} (클래식 머드 · 1만 레벨 자연경 · 7단계 계급몹 · 수련비경 5층 · 운기 내기수련) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (9경지 톱니바퀴 · 8슬롯 파밍 · 24무공 12성 · 전조 전투 · 6단서 4엔딩) 입장!`, "line-gold");
+  if (migratedNotice) log(migratedNotice, "line-bt");
   describeRoom(false);
   renderHUD();
 })();

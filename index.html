@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v9.1 - 가독성·무공계열·숙련도·68방 확장</title>
-  <link rel="stylesheet" href="./style.css?v=9.6" />
+  <title>무림의 꿈 v10.0 - 9경지·8슬롯·24무공 12성·전조 전투·6단서</title>
+  <link rel="stylesheet" href="./style.css?v=10.0" />
 </head>
 <body>
 <div class="app">
@@ -18,7 +18,7 @@
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
       <span id="hdr-qg" class="badge-qg" style="display:none">초상비</span>
       <span id="hdr-hunt" class="badge-hunt" style="display:none">자동사냥</span>
-      <span class="badge-ver">v9.1</span>
+      <span class="badge-ver">v10.0</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -30,6 +30,8 @@
       <button id="btn-equip">장비</button>
       <button id="btn-bag">소지품</button>
       <button id="btn-quest">임무</button>
+      <button id="btn-notes">수첩</button>
+      <button id="btn-share">공유</button>
       <button id="btn-export">JSON저장</button>
       <button id="btn-import">JSON불러오기</button>
       <button id="btn-reset">초기화</button>
@@ -45,16 +47,16 @@
         <div class="c-bar"><span class="line-muted">내공</span><div class="bar"><div class="bar-fill mp-fill" id="c-bar-mp"></div></div></div>
       </div>
       <div class="compact-actions">
-        <button id="btn-open-left" type="button">📊 상태·가방·임무</button>
+        <button id="btn-open-left" type="button">📊 상태·장비·무공·수첩</button>
         <button id="btn-open-right" type="button">🗺️ 지도·현장</button>
       </div>
     </div>
 
     <div class="game-grid">
-      <!-- 좌측 패널: 캐릭터·장비·소지품·임무 -->
+      <!-- 좌측 패널: 캐릭터·장비(8)·소지품·무공(24)·수첩(6) -->
       <aside id="left-panel" class="side-panel left-panel">
         <div class="panel-close-row">
-          <span>📊 캐릭터 · 장비 · 소지품 · 임무</span>
+          <span>📊 캐릭터 · 장비 · 가방 · 무공 · 수첩</span>
           <button id="btn-close-left" type="button">닫기</button>
         </div>
         <div class="stats-box">
@@ -67,8 +69,12 @@
             <div class="stat-pill" id="pill-dodge">회피 <b>8%</b></div>
             <div class="stat-pill" id="pill-naegi">내기 <b>0</b></div>
             <div class="stat-pill" id="pill-ins">보험 <b>0회</b></div>
-            <div class="stat-pill" id="pill-rank">경지 <b>삼류</b></div>
+            <div class="stat-pill" id="pill-rank">경지 <b>삼류 초기</b></div>
+            <div class="stat-pill" id="pill-taint">탁기 <b>0</b></div>
+            <div class="stat-pill" id="pill-jucheon">주천 <b>0%</b></div>
+            <div class="stat-pill" id="pill-blood" style="grid-column:span 2">살기 <b>0/10</b></div>
           </div>
+          <div id="pinned-gear-bar" class="pinned-gear-bar" style="display:none"></div>
           <div class="select-row">
             <label><span>자동무공</span><select id="auto-skill-select"></select></label>
             <label><span>신법(경공)</span><select id="qinggong-select"></select></label>
@@ -85,21 +91,28 @@
           <div class="quest-line-mini" id="txt-quest">돌파 퀘스트 확인 중...</div>
         </div>
 
-        <div class="side-tabs">
-          <button id="ltab-btn-quests" class="on" data-ltab="quests" type="button">임무 0/10</button>
+        <div class="side-tabs side-tabs-5">
+          <button id="ltab-btn-quests" class="on" data-ltab="quests" type="button">임무</button>
           <button id="ltab-btn-equip" data-ltab="equip" type="button">장비</button>
-          <button id="ltab-btn-bag" data-ltab="bag" type="button">소지품(0)</button>
+          <button id="ltab-btn-bag" data-ltab="bag" type="button">가방</button>
+          <button id="ltab-btn-skills" data-ltab="skills" type="button">무공</button>
+          <button id="ltab-btn-notes" data-ltab="notes" type="button">수첩</button>
         </div>
         <div class="side-scroll">
           <div id="lpane-quests" class="side-pane on"></div>
           <div id="lpane-equip" class="side-pane"></div>
           <div id="lpane-bag" class="side-pane"></div>
+          <div id="lpane-skills" class="side-pane"></div>
+          <div id="lpane-notes" class="side-pane"></div>
         </div>
       </aside>
 
-      <!-- 중앙 메인: 터미널 로그 + 빠른 버튼 + 명령어 입력 -->
+      <!-- 중앙 메인: 터미널 로그 + 전조 3택 바 + 빠른 버튼 + 명령어 입력 -->
       <section class="center-pane">
         <main class="log" id="log"></main>
+
+        <!-- 전조 발동 시 자동 노출 (수동 간파/파쇄/운기) -->
+        <div id="telegraph-bar" class="telegraph-bar" style="display:none"></div>
 
         <div class="quick-bar">
           <button id="dir-북" data-cmd="북">북</button>
@@ -119,7 +132,7 @@
         </div>
 
         <form class="input-bar" id="cmd-form">
-          <input id="cmd-input" type="text" autocomplete="off" placeholder="돌파, 중단, 자동사냥, 신법 초상비, 이동 백년 폐사찰 3, 이동 만년 빙굴 3" />
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="돌파, 수첩, 자동분해, 강화/분해, 선택 환약복용|환약신고, 이동 봉인각 최심부" />
           <button type="submit">전송</button>
         </form>
       </section>
@@ -153,10 +166,10 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (20종 무공·신법, 68개 지역·소림사·북해빙궁·수련비경, 1만 레벨 돌파, 기연 10편)" />
-        <button class="on" data-gcat="skills">무공·신법 대사전 (20종)</button>
+        <input id="guide-q" type="search" placeholder="안내서 검색 (24종 무공·12성 대성, 74개 지역·봉인각·무덤, 9단계 경지, 기연 30편)" />
+        <button class="on" data-gcat="skills">무공·신법 대사전 (24종)</button>
         <button data-gcat="commands">명령어 사전</button>
-        <button data-gcat="npcs">인물·기연 (10편)</button>
+        <button data-gcat="npcs">인물·기연 (30편)</button>
         <button data-gcat="events">규칙·이벤트</button>
         <button data-gcat="maps">ASCII 지도</button>
       </div>
@@ -169,7 +182,7 @@
 <div id="map-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="강호 전체 지도">
   <div class="map-modal-card">
     <div class="map-modal-head">
-      <b>🗺️ 강호 전체 지도 (68개 지역 · 소림사·북해빙궁·수련비경 포함 · 방 클릭 이동)</b>
+      <b>🗺️ 강호 전체 지도 (74개 지역 · 봉인각 최심부·소림사·북해빙궁·지하 무덤 포함 · 방 클릭 이동)</b>
       <div class="map-modal-controls">
         <button id="btn-map-out" type="button">−</button>
         <button id="btn-map-reset" type="button">100%</button>
@@ -178,7 +191,7 @@
       </div>
     </div>
     <div class="map-modal-body">
-      <svg id="fullmap" viewBox="-760 -1120 1355 1600"></svg>
+      <svg id="fullmap" viewBox="-760 -1120 1720 1620"></svg>
     </div>
     <div class="map-modal-foot">
       <div class="legend-row">
@@ -192,9 +205,9 @@
   </div>
 </div>
 
-<script src="./data_world.js?v=9.6"></script>
-<script src="./data_items.js?v=9.6"></script>
-<script src="./data_quests.js?v=9.6"></script>
-<script src="./engine.js?v=9.6"></script>
+<script src="./data_items.js?v=10.0"></script>
+<script src="./data_world.js?v=10.0"></script>
+<script src="./data_quests.js?v=10.0"></script>
+<script src="./engine.js?v=10.0"></script>
 </body>
 </html>

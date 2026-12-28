@@ -1830,3 +1830,137 @@ Object.assign(MURIM.QUESTS, {
     stepHint: (f, i, k) => f.q_dg_top_done ? "완료" : `[수련비경 5층] 마교 혈마 부두목(${k?.demon_r6||0}/5) · 두목(${k?.demon_r7||0}/3) → 수련교관 보고`
   }
 });
+
+
+// =====================================================================
+// v10.0 시나리오 6플래그 체인 (거꾸로 흐르는 내공) 확장 패치
+// 기존 30편 기연 및 NPC·탐색과 100% 호환
+// =====================================================================
+(function () {
+  // 1) 낙양 저잣거리 1: 수상한 노인 NPC (choice_oldman_pill 2분기 선택지)
+  MURIM.NPCS.suspicious_oldman = {
+    id: "suspicious_oldman",
+    name: "수상한노인",
+    aliases: ["노인", "수상한", "환약노인", "검은삿갓"],
+    roomId: "ly_market",
+    role: "검은 삿갓의 행인",
+    desc: "저잣거리 그늘 아래 쪼그려 앉아 쓴 약내 풍기는 붉은 환약을 굴리는 노인. 눈빛이 낯익다.",
+    talkBranches: [
+      {
+        when: { flag: "choice_oldman_pill_done" },
+        lines: [
+          "네가 고른 길은 이미 단전에 새겨졌다. 초절정의 문턱을 두드릴 때… 그 선택의 주인이 찾아올 게다."
+        ]
+      },
+      {
+        lines: [
+          "자네 단전이 맑군… 지하 무덤에서 곧 피바람이 불 텐데, 이 붉은 환약을 삼키면 남들보다 먼저 탁기를 다룰 수 있지.",
+          "어쩔 텐가? [선택 환약복용]으로 삼켜 패도의 길을 열지, 아니면 [선택 환약신고]로 전당포와 정파에 알릴지."
+        ],
+        setFlags: ["met_suspicious_oldman"],
+        choices: [
+          { label:"환약을 삼킨다 (패도)", cmd:"선택 환약복용" },
+          { label:"정파·전당포에 신고한다 (정도)", cmd:"선택 환약신고" }
+        ]
+      }
+    ],
+    deliver: []
+  };
+
+  // 2) 회춘당 전당포 뒷방 탐색 지점 (clue_pawnshop_herb)
+  if (!MURIM.SEARCH_SPOTS.ly_pawn) {
+    MURIM.SEARCH_SPOTS.ly_pawn = {
+      id: "srch_ly_pawn_ledger",
+      label: "전당포 뒷방 약재 장부",
+      lines: [
+        "약장 뒤에서 붉은 흙이 묻은 옛 장부를 꺼냈다! 누군가 다량의 청심 약재를 [지하 무덤] 쪽으로 꾸준히 빼돌린 기록이 남았다.",
+        "★ [단서 1/6 획득: 전당포 약재 장부] 인강시 우두머리의 [부패의 독무]와 청운 대장로의 [은폐의 향로] 약점을 간파합니다!"
+      ],
+      setFlags: ["found_pawnshop_herb"],
+      setStoryFlags: { clue_pawnshop_herb: true },
+      reward: { exp: 240, items: [{ name:"전당포약재장부", qty:1 }, { name:"청심환(하)", qty:1 }] }
+    };
+  }
+
+  // 3) 지하 무덤 2층 깨진 봉인비 탐색 지점 (clue_tomb_stele)
+  if (!MURIM.SEARCH_SPOTS.tm_f2) {
+    MURIM.SEARCH_SPOTS.tm_f2 = {
+      id: "srch_tm_f2_stele",
+      label: "깨진 봉인비",
+      lines: [
+        "부서진 봉인비의 이끼를 걷어내자 정파 도가의 글귀가 드러났다 — ‘천겁을 피하려 산 자의 기운으로 억누르니, 이들이 곧 첫 봉인자였다.’",
+        "★ [단서 4/6 획득: 지하 봉인비 탁본] 혈부 천강시의 부적 보호막이 절반으로 약화되고 옆구리 이음새가 드러납니다!"
+      ],
+      setFlags: ["found_tomb_stele"],
+      setStoryFlags: { clue_tomb_stele: true },
+      reward: { exp: 1800, items: [{ name:"봉인비탁본", qty:1 }] }
+    };
+  }
+
+  // 4) 봉인각 최심부 숨은 서고 탐색 지점 (6단서 교차 확인)
+  if (!MURIM.SEARCH_SPOTS.ab_seal) {
+    MURIM.SEARCH_SPOTS.ab_seal = {
+      id: "srch_ab_seal_archive",
+      label: "봉인각 숨은 서고",
+      lines: [
+        "벽감 뒤 숨은 서고의 첫 줄을 펼치자 붉은 먹글씨가 번져 있다 — ‘업보는 사라지지 않는다. 다만 다음 시대로 미룰 뿐이다.’",
+        "천겁대 정상의 천겁 마존이 곧 수백 년 전 문파가 덮어 둔 죄의 결정체임이 분명해졌다."
+      ],
+      setFlags: ["found_seal_archive"],
+      reward: { exp: 45000, items: [{ name:"청심환(극)", qty:1 }, { name:"무학심득", qty:15 }] }
+    };
+  }
+
+  // 5) 방 진입 분위기 단서
+  if (!MURIM.ROOM_EVENTS.ly_pawn) {
+    MURIM.ROOM_EVENTS.ly_pawn = {
+      onceFlag: "ev_enter_ly_pawn_clue",
+      lines: ["📜 [복선 단서] 약장 뒤쪽에서 낯선 쓴 약내와 흙냄새가 스며 나옵니다. 한 번 [뒤져] 살펴보세요."]
+    };
+  }
+  if (!MURIM.ROOM_EVENTS.tm_f2) {
+    MURIM.ROOM_EVENTS.tm_f2 = {
+      onceFlag: "ev_enter_tm_f2_stele",
+      lines: ["📜 [복선 단서] 회랑 구석에 쪼개진 정파 봉인비가 기대어 있습니다. 교전 후 [뒤져] 확인해 보세요."]
+    };
+  }
+  if (!MURIM.ROOM_EVENTS.ab_seal) {
+    MURIM.ROOM_EVENTS.ab_seal = {
+      onceFlag: "ev_enter_ab_seal",
+      lines: ["📜 [봉인각 최심부] 청운 대장로의 뒷편 벽감에 숨은 서고가 보입니다. 격파 후 [뒤져] 진실의 마지막 줄을 읽으세요."]
+    };
+  }
+
+  // 6) 스토리 보스 3종 최초 처치 트리거 (핵심 단서 100% 확정)
+  MURIM.KILL_TRIGGERS.push(
+    {
+      id: "boss_ingangsi_talisman",
+      mobId: "boss_ingangsi_chief",
+      onceFlag: "ev_ingangsi_talisman",
+      lines: [
+        "★ [단서 3/6 획득: 찢긴 정파 부적] 인강시 우두머리의 이마에서 떨어진 부적 인장은 중원 정파의 봉인식이었다!"
+      ],
+      setStoryFlags: { clue_tomb_talisman: true },
+      reward: { items: [{ name:"찢긴정파부적", qty:1 }] }
+    },
+    {
+      id: "boss_cheongangsi_seal",
+      mobId: "boss_cheongangsi",
+      onceFlag: "ev_cheongangsi_seal",
+      lines: [
+        "★ [단서 5/6 획득: 청동 봉인패] 혈부 천강시의 품에서 명문 정파 장로급 출입패가 굴러떨어졌다!"
+      ],
+      setStoryFlags: { clue_sect_seal: true },
+      reward: { items: [{ name:"청동봉인패", qty:1 }] }
+    },
+    {
+      id: "boss_hwagyeong_pass",
+      mobId: "boss_hwagyeong_gatekeeper",
+      onceFlag: "ev_hwagyeong_pass",
+      lines: [
+        "📜 [통행부 획득] 청운 대장로가 피 묻은 손으로 옥패 [봉인각통행부]를 내려놓았다. “천겁대에서… 이 업보를 끝내다오.”"
+      ],
+      reward: { items: [{ name:"봉인각통행부", qty:1 }, { name:"청심환(극)", qty:1 }] }
+    }
+  );
+})();

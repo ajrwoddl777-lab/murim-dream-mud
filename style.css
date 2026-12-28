@@ -535,3 +535,55 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
 .line-aoe-item { line-height:1.45; }
 .line-combat { color:#f87171; opacity:0.9; }
 .line-miss { color:#8e9baa; opacity:0.78; }
+
+/* v10.0 확장 UI: 5탭 · 8슬롯 장비 · 12성 금빛 · 등급 로그 · 전조 3택 바(터치 44px+) */
+.side-tabs-5 { grid-template-columns:repeat(5, 1fr); gap:3px; padding:6px 8px; }
+.side-tabs-5 button { padding:5px 2px; font-size:11px; white-space:nowrap; }
+
+.eq-grid-8 {
+  display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
+}
+.eq-slot-card {
+  background:#0d1219; border:1px solid var(--border); border-radius:7px;
+  padding:6px 7px; font-size:11px; display:flex; flex-direction:column; gap:2px;
+  min-width:0;
+}
+.eq-slot-card.is-empty { opacity:0.65; border-style:dashed; }
+.eq-slot-lbl { font-size:10.5px; color:var(--muted); display:flex; justify-content:space-between; }
+.eq-slot-name { font-weight:700; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.pinned-gear-bar {
+  background:#111b2a; border:1px solid #0284c7; border-radius:5px;
+  padding:5px 7px; font-size:11px; color:#7dd3fc; line-height:1.35;
+}
+
+.line-grade-rare { color:#60a5fa; font-weight:700; }
+.line-grade-hero { color:#c084fc; font-weight:700; }
+.line-grade-legend {
+  color:#fde047; background:rgba(251,191,36,0.12);
+  border-left:3px solid #fbbf24; padding:2px 6px; font-weight:700;
+}
+.line-star12 { color:#fde047 !important; text-shadow:0 0 6px rgba(251,191,36,0.35); }
+.s-card.is-star12 { border-color:#fbbf24; background:#1c1709; }
+
+.fsm-TELEGRAPH {
+  background:#3b1d06; color:#fde047; border-color:#f59e0b;
+  animation:pulse-amber 0.7s infinite;
+}
+.telegraph-bar {
+  display:flex; flex-direction:column; gap:6px;
+  padding:8px 10px; background:#1d1408; border-top:2px solid #f59e0b; border-bottom:1px solid #78350f;
+  flex-shrink:0;
+}
+.tg-msg { font-size:12px; color:#fef08a; line-height:1.4; }
+.tg-weak { color:#d8b4fe; font-weight:700; }
+.tg-btns {
+  display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;
+}
+.tg-btn {
+  min-height:44px; padding:6px 4px; font-size:12px; font-weight:700; border-radius:8px;
+}
+.tg-dodge { background:#0c3547; border-color:#38bdf8; color:#e0f2fe; }
+.tg-break { background:#3a1919; border-color:#f87171; color:#fecaca; }
+.tg-qi    { background:#0f2e2b; border-color:#2dd4bf; color:#ccfbf1; }
+.tg-btn:disabled { opacity:0.4; cursor:not-allowed; }

@@ -1,8 +1,11 @@
 window.MURIM = window.MURIM || {};
 
 MURIM.SLOT_NAMES = {
-  weapon:"무기", armor:"갑옷", helm:"투구", boots:"신발", acc:"장신구"
+  weapon:"무기", armor:"갑옷", helm:"투구", bracer:"호완",
+  boots:"신발", belt:"요대", pendant:"옥패", ring:"지환"
 };
+MURIM.SLOT_ORDER = ["weapon", "armor", "helm", "bracer", "boots", "belt", "pendant", "ring"];
+MURIM.LEGACY_SLOT_MAP = { acc:"pendant" };
 
 MURIM.SKILLS = {
   samjae_sword: {
@@ -325,3 +328,341 @@ MURIM.SKILL_CAT_MAP = {
 for (const [id, cat] of Object.entries(MURIM.SKILL_CAT_MAP)) {
   if (MURIM.SKILLS[id]) MURIM.SKILLS[id].category = cat;
 }
+
+
+// ============================================================================
+// v10.0 확장 패치: 12성 대성 · 24종 무공 · 8슬롯/5등급/접두사/세트 · 2A 자동 분해 · 6플래그 단서
+// ============================================================================
+(function () {
+  MURIM.MAX_SKILL_STAR = 12;
+
+  // 1) 누락된 6종 무공 등급 보강 (입문·중급·상급·절기·신공 5등급 통일)
+  const EXTRA_SKILL_TIERS = {
+    basic_qigong:  { grade:"입문", baseScale:1.00, starStep:0.08, naegiScale:0.5 },
+    geumgang_body: { grade:"중급", baseScale:1.45, starStep:0.11, naegiScale:0.7 },
+    chosangbi:     { grade:"입문", baseScale:1.00, starStep:0.06, naegiScale:0.2 },
+    dapseol:       { grade:"상급", baseScale:1.20, starStep:0.08, naegiScale:0.3 },
+    gwiyeongbo:    { grade:"상급", baseScale:1.25, starStep:0.08, naegiScale:0.3 },
+    neungpa:       { grade:"신공", baseScale:1.55, starStep:0.11, naegiScale:0.5 }
+  };
+  for (const [id, meta] of Object.entries(EXTRA_SKILL_TIERS)) {
+    MURIM.SKILL_TIERS[id] = meta;
+    if (MURIM.SKILLS[id]) Object.assign(MURIM.SKILLS[id], meta);
+  }
+
+  // 2) 신규 무공 4종 추가 (권법 2종 + 시나리오 분기 비전 2종 → 총 24종)
+  const NEW_SKILLS = {
+    cheolsango: {
+      id:"cheolsango", name:"철산고", aliases:["철산","몸통"], type:"attack", align:"none", sound:"palm",
+      category:"fist", grade:"중급", baseScale:1.55, starStep:0.11, naegiScale:0.6,
+      unlockedByDefault:false, mpCost:16, cooldownMs:1400, baseAoe:2, breakPower:24,
+      forms:[
+        { reqStar:1,  name:"1식·어깨밀기", mp:14, power:42, aoe:2, text:"어깨를 낮추어 정면으로 들이받으며" },
+        { reqStar:4,  name:"2식·철산충격", mp:22, power:76, aoe:4, text:"묵직한 진동이 실린 팔꿈치로 내리치며" },
+        { reqStar:7,  name:"3식·붕산격",   mp:32, power:118,aoe:7, text:"바위도 부술 듯한 충격파를 터뜨리며" },
+        { reqStar:10, name:"4식·태산압정", mp:46, power:176,aoe:12,text:"【극의】 태산이 무너지는 기세로 무리를 쓸어버리며" }
+      ]
+    },
+    saengsa_fist: {
+      id:"saengsa_fist", name:"생사멸갑권", aliases:["생사권","멸갑"], type:"attack", align:"both", sound:"palm",
+      category:"fist", grade:"신공", baseScale:3.30, starStep:0.27, naegiScale:1.95,
+      unlockedByDefault:false, mpCost:50, cooldownMs:2650, baseAoe:6, breakPower:55,
+      forms:[
+        { reqStar:1,  name:"1식·생사문",   mp:44, power:128,aoe:6, text:"생사의 경계를 가르는 무거운 주먹으로" },
+        { reqStar:4,  name:"2식·멸갑쇄",   mp:60, power:195,aoe:10,text:"두터운 갑주와 부적을 동시에 박살내며" },
+        { reqStar:7,  name:"3식·윤회연권", mp:78, power:275,aoe:16,text:"죽음의 문턱에서 되살아나는 연환 권풍으로" },
+        { reqStar:10, name:"4식·생사역전", mp:102,power:400,aoe:22,text:"【극의·22체】 하늘의 형벌조차 되받아치는 권강으로" }
+      ]
+    },
+    blood_demon_art: {
+      id:"blood_demon_art", name:"혈염천마결", aliases:["혈염","천마결"], type:"buff", align:"evil", sound:"qi",
+      category:"qi", grade:"신공", baseScale:2.60, starStep:0.20, naegiScale:1.6,
+      unlockedByDefault:false, mpCost:38, cooldownMs:8000, baseAoe:0, secretBranch:"pill_swallowed",
+      forms:[
+        { reqStar:1,  name:"1식·혈기응축", mp:38, hp:120, guardMs:5000, text:"탁기를 붉은 화염으로 태워 맥에 두르며" },
+        { reqStar:4,  name:"2식·혈염호신", mp:48, hp:220, guardMs:6200, text:"살기가 끓어오르는 불꽃을 펼치며" },
+        { reqStar:7,  name:"3식·패도개방", mp:60, hp:360, guardMs:7400, text:"역류하는 진기를 억지로 휘어잡으며" },
+        { reqStar:10, name:"4식·혈염만장", mp:74, hp:540, guardMs:9000, text:"【극의】 업보의 피로 빚은 패도의 불꽃을 개방하며" }
+      ]
+    },
+    pure_taeheo_art: {
+      id:"pure_taeheo_art", name:"청명태허결", aliases:["태허결","청명"], type:"buff", align:"ortho", sound:"guard",
+      category:"qi", grade:"신공", baseScale:2.55, starStep:0.20, naegiScale:1.6,
+      unlockedByDefault:false, mpCost:36, cooldownMs:7800, baseAoe:0, secretBranch:"pill_reported",
+      forms:[
+        { reqStar:1,  name:"1식·정심관조", mp:36, hp:110, guardMs:5200, text:"맑은 숨결로 탁한 기운을 가라앉히며" },
+        { reqStar:4,  name:"2식·태허진경", mp:46, hp:210, guardMs:6400, text:"허공처럼 고요한 진기를 전신에 펼치며" },
+        { reqStar:7,  name:"3식·명경파사", mp:58, hp:350, guardMs:7600, text:"거짓 부적의 틈을 투명하게 비추며" },
+        { reqStar:10, name:"4식·태허청정", mp:72, hp:520, guardMs:9200, text:"【극의】 탁기를 한 점도 남기지 않는 청정의 경지로" }
+      ]
+    }
+  };
+  Object.assign(MURIM.SKILLS, NEW_SKILLS);
+  for (const [id, sk] of Object.entries(NEW_SKILLS)) {
+    MURIM.SKILL_CAT_MAP[id] = sk.category;
+    MURIM.SKILL_TIERS[id] = {
+      grade: sk.grade,
+      baseScale: sk.baseScale,
+      starStep: sk.starStep,
+      naegiScale: sk.naegiScale
+    };
+  }
+
+  // 3) 전투 역할(쌓기·기폭·간파·엔진·비전) 및 파쇄력 기본 부여
+  MURIM.SKILL_ROLE_META = {
+    samjae_sword:   { comboRole:"detonate", breakPower:10 },
+    huashan_plum:   { comboRole:"detonate", breakPower:12 },
+    nakhwa_yusu:    { comboRole:"detonate", breakPower:10 },
+    dalma_sword:    { comboRole:"detonate", breakPower:22 },
+    cheonma_sword:  { comboRole:"detonate", breakPower:26 },
+    dokgo_sword:    { comboRole:"detonate", breakPower:28 },
+    ilji_gwansu:    { comboRole:"build",    breakPower:18 },
+    tanji_shingong: { comboRole:"build",    breakPower:20 },
+    mancheon_hwau:  { comboRole:"build",    breakPower:16 },
+    cheolsango:     { comboRole:"build",    breakPower:24 },
+    cheonma_palm:   { comboRole:"build",    breakPower:30 },
+    dragon_palm:    { comboRole:"build",    breakPower:44 },
+    saengsa_fist:   { comboRole:"build",    breakPower:55 },
+    geumgang_body:  { comboRole:"guard",    breakPower:0  },
+    blood_cloud:    { comboRole:"detonate", breakPower:18 },
+    heupseong:      { comboRole:"engine",   breakPower:8  },
+    taiji_supreme:  { comboRole:"detonate", breakPower:24 },
+    basic_qigong:   { comboRole:"engine",   breakPower:0  },
+    blood_demon_art:{ comboRole:"secret",   breakPower:18 },
+    pure_taeheo_art:{ comboRole:"secret",   breakPower:18 },
+    chosangbi:      { comboRole:"dodge",    breakPower:0  },
+    dapseol:        { comboRole:"dodge",    breakPower:0  },
+    gwiyeongbo:     { comboRole:"dodge",    breakPower:0  },
+    neungpa:        { comboRole:"dodge",    breakPower:0  }
+  };
+  for (const [id, meta] of Object.entries(MURIM.SKILL_ROLE_META)) {
+    if (MURIM.SKILLS[id]) Object.assign(MURIM.SKILLS[id], meta);
+  }
+
+  // 4) 11성(등봉조극) · 12성(반박귀진·오의) 초식 자동 생성 + 무공별 고유 변이/오의 문구
+  MURIM.SKILL_EVOLVE_DESC = {
+    samjae_sword:   { s11:"내공 소모 절반", s12:"【대성】 기폭 시 내상 1중첩 자동 부여" },
+    huashan_plum:   { s11:"치명타 시 추가 검영", s12:"【대성】 연환 검영 3체 추가 타격" },
+    nakhwa_yusu:    { s11:"기폭 후 내상 1중첩 잔존", s12:"【대성】 수파 관통(방어 20% 무시)" },
+    dalma_sword:    { s11:"보호막 대상 +25%", s12:"【대성】 보호막 파열 시 경직 1턴" },
+    cheonma_sword:  { s11:"살기당 기폭 +2%", s12:"【대성】 마검 단혼(방어 35% 무시)" },
+    dokgo_sword:    { s11:"허점 대상 치명 확정", s12:"【대성】 무초승유초(전조 파쇄 보정 +20)" },
+    ilji_gwansu:    { s11:"내상 중첩 +1 확률", s12:"【대성】 호신강기 관통 파갑" },
+    tanji_shingong: { s11:"소주천 게이지 +6", s12:"【대성】 탄지 연쇄 3체 폭발" },
+    mancheon_hwau:  { s11:"최대 타격 수 +6", s12:"【대성】 독화 중첩(턴당 추가 피해)" },
+    cheolsango:     { s11:"선공 피격 -10%", s12:"【대성】 다수전 전체 방어 하락" },
+    cheonma_palm:   { s11:"파쇄력 +12", s12:"【대성】 강타 시 소주천 +12" },
+    dragon_palm:    { s11:"내상 상한 3→4중첩", s12:"【대성】 4중첩 즉시 용장 파열" },
+    saengsa_fist:   { s11:"HP 40% 이하 피해 +25%", s12:"【대성】 치명 피해 1회 버팀" },
+    geumgang_body:  { s11:"탁기 누적 -15%", s12:"【대성】 보호 중 전조 반격 피해" },
+    blood_cloud:    { s11:"살기 스택 획득량 +1", s12:"【대성】 혈우 광역 확산" },
+    heupseong:      { s11:"흡수율 +10%p", s12:"【대성】 적 보호막 일부 흡수" },
+    taiji_supreme:  { s11:"탁기 -6 자동 정화", s12:"【대성】 음양 공명(천겁 반사 경감)" },
+    basic_qigong:   { s11:"전투 종료 소량 회복", s12:"【대성】 운기 효율 1.35배" },
+    blood_demon_art:{ s11:"탁기 50+ 공격 +12%", s12:"【대성】 혈염 개방(방어 30% 무시)" },
+    pure_taeheo_art:{ s11:"탁기 30 이하 간파 +6%p", s12:"【대성】 태허 청정(전조 시 탁기 -10)" },
+    chosangbi:      { s11:"도주 확률 +10%p", s12:"【대성】 웨이브 가속 +5%" },
+    dapseol:        { s11:"간파 시 주천 +12", s12:"【대성】 잔영 자동 반격 1회" },
+    gwiyeongbo:     { s11:"회피 시 내상 1중첩", s12:"【대성】 혈영 순보(연속 간파 +18)" },
+    neungpa:        { s11:"간파 시 허점 3턴", s12:"【대성】 전조 1회 완전 방벽(쿨 6턴)" }
+  };
+
+  for (const [id, sk] of Object.entries(MURIM.SKILLS)) {
+    if (!Array.isArray(sk.forms) || sk.forms.length === 0) continue;
+    const last = sk.forms[sk.forms.length - 1];
+    const ev = MURIM.SKILL_EVOLVE_DESC[id] || { s11:"숙련 변이 개방", s12:"【대성】 오의 개화" };
+
+    if (!sk.forms.some((f) => f.reqStar === 11)) {
+      const f11 = { reqStar:11, name:"5식·등봉조극", mp:Math.round((last.mp || 0) * 1.15), text:"【11성】 한계를 비틀어 승화한 초식으로" };
+      if (sk.type === "attack" || sk.type === "drain") {
+        f11.power = Math.round((last.power || 50) * 1.28);
+        f11.aoe = Math.min(30, (last.aoe || 1) + (last.aoe >= 6 ? 4 : 2));
+        if (sk.type === "drain") f11.drainRate = Math.min(0.70, +(last.drainRate + 0.05).toFixed(2));
+      } else if (sk.type === "buff") {
+        f11.hp = Math.round((last.hp || 100) * 1.35);
+        f11.guardMs = (last.guardMs || 6000) + 1200;
+      } else if (sk.type === "heal") {
+        f11.hpPct = Math.min(0.75, +(last.hpPct + 0.10).toFixed(2));
+        f11.mpPct = Math.min(0.95, +(last.mpPct + 0.07).toFixed(2));
+        f11.naegiGain = Math.round((last.naegiGain || 25) * 1.6);
+      } else if (sk.type === "qinggong") {
+        f11.dodge = Math.min(0.38, +(last.dodge + 0.04).toFixed(2));
+        f11.flee = Math.min(0.34, +(last.flee + 0.03).toFixed(2));
+        f11.recall = Math.min(0.28, +(last.recall + 0.03).toFixed(2));
+        f11.graceMs = (last.graceMs || 1500) + 350;
+      }
+      sk.forms.push(f11);
+    }
+
+    if (!sk.forms.some((f) => f.reqStar === 12)) {
+      const f12 = { reqStar:12, name:"6식·반박귀진", mp:Math.round((last.mp || 0) * 1.28), text:"【12성 대성】 오의가 깨어나 천지의 맥을 울리며" };
+      if (sk.type === "attack" || sk.type === "drain") {
+        f12.power = Math.round((last.power || 50) * 1.65);
+        f12.aoe = Math.min(30, (last.aoe || 1) + (last.aoe >= 6 ? 10 : 5));
+        if (sk.type === "drain") f12.drainRate = Math.min(0.75, +(last.drainRate + 0.12).toFixed(2));
+      } else if (sk.type === "buff") {
+        f12.hp = Math.round((last.hp || 100) * 1.85);
+        f12.guardMs = (last.guardMs || 6000) + 2500;
+      } else if (sk.type === "heal") {
+        f12.hpPct = Math.min(0.85, +(last.hpPct + 0.25).toFixed(2));
+        f12.mpPct = 1.00;
+        f12.naegiGain = Math.round((last.naegiGain || 25) * 2.6);
+      } else if (sk.type === "qinggong") {
+        f12.dodge = Math.min(0.45, +(last.dodge + 0.09).toFixed(2));
+        f12.flee = Math.min(0.40, +(last.flee + 0.07).toFixed(2));
+        f12.recall = Math.min(0.35, +(last.recall + 0.07).toFixed(2));
+        f12.graceMs = (last.graceMs || 1500) + 800;
+      }
+      sk.forms.push(f12);
+    }
+
+    sk.evolve = ev;
+  }
+
+  // 5) 12성 승급 요구량 · 무학 심득 환원치 · 12성 도감 보너스
+  MURIM.GRADE_SHARD_VALUE = { "입문":1, "중급":2, "상급":5, "절기":12, "신공":25 };
+  MURIM.STAR_UP_REQ = {
+    "입문": { s11:{ reqRealm:3, scrolls:15, shards:8  }, s12:{ reqRealm:5, scrolls:30, shards:20, task:"comboHit", count:8 } },
+    "중급": { s11:{ reqRealm:3, scrolls:18, shards:12 }, s12:{ reqRealm:6, scrolls:34, shards:30, task:"comboHit", count:10 } },
+    "상급": { s11:{ reqRealm:4, scrolls:22, shards:18 }, s12:{ reqRealm:6, scrolls:40, shards:45, task:"counter",  count:5 } },
+    "절기": { s11:{ reqRealm:5, scrolls:26, shards:30 }, s12:{ reqRealm:7, scrolls:46, shards:65, task:"counter",  count:6 } },
+    "신공": { s11:{ reqRealm:6, scrolls:30, shards:45 }, s12:{ reqRealm:8, scrolls:52, shards:95, task:"bossHit",  count:5 } }
+  };
+  MURIM.SHARD_EXCHANGE_COST = { "입문":4, "중급":6, "상급":10, "절기":16, "신공":24, refineStone:3 };
+  MURIM.CODEX_BONUS = {
+    sword:  { stat:"detonatePct", label:"기폭 피해", tiers:[0.05, 0.12, 0.20] },
+    fist:   { stat:"breakPower",  label:"파쇄력",    tiers:[10, 22, 38] },
+    finger: { stat:"critDmg",     label:"치명 피해", tiers:[0.08, 0.16, 0.28] },
+    qi:     { stat:"jucheonMult", label:"주천 효율", tiers:[0.08, 0.16, 0.26] },
+    step:   { stat:"counterBonus",label:"간파 확률", tiers:[0.03, 0.06, 0.10] }
+  };
+
+  // 6) 장비 등급(5단계) · 접두사(6종) · 세트(4종) · 2A 자동 분해/정련 규칙
+  MURIM.ITEM_GRADES = {
+    common:   { label:"일반", mult:1.00, affixes:0, color:"#9ca3af", stone:1,  autoSalvage:true  },
+    uncommon: { label:"고급", mult:1.15, affixes:1, color:"#4ade80", stone:2,  autoSalvage:true  },
+    rare:     { label:"명품", mult:1.35, affixes:2, color:"#60a5fa", stone:5,  autoSalvage:false },
+    hero:     { label:"보구", mult:1.65, affixes:3, color:"#c084fc", stone:12, autoSalvage:false },
+    legend:   { label:"신기", mult:2.05, affixes:4, color:"#fbbf24", stone:25, autoSalvage:false }
+  };
+  MURIM.ITEM_PREFIXES = [
+    { id:"sharp", name:"예리한", atkPct:0.12, detonatePct:0.06 },
+    { id:"break", name:"파갑의", breakPower:15, atkPct:0.06 },
+    { id:"pure",  name:"청명의", taintResist:0.10, jucheonMult:0.10 },
+    { id:"gale",  name:"질풍의", dodge:0.03, counterBonus:0.03 },
+    { id:"stout", name:"불굴의", hpPct:0.12, defPct:0.10 },
+    { id:"greed", name:"탐욕의", expBonus:0.08, dropBonus:0.08 }
+  ];
+  MURIM.ITEM_SETS = {
+    tomb_seal:    { name:"강시 봉인", b2:{ taintResist:0.15 },                b4:{ undeadDmg:0.20, breakPower:15 } },
+    chungun_sect: { name:"청운 비경", b2:{ jucheonMult:0.12 },                b4:{ detonatePct:0.18, sealResist:0.25 } },
+    life_death:   { name:"생사 윤회", b2:{ lowHpDmg:0.18 },                   b4:{ dropBonus:0.15, cleanseBonus:0.20 } },
+    cheongeom:    { name:"천겁 파멸", b2:{ detonatePct:0.15, breakPower:20 }, b4:{ reflectResist:0.30, jucheonMult:0.20 } }
+  };
+  MURIM.SALVAGE_RULES = {
+    autoSalvageEquipDefault: true,   // 2A: 지난 경지 일반·고급 장비 자동 분해 ON
+    autoSalvage12StarDefault: true,  // 2A: 12성 완료 무공서 자동 무학 심득 환원 ON
+    realmLagThreshold: 1,            // 현재 경지 -1 이하의 일반/고급 장비만 자동 분해
+    maxGearBag: 120                  // localStorage 보호용 인벤토리 상한
+  };
+  MURIM.REFINE_CONFIG = {
+    maxLevel: 10,
+    statPerLevel: 0.08,
+    stoneCost: (lv) => 2 + lv * 2
+  };
+
+  // 7) 기존 15종 장비 8슬롯 이관 + 파쇄력/등급/세트/각인/균형 스케일 보정
+  //    (엔진 계산: 기본스탯 × REALMS[reqRealm].statMult × 등급배율 × 접두사 × 강화배율)
+  const LEGACY_EQUIP_PATCH = {
+    목검:       { grade:"common",   atk:8,    def:0,   maxHp:0,    maxMp:0,   breakPower:4,  lore:"낙양 뒷골목에서도 흔히 보이는 수련용 목검." },
+    철검:       { grade:"uncommon", atk:22,   def:0,   maxHp:0,    maxMp:0,   breakPower:10, lore:"초보 무사가 처음 손에 쥐는 묵직한 철검." },
+    청동검:     { grade:"rare",     atk:62,   def:12,  maxHp:110,  maxMp:0,   breakPower:18, setId:"tomb_seal", lore:"왕릉의 흙냄새가 밴 검. 부적의 결을 따라 벼려졌다." },
+    화산명검:   { grade:"hero",     atk:235,  def:45,  maxHp:320,  maxMp:180, breakPower:26, setId:"chungun_sect", lore:"칼등에 매화 다섯 송이와 흐릿한 혈문이 함께 남았다." },
+    혈마도:     { grade:"hero",     atk:460,  def:30,  maxHp:580,  maxMp:160, breakPower:34, lore:"베는 순간 살기를 끌어올려 손목을 타고 역류한다." },
+    천겁신검:   { grade:"legend",   atk:1450, def:160, maxHp:2400, maxMp:1200,breakPower:58, setId:"cheongeom", lore:"벼락을 머금은 신병. 봉인된 하늘의 금을 긋는다." },
+    무명도복:   { grade:"common",   atk:0,    def:6,   maxHp:30,   maxMp:0,   taintResist:0.03, lore:"땀과 먼지가 밴 낡은 무명옷." },
+    철갑포:     { grade:"uncommon", atk:0,    def:24,  maxHp:160,  maxMp:0,   taintResist:0.06, lore:"철편을 엮어 만든 튼튼한 전포." },
+    청홍갑:     { grade:"rare",     atk:18,   def:85,  maxHp:900,  maxMp:180, taintResist:0.10, setId:"tomb_seal", lore:"붉고 푸른 실로 음기를 막아 내는 호신갑." },
+    현천보갑:   { grade:"hero",     atk:120,  def:420, maxHp:6200, maxMp:1600,taintResist:0.18, setId:"life_death", lore:"생사의 경계를 드나들며 벼린 호신 보갑." },
+    모시머리띠: { grade:"common",   atk:0,    def:5,   maxHp:25,   maxMp:20,  counterBonus:0.02, lore:"이마의 땀과 잡념을 잡아 주는 머리띠." },
+    경공신발:   { grade:"uncommon", atk:0,    def:10,  maxHp:40,   maxMp:20,  dodge:0.06, counterBonus:0.02, lore:"발소리를 줄이려 밑창을 얇게 덧댄 신발." },
+    // 기존 acc 3종 -> 호완/옥패로 1:1 자연 이관
+    금강석아대: { slot:"bracer",  grade:"uncommon", atk:14,  def:12,  maxHp:60,   maxMp:0,    breakPower:10, lore:"권법을 내지르기 좋게 손목을 단단히 감아 준다." },
+    호박노리개: { slot:"pendant", grade:"rare",     atk:14,  def:20,  maxHp:120,  maxMp:90,   expBonus:0.06, lore:"맑은 호박 속에 오래된 향내가 갇혀 있다." },
+    태극옥패:   { slot:"pendant", grade:"hero",     atk:140, def:160, maxHp:1800, maxMp:1400, jucheonMult:0.12, setId:"life_death", lore:"음양이 맞물려 도는 영옥. 단전을 고요히 붙든다." }
+  };
+  for (const [name, patch] of Object.entries(LEGACY_EQUIP_PATCH)) {
+    if (MURIM.ITEMS[name]) Object.assign(MURIM.ITEMS[name], patch);
+  }
+
+  // 8) 기존 약재 정화 수치 부여 + 신규 약재·재료·8슬롯 장비·신규 비급·단서 물품 추가
+  if (MURIM.ITEMS["청심단"]) MURIM.ITEMS["청심단"].cleanseTaint = 20;
+  if (MURIM.ITEMS["백초환"]) MURIM.ITEMS["백초환"].cleanseTaint = 15;
+
+  Object.assign(MURIM.ITEMS, {
+    // 탁기 정화 약재 & 강화/승급 재료
+    "청심환(하)": { type:"medicine", price:160,  hp:0, hpPct:0.25, mp:0, mpPct:0.15, cleanseTaint:35, desc:"탁기 -35, 기혈 25% 회복", lore:"전당포 뒷방에서 맡은 것과 같은 쓴맛이 난다." },
+    "청심환(상)": { type:"medicine", price:420,  hp:0, hpPct:0.35, mp:0, mpPct:0.40, cleanseTaint:60, desc:"탁기 -60, 내공 40% 회복", lore:"탁기를 단숨에 가라앉히는 상급 정화단." },
+    "청심환(극)": { type:"medicine", price:980,  hp:0, hpPct:0.45, mp:0, mpPct:0.45, cleanseTaint:85, desc:"탁기 -85, 기혈·내공 45% 회복", lore:"장로급만이 천겁 전야에 몰래 삼키던 영약." },
+    천강철골단:   { type:"elixir",   price:0,    permHp:350, permMp:80, naegi:10, desc:"영구 기혈 +350, 내공 +80, 내기 +10", lore:"본래 정파의 순수한 진기가 썩어 굳은 흔적이다." },
+    태초혼원단:   { type:"elixir",   price:0,    permHp:4500, permMp:1000, atkPerm:180, naegi:40, desc:"영구 기혈 +4,500, 내공 +1,000, 공격 보정 +180", lore:"업보가 씻겨 나간 자리에 남는 첫 진기의 결정." },
+    정련석:       { type:"material", price:0,    desc:"8슬롯 장비 강화용 재료 (자동 분해 획득)" },
+    무학심득:     { type:"material", price:0,    desc:"12성 대성 승급·부족한 무공서 대체 재료" },
+
+    // 빈 슬롯(호완·요대·옥패·지환·투구·신발) & 경지별 대표 득템 장비 (R0→R8 단조 증가 스케일)
+    가죽호완:       { type:"equip", slot:"bracer",  grade:"common",   reqRealm:0, price:70,   atk:4,    def:4,   maxHp:20,    breakPower:6,  desc:"기초 가죽 손목아대", lore:"싸구려 가죽이나 주먹 쥘 때 손목을 버텨 준다." },
+    삼짚보법화:     { type:"equip", slot:"boots",   grade:"common",   reqRealm:0, price:60,   atk:0,    def:3,   maxHp:15,    dodge:0.03, desc:"가벼운 수련용 신발" },
+    삼베요대:       { type:"equip", slot:"belt",    grade:"common",   reqRealm:0, price:65,   atk:0,    def:3,   maxHp:25,    jucheonMult:0.04, desc:"기초 삼베 허리띠" },
+    저잣거리청옥패: { type:"equip", slot:"pendant", grade:"uncommon", reqRealm:1, price:240,  atk:4,    def:6,   maxHp:40,    expBonus:0.06, desc:"EXP +6% 장신구", lore:"낙양 암시장에서 흔히 돌던 빛바랜 옥패." },
+    녹슨구리지환:   { type:"equip", slot:"ring",    grade:"rare",     reqRealm:1, price:280,  atk:8,    def:4,   maxHp:30,    dropBonus:0.08, desc:"드랍률 +8% 반지", lore:"안쪽에 전당포 직인이 작게 파여 있다." },
+    청동쇠말뚝:     { type:"equip", slot:"weapon",  grade:"rare",     reqRealm:2, price:620,  atk:38,   def:6,   maxHp:60,    breakPower:20, setId:"tomb_seal", desc:"파쇄 특화 무기 (+20)", lore:"관을 봉하는 데 쓰였던 말뚝. 급히 갈아낸 자국이 있다." },
+    낡은삼베호부:   { type:"equip", slot:"armor",   grade:"uncommon", reqRealm:2, price:380,  atk:0,    def:28,  maxHp:180,   taintResist:0.15, setId:"tomb_seal", desc:"탁기 누적 -15%", lore:"향내가 아직 빠지지 않았다. 주인은 생전에 이곳을 지키는 자였을 것이다." },
+    노끈봉인요대:   { type:"equip", slot:"belt",    grade:"rare",     reqRealm:2, price:460,  atk:0,    def:14,  maxHp:110,   jucheonMult:0.10, setId:"tomb_seal", desc:"주천 충전 +10%", lore:"붉은 주사가 밴 노끈으로 엮은 요대." },
+    백골야행관:     { type:"equip", slot:"helm",    grade:"rare",     reqRealm:3, price:780,  atk:16,   def:40,  maxHp:320,   counterBonus:0.04, desc:"신법 간파 +4%p", lore:"어두운 묘도에서 전조를 먼저 읽게 해 준다는 관." },
+    유영흑포화:     { type:"equip", slot:"boots",   grade:"hero",     reqRealm:3, price:980,  atk:14,   def:44,  maxHp:290,   dodge:0.09, waveHaste:0.08, desc:"웨이브 가속 +8%", lore:"발밑에 바람이 감기는 듯한 검은 포화." },
+    음기응축지환:   { type:"equip", slot:"ring",    grade:"rare",     reqRealm:3, price:880,  atk:30,   def:18,  maxHp:200,   detonatePct:0.10, desc:"기폭 피해 +10%" },
+    파부장검:       { type:"equip", slot:"weapon",  grade:"hero",     reqRealm:4, price:2400, atk:115,  def:28,  maxHp:550,   detonatePct:0.12, breakPower:30, setId:"tomb_seal", desc:"기폭 +12%, 파쇄 +30", lore:"부적을 찢는 데 익숙해진 칼날. 정파 검법과 궤적이 닮았다." },
+    한철음양호심경: { type:"equip", slot:"armor",   grade:"hero",     reqRealm:4, price:2200, atk:25,   def:135, maxHp:1750,  taintResist:0.15, setId:"chungun_sect", desc:"탁기 완화 · 살기 피격 경감", lore:"‘천겁을 피할 수 없다’는 여덟 글자가 새겨져 있다." },
+    혈옥진기패:     { type:"equip", slot:"pendant", grade:"legend",   reqRealm:4, price:0,    atk:65,   def:48,  maxHp:850,   expBonus:0.12, jucheonMult:0.15, desc:"EXP +12%, 대주천 회복 +15%", lore:"절정에서 먼저 주워 초절정을 꿈꾸게 만드는 붉은 진기패." },
+    청운파갑호완:   { type:"equip", slot:"bracer",  grade:"hero",     reqRealm:5, price:3400, atk:110,  def:72,  maxHp:980,   breakPower:28, setId:"chungun_sect", desc:"파쇄 +28, 내상 유지 보정" },
+    칠성금부요대:   { type:"equip", slot:"belt",    grade:"hero",     reqRealm:5, price:3200, atk:36,   def:88,  maxHp:1350,  jucheonMult:0.16, setId:"chungun_sect", desc:"주천 게이지 손실 저항 40%" },
+    파계옥관:       { type:"equip", slot:"helm",    grade:"rare",     reqRealm:5, price:2900, atk:30,   def:75,  maxHp:1100,  sealResist:0.25, desc:"무공 봉인 저항 +25%" },
+    무문청운검:     { type:"equip", slot:"weapon",  grade:"hero",     reqRealm:6, price:0,    atk:540,  def:75,  maxHp:1600,  detonatePct:0.18, breakPower:45, setId:"chungun_sect", desc:"기폭 +18%, 파쇄 +45", lore:"문파의 문양을 숫돌로 밀어버린 검. 오직 베어야 할 것만 남았다." },
+    칠성옥류도포:   { type:"equip", slot:"armor",   grade:"hero",     reqRealm:6, price:0,    atk:80,   def:320, maxHp:5200,  taintResist:0.20, setId:"chungun_sect", desc:"탁기 -20% · 고밀도 방어 도포", lore:"안감에 붉은 주사가 검게 배어 있다." },
+    태허답운화:     { type:"equip", slot:"boots",   grade:"legend",   reqRealm:6, price:0,    atk:95,   def:135, maxHp:2200,  dodge:0.13, counterBonus:0.07, waveHaste:0.12, desc:"간파 +7%p, 가속 +12%" },
+    생사반전완갑:   { type:"equip", slot:"bracer",  grade:"legend",   reqRealm:7, price:0,    atk:390,  def:180, maxHp:3600,  breakPower:42, lowHpDmg:0.25, setId:"life_death", desc:"HP 30% 이하 피해 +25%" },
+    황천망혼옥:     { type:"equip", slot:"pendant", grade:"hero",     reqRealm:7, price:0,    atk:190,  def:130, maxHp:2900,  expBonus:0.20, cleanseBonus:0.20, setId:"life_death", desc:"EXP +20%, 정화 효율 +20%" },
+    음양윤회지환:   { type:"equip", slot:"ring",    grade:"legend",   reqRealm:7, price:0,    atk:280,  def:120, maxHp:2600,  dropBonus:0.18, detonatePct:0.18, setId:"life_death", desc:"드랍률 +18%, 기폭 +18%" },
+    천겁을가른검:   { type:"equip", slot:"weapon",  grade:"legend",   reqRealm:8, price:0,    atk:1750, def:240, maxHp:4200,  detonatePct:0.25, breakPower:65, setId:"cheongeom", desc:"기폭 +25%, 파쇄 +65", lore:"벼락을 받아 벼려낸 쇠. 낡은 봉인의 먼지가 흩어진다." },
+    무극도의:       { type:"equip", slot:"armor",   grade:"legend",   reqRealm:8, price:0,    atk:260,  def:720, maxHp:11500, taintResist:0.30, setId:"cheongeom", desc:"탁기/천겁 -30% · 극의 도의", lore:"음과 양, 정과 사를 가리지 않고 순환시키는 한 벌." },
+    태초혼원지환:   { type:"equip", slot:"ring",    grade:"legend",   reqRealm:8, price:0,    atk:560,  def:260, maxHp:4800,  dropBonus:0.25, jucheonMult:0.25, setId:"cheongeom", desc:"드랍률 +25%, 주천 충전 +25%" },
+
+    // 신규 무공 4종 비급
+    철산고비급:     { type:"scroll", price:340,  skillId:"cheolsango",      masteryGain:130, desc:"연독 시 [철산고] 해금 또는 숙련 +130" },
+    생사멸갑권비급: { type:"scroll", price:2300, skillId:"saengsa_fist",    masteryGain:150, desc:"연독 시 [생사멸갑권] 해금 또는 숙련 +150" },
+    혈염천마결비급: { type:"scroll", price:0,    skillId:"blood_demon_art", masteryGain:150, soulbound:true, desc:"패도 분기 비전 [혈염천마결]" },
+    청명태허결비급: { type:"scroll", price:0,    skillId:"pure_taeheo_art", masteryGain:150, soulbound:true, desc:"정도 분기 비전 [청명태허결]" },
+
+    // 6개 복선 체인 핵심 단서 물품 (기존 soulbound 규격 준수)
+    전당포약재장부: { type:"quest", price:0, soulbound:true, clueId:"clue_pawnshop_herb", desc:"전당포 뒷방의 약재 납품 기록.", lore:"무덤 쪽으로 흘러간 약재 양이 유독 많다." },
+    찢긴정파부적:   { type:"quest", price:0, soulbound:true, clueId:"clue_tomb_talisman", desc:"인강시 우두머리에게서 나온 부적.", lore:"뒤집힌 인장은 중원 도가 문파의 봉인식이다." },
+    봉인비탁본:     { type:"quest", price:0, soulbound:true, clueId:"clue_tomb_stele",    desc:"무덤 2층 깨진 봉인비에서 떠낸 탁본.", lore:"‘산 자의 기운으로 억누른다’는 글귀가 선명하다." },
+    청동봉인패:     { type:"quest", price:0, soulbound:true, clueId:"clue_sect_seal",     desc:"천강시가 품고 있던 장로급 출입패.", lore:"겉면에 누군가 급히 지운 혈문이 남아 있다." },
+    봉인각통행부:   { type:"quest", price:0, soulbound:true, desc:"천겁대 진입을 허가하는 옥패.", lore:"뒷면에 천겁대로 이어지는 뒷길이 새겨져 있다." }
+  });
+
+  // 9) 모든 무공서에 등급 기반 무학 심득 환원치(shardValue) & 역매핑 테이블 자동 부여
+  MURIM.SKILL_BOOK_MAP = {};
+  for (const [itemName, it] of Object.entries(MURIM.ITEMS)) {
+    if (it.type === "scroll" && it.skillId) {
+      MURIM.SKILL_BOOK_MAP[it.skillId] = itemName;
+      const skGrade = (MURIM.SKILLS[it.skillId] && MURIM.SKILLS[it.skillId].grade) || "입문";
+      it.grade = skGrade;
+      it.shardValue = MURIM.GRADE_SHARD_VALUE[skGrade] || 1;
+    }
+  }
+
+  for (const shopAdd of ["가죽호완", "삼짚보법화", "삼베요대", "청심환(하)", "청심환(상)", "청심환(극)"]) {
+    if (!MURIM.SHOP_LIST.includes(shopAdd)) MURIM.SHOP_LIST.push(shopAdd);
+  }
+})();
