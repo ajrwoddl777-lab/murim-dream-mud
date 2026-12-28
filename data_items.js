@@ -666,3 +666,217 @@ for (const [id, cat] of Object.entries(MURIM.SKILL_CAT_MAP)) {
     if (!MURIM.SHOP_LIST.includes(shopAdd)) MURIM.SHOP_LIST.push(shopAdd);
   }
 })();
+// ============================================================================
+// v11.0 확장 패치 (2A·3A): 무공 6종(총 30종) · 초월 각성 데이터 · R9~R11 8슬롯 장비 24종
+//  - 기존 24종·5등급·12성 로직 보존 (MAX_SKILL_STAR=12 유지)
+// ============================================================================
+(function () {
+  // 1) 초월 I~III 각성 설정 (engine.js 연동)
+  MURIM.TRANSCEND_CONFIG = {
+    maxTier: 3,
+    reqStar: 12,
+    labels: ["", "초월 I", "초월 II", "초월 III"],
+    mults:  [1.00, 1.25, 1.60, 2.10],
+    costs: [
+      { tier: 1, reqRealm: 9,  shards: 40,  stones: 5,  silver: 100000 },
+      { tier: 2, reqRealm: 10, shards: 90,  stones: 15, silver: 400000 },
+      { tier: 3, reqRealm: 11, shards: 180, stones: 35, silver: 1200000 }
+    ]
+  };
+
+  // 2) 자동 분해 보호 세트 (engine.js autoSalvage 연계용)
+  MURIM.AUTO_SALVAGE_PROTECT_SETS = ["potala_king", "tianshan_demon", "taeheo_supreme"];
+
+  // 3) 사막(포달랍궁) · 천산(마교) 중간~상위 무공 6종 추가 (기존 신공 정점 위상 보존)
+  const V11_SKILLS = {
+    banya_palm: {
+      id:"banya_palm", name:"대륜반야장", aliases:["반야","대륜장","반야장"],
+      type:"attack", align:"ortho", sound:"palm", category:"fist",
+      grade:"절기", baseScale:2.65, starStep:0.21, naegiScale:1.45,
+      comboRole:"build", breakPower:42, unlockedByDefault:false,
+      mpCost:42, cooldownMs:2300, baseAoe:5,
+      forms:[
+        { reqStar:1,  name:"1식·사자후장",   mp:38, power:98,  aoe:5,  text:"금빛 불문 장력으로 열풍을 가르며" },
+        { reqStar:4,  name:"2식·대륜회전",   mp:52, power:156, aoe:9,  text:"회전하는 범자 장풍으로 진형을 흩뜨리며" },
+        { reqStar:7,  name:"3식·반야파마",   mp:68, power:228, aoe:14, text:"탁기를 씻어 내는 묵직한 불광 장강으로" },
+        { reqStar:10, name:"4식·만법귀륜",   mp:88, power:325, aoe:20, text:"【극의·20체】 황사 위를 덮는 거대한 법륜 장압으로" },
+        { reqStar:11, name:"5식·등봉조극",   mp:101,power:416, aoe:24, text:"【11성】 한계를 비튼 대륜 장력이 전장을 울리며" },
+        { reqStar:12, name:"6식·반박귀진",   mp:113,power:536, aoe:30, text:"【12성 대성】 삼천 사막을 가르는 법왕의 반야장강으로" }
+      ],
+      evolve:{ s11:"파쇄력 +18, 내상 중첩 보정", s12:"【대성】 전조 파쇄 시 탁기 -12 자동 정화" }
+    },
+    potala_mantra: {
+      id:"potala_mantra", name:"밀교대일진기", aliases:["대일","밀교","진언"],
+      type:"buff", align:"ortho", sound:"guard", category:"qi",
+      grade:"절기", baseScale:2.25, starStep:0.17, naegiScale:1.40,
+      comboRole:"guard", breakPower:0, unlockedByDefault:false,
+      mpCost:34, cooldownMs:7600, baseAoe:0,
+      forms:[
+        { reqStar:1,  name:"1식·옴마니호신", mp:34, hp:150, guardMs:5400, cleanseTaint:12, text:"낮은 진언을 외며 금빛 호신륜을 띄우며" },
+        { reqStar:4,  name:"2식·대일광명",   mp:44, hp:280, guardMs:6500, cleanseTaint:20, text:"태양처럼 뜨거운 밀교 진기를 순환시키며" },
+        { reqStar:7,  name:"3식·금강연화",   mp:56, hp:450, guardMs:7600, cleanseTaint:28, text:"연꽃 형상의 강기로 사방의 탁기를 태우며" },
+        { reqStar:10, name:"4식·대일여래체", mp:70, hp:680, guardMs:9000, cleanseTaint:38, text:"【극의】 부동명왕의 광휘로 전신을 두르며" },
+        { reqStar:11, name:"5식·등봉조극",   mp:81, hp:920, guardMs:10200,cleanseTaint:48, text:"【11성】 탁기를 진기로 치환하는 호신진으로" },
+        { reqStar:12, name:"6식·반박귀진",   mp:90, hp:1260,guardMs:11500,cleanseTaint:60, text:"【12성 대성】 모든 사기를 불사르는 대일 법신으로" }
+      ],
+      evolve:{ s11:"시전 시 주천 게이지 +15", s12:"【대성】 호신 중 받는 전조 피해 -18%" }
+    },
+    vajra_step: {
+      id:"vajra_step", name:"금강불괴보", aliases:["불괴보","금강보"],
+      type:"qinggong", align:"none", sound:"miss", category:"step",
+      grade:"절기", baseScale:1.38, starStep:0.095, naegiScale:0.40,
+      comboRole:"dodge", breakPower:0, unlockedByDefault:false,
+      mpCost:7, cooldownMs:0, baseAoe:0,
+      forms:[
+        { reqStar:1,  name:"1식·사막부보",   mp:7, dodge:0.15, flee:0.15, recall:0.10, graceMs:1800, text:"모래 위에도 흔적 없이 발을 디디며" },
+        { reqStar:4,  name:"2식·범음순보",   mp:7, dodge:0.19, flee:0.18, recall:0.12, graceMs:2050, text:"법고 소리에 맞춰 찰나에 몸을 비껴" },
+        { reqStar:7,  name:"3식·금강유영",   mp:8, dodge:0.23, flee:0.21, recall:0.15, graceMs:2300, text:"바람의 결을 타듯 단단하게 흘려내며" },
+        { reqStar:10, name:"4식·대륜무애보", mp:8, dodge:0.28, flee:0.24, recall:0.18, graceMs:2500, text:"【극의】 열풍조차 닿지 않는 금강의 보법으로" },
+        { reqStar:11, name:"5식·등봉조극",   mp:9, dodge:0.32, flee:0.27, recall:0.21, graceMs:2850, text:"【11성】 한 치 오차 없는 반격 보법으로" },
+        { reqStar:12, name:"6식·반박귀진",   mp:10,dodge:0.37, flee:0.31, recall:0.24, graceMs:3300, text:"【12성 대성】 피격 없이 적의 맥을 짚는 법왕보로" }
+      ],
+      evolve:{ s11:"간파 시 반격 피해 +15%", s12:"【대성】 회피 시 주천 +10 자동 충전" }
+    },
+    binghyeol_blade: {
+      id:"binghyeol_blade", name:"빙혈천산도", aliases:["빙혈","천산도"],
+      type:"attack", align:"evil", sound:"sword", category:"sword",
+      grade:"절기", baseScale:2.75, starStep:0.22, naegiScale:1.50,
+      comboRole:"detonate", breakPower:32, unlockedByDefault:false,
+      mpCost:44, cooldownMs:2350, baseAoe:6,
+      forms:[
+        { reqStar:1,  name:"1식·한빙발도",   mp:40, power:106, aoe:6,  text:"설원의 한기를 품은 도신을 뽑아내며" },
+        { reqStar:4,  name:"2식·빙혈연참",   mp:54, power:168, aoe:10, text:"핏빛 성에가 흩날리는 연환 도강으로" },
+        { reqStar:7,  name:"3식·천산동결",   mp:70, power:242, aoe:15, text:"뼈까지 얼어붙게 만드는 극음의 참격으로" },
+        { reqStar:10, name:"4식·혈빙멸절",   mp:90, power:342, aoe:20, text:"【극의·20체】 천산 빙벽을 두 동강 내는 절명의 도강으로" },
+        { reqStar:11, name:"5식·등봉조극",   mp:104,power:438, aoe:24, text:"【11성】 내상 위에 한독을 겹치는 빙혈 도법으로" },
+        { reqStar:12, name:"6식·반박귀진",   mp:115,power:564, aoe:30, text:"【12성 대성】 피와 얼음이 공명해 사방을 파열시키는 오의로" }
+      ],
+      evolve:{ s11:"내상 대상 기폭 피해 +20%", s12:"【대성】 기폭 후 빙결 경직 확률 부여" }
+    },
+    manma_step: {
+      id:"manma_step", name:"만마귀종신법", aliases:["만마신법","귀종"],
+      type:"qinggong", align:"evil", sound:"miss", category:"step",
+      grade:"신공", baseScale:1.65, starStep:0.12, naegiScale:0.55,
+      comboRole:"dodge", breakPower:0, unlockedByDefault:false,
+      mpCost:9, cooldownMs:0, baseAoe:0,
+      forms:[
+        { reqStar:1,  name:"1식·귀영환형",   mp:9,  dodge:0.20, flee:0.19, recall:0.13, graceMs:2400, text:"어둠의 만리 잔상을 흩뿌리며" },
+        { reqStar:4,  name:"2식·혈무순신",   mp:9,  dodge:0.25, flee:0.23, recall:0.16, graceMs:2550, text:"핏빛 안개로 흩어져 사각을 파고들며" },
+        { reqStar:7,  name:"3식·만마역보",   mp:10, dodge:0.30, flee:0.27, recall:0.19, graceMs:2700, text:"마기의 역류를 밟고 허공을 가르는 신법으로" },
+        { reqStar:10, name:"4식·천산귀종",   mp:10, dodge:0.35, flee:0.31, recall:0.22, graceMs:2850, text:"【극의】 적의 시야 밖에서 일시에 겹치는 마신보로" },
+        { reqStar:11, name:"5식·등봉조극",   mp:11, dodge:0.39, flee:0.35, recall:0.26, graceMs:3150, text:"【11성】 간파 시 다음 일격 치명 보정" },
+        { reqStar:12, name:"6식·반박귀진",   mp:12, dodge:0.45, flee:0.40, recall:0.32, graceMs:3600, text:"【12성 대성】 형체와 인과를 지우는 극마의 신법으로" }
+      ],
+      evolve:{ s11:"간파 시 살기 스택 +2, 기폭 +10%", s12:"【대성】 연속 회피 시 방어 무시 반격" }
+    },
+    hyeolhae_art: {
+      id:"hyeolhae_art", name:"혈해무애공", aliases:["혈해","무애공"],
+      type:"drain", align:"evil", sound:"qi", category:"qi",
+      grade:"신공", baseScale:2.85, starStep:0.22, naegiScale:1.75,
+      comboRole:"engine", breakPower:20, unlockedByDefault:false,
+      mpCost:42, cooldownMs:2600, baseAoe:6,
+      forms:[
+        { reqStar:1,  name:"1식·혈해개문",   mp:38, power:96,  aoe:6,  drainRate:0.42, text:"검붉은 혈기의 파도를 펼쳐 적의 정기를 삼키며" },
+        { reqStar:4,  name:"2식·만마흡정",   mp:52, power:154, aoe:10, drainRate:0.48, text:"소용돌이치는 혈해로 전장의 생기를 끌어들이며" },
+        { reqStar:7,  name:"3식·무애탈혼",   mp:68, power:228, aoe:15, drainRate:0.55, text:"수십의 적을 동시에 휘감아 기혈을 흡수하며" },
+        { reqStar:10, name:"4식·혈해귀종",   mp:88, power:328, aoe:22, drainRate:0.62, text:"【극의·22체】 끝없는 피의 바다로 천산을 삼키며" },
+        { reqStar:11, name:"5식·등봉조극",   mp:101,power:420, aoe:26, drainRate:0.68, text:"【11성】 초과 흡수량을 보호막으로 전환하며" },
+        { reqStar:12, name:"6식·반박귀진",   mp:113,power:541, aoe:30, drainRate:0.75, text:"【12성 대성】 다수전에서 영구히 마르지 않는 혈해 오의로" }
+      ],
+      evolve:{ s11:"흡수 효율 +8%p, 살기 유지 시간 연장", s12:"【대성】 대군 흡혈 시 주천 게이지 대량 충전" }
+    }
+  };
+
+  Object.assign(MURIM.SKILLS, V11_SKILLS);
+  for (const [id, sk] of Object.entries(V11_SKILLS)) {
+    MURIM.SKILL_CAT_MAP[id] = sk.category;
+    MURIM.SKILL_TIERS[id] = {
+      grade: sk.grade, baseScale: sk.baseScale,
+      starStep: sk.starStep, naegiScale: sk.naegiScale
+    };
+    MURIM.SKILL_ROLE_META[id] = { comboRole: sk.comboRole, breakPower: sk.breakPower || 0 };
+    MURIM.SKILL_EVOLVE_DESC[id] = sk.evolve;
+  }
+
+  // 4) 상위 경지 전용 접두사 6종 (minRealm: 9~11)
+  const V11_PREFIXES = [
+    { id:"dharma",    name:"법왕의", minRealm:9,  atkPct:0.16, jucheonMult:0.12 },
+    { id:"tianshan",  name:"천산의", minRealm:10, atkPct:0.19, detonatePct:0.10 },
+    { id:"bloodlord", name:"혈마의", minRealm:10, atkPct:0.20, breakPower:25 },
+    { id:"taeheo",    name:"태허의", minRealm:11, atkPct:0.24, defPct:0.18, taintResist:0.18 },
+    { id:"mugeuk",    name:"무극의", minRealm:11, jucheonMult:0.20, detonatePct:0.14 },
+    { id:"absolute",  name:"절대의", minRealm:11, atkPct:0.28, hpPct:0.20, counterBonus:0.06 }
+  ];
+  for (const pf of V11_PREFIXES) {
+    if (!MURIM.ITEM_PREFIXES.some((x) => x.id === pf.id)) MURIM.ITEM_PREFIXES.push(pf);
+  }
+
+  // 5) 신규 전용 세트 3종 (기존 5등급 유지, reqRealm 9/10/11)
+  Object.assign(MURIM.ITEM_SETS, {
+    potala_king:    { name:"밀교법왕", b2:{ jucheonMult:0.18, taintResist:0.20 },           b4:{ detonatePct:0.24, counterBonus:0.08, breakPower:35 } },
+    tianshan_demon: { name:"천산혈마", b2:{ detonatePct:0.22, breakPower:30 },            b4:{ lowHpDmg:0.26, critDmg:0.24, drainBonus:0.12 } },
+    taeheo_supreme: { name:"태허무극", b2:{ atkPct:0.18, defPct:0.18, jucheonMult:0.22 }, b4:{ reflectResist:0.35, transcendDmg:0.25, detonatePct:0.30, taintResist:0.35 } }
+  });
+
+  // 6) 신규 재료·회복약·영약 + 신규 비급 6종 + R9/R10/R11 8슬롯 장비 24종
+  Object.assign(MURIM.ITEMS, {
+    초월각성석: { type:"material", price:0, desc:"12성 대성 무공을 초월 I~III로 각성시키는 태허의 결정" },
+    보리청정단: { type:"medicine", price:4500,  hp:0, hpPct:0.55, mp:0, mpPct:0.55, cleanseTaint:100, desc:"초인~무극용 상급 영약 (기혈·내공 55%, 탁기 -100)" },
+    구천혼원약: { type:"medicine", price:18000, hp:0, hpPct:0.75, mp:0, mpPct:0.75, cleanseTaint:120, desc:"절대자용 최상급 영약 (기혈·내공 75%, 탁기 -120)" },
+    법왕사리단: { type:"elixir",   price:0, permHp:25000,  permMp:8000,   atkPerm:1200,  naegi:120, desc:"영구 기혈 +25,000, 내공 +8,000, 공격 +1,200, 내기 +120" },
+    천산혈정단: { type:"elixir",   price:0, permHp:90000,  permMp:30000,  atkPerm:4500,  naegi:320, desc:"영구 기혈 +90,000, 내공 +30,000, 공격 +4,500, 내기 +320" },
+    태허절대단: { type:"elixir",   price:0, permHp:320000, permMp:110000, atkPerm:16000, naegi:850, desc:"영구 기혈 +320,000, 내공 +110,000, 공격 +16,000, 내기 +850" },
+
+    // 신규 무공 비급 6종
+    대륜반야장비급:   { type:"scroll", price:3200, skillId:"banya_palm",      masteryGain:160, desc:"연독 시 [대륜반야장] 해금 또는 숙련 +160" },
+    밀교대일진기비급: { type:"scroll", price:3000, skillId:"potala_mantra",   masteryGain:160, desc:"연독 시 [밀교대일진기] 해금 또는 숙련 +160" },
+    금강불괴보비급:   { type:"scroll", price:2800, skillId:"vajra_step",      masteryGain:160, desc:"연독 시 신법 [금강불괴보] 해금 또는 숙련 +160" },
+    빙혈천산도비급:   { type:"scroll", price:4200, skillId:"binghyeol_blade", masteryGain:170, desc:"연독 시 [빙혈천산도] 해금 또는 숙련 +170" },
+    만마귀종신법비급: { type:"scroll", price:4800, skillId:"manma_step",      masteryGain:170, desc:"연독 시 신공 신법 [만마귀종신법] 해금 또는 숙련 +170" },
+    혈해무애공비급:   { type:"scroll", price:5200, skillId:"hyeolhae_art",    masteryGain:180, desc:"연독 시 신공 흡혈 [혈해무애공] 해금 또는 숙련 +180" },
+
+    // R9 초인 — 밀교법왕 세트 8슬롯
+    대륜금강장:   { type:"equip", slot:"weapon",  grade:"hero",   reqRealm:9,  price:0, atk:4200,  def:520,  maxHp:11000,  maxMp:5000,  breakPower:85,  detonatePct:0.28, setId:"potala_king", desc:"기폭 +28%, 파쇄 +85" },
+    법왕가사포:   { type:"equip", slot:"armor",   grade:"hero",   reqRealm:9,  price:0, atk:680,   def:1850, maxHp:31000,  maxMp:12000, taintResist:0.32, setId:"potala_king", desc:"탁기 -32%, 방어 특화 가사" },
+    연화금관:     { type:"equip", slot:"helm",    grade:"rare",   reqRealm:9,  price:0, atk:540,   def:860,  maxHp:14000,  maxMp:9000,  counterBonus:0.08, sealResist:0.30, setId:"potala_king", desc:"간파 +8%p, 봉인 저항 +30%" },
+    밀교범자호완: { type:"equip", slot:"bracer",  grade:"hero",   reqRealm:9,  price:0, atk:1450,  def:640,  maxHp:13500,  maxMp:4000,  breakPower:62,  setId:"potala_king", desc:"파쇄 +62" },
+    사막행법화:   { type:"equip", slot:"boots",   grade:"rare",   reqRealm:9,  price:0, atk:480,   def:620,  maxHp:11500,  maxMp:4500,  dodge:0.15, waveHaste:0.14, setId:"potala_king", desc:"회피 +15%, 가속 +14%" },
+    만다라요대:   { type:"equip", slot:"belt",    grade:"hero",   reqRealm:9,  price:0, atk:520,   def:980,  maxHp:19000,  maxMp:9500,  jucheonMult:0.24, setId:"potala_king", desc:"주천 충전 +24%" },
+    보리사리옥패: { type:"equip", slot:"pendant", grade:"legend", reqRealm:9,  price:0, atk:960,   def:740,  maxHp:17500,  maxMp:14000, expBonus:0.24, cleanseBonus:0.30, setId:"potala_king", desc:"EXP +24%, 정화 +30%" },
+    팔보지환:     { type:"equip", slot:"ring",    grade:"hero",   reqRealm:9,  price:0, atk:1350,  def:580,  maxHp:12000,  maxMp:7500,  dropBonus:0.28, detonatePct:0.22, setId:"potala_king", desc:"드랍 +28%, 기폭 +22%" },
+
+    // R10 무극 — 천산혈마 세트 8슬롯
+    천산혈마도:   { type:"equip", slot:"weapon",  grade:"legend", reqRealm:10, price:0, atk:10500, def:1200, maxHp:28000,  maxMp:14000, breakPower:120, detonatePct:0.35, setId:"tianshan_demon", desc:"기폭 +35%, 파쇄 +120" },
+    만마혈린갑:   { type:"equip", slot:"armor",   grade:"legend", reqRealm:10, price:0, atk:1650,  def:4600, maxHp:82000,  maxMp:28000, taintResist:0.38, lowHpDmg:0.22, setId:"tianshan_demon", desc:"탁기 -38%, 저체력 피해 +22%" },
+    빙혈마관:     { type:"equip", slot:"helm",    grade:"hero",   reqRealm:10, price:0, atk:1350,  def:2100, maxHp:36000,  maxMp:20000, counterBonus:0.10, critDmg:0.18, setId:"tianshan_demon", desc:"간파 +10%p, 치명 피해 +18%" },
+    혈해파쇄호완: { type:"equip", slot:"bracer",  grade:"legend", reqRealm:10, price:0, atk:3600,  def:1550, maxHp:34000,  maxMp:11000, breakPower:95,  drainBonus:0.10, setId:"tianshan_demon", desc:"파쇄 +95, 흡수 +10%" },
+    귀종빙영보화: { type:"equip", slot:"boots",   grade:"hero",   reqRealm:10, price:0, atk:1250,  def:1480, maxHp:29000,  maxMp:12000, dodge:0.18, waveHaste:0.18, setId:"tianshan_demon", desc:"회피 +18%, 가속 +18%" },
+    천마흑혈요대: { type:"equip", slot:"belt",    grade:"hero",   reqRealm:10, price:0, atk:1300,  def:2350, maxHp:48000,  maxMp:24000, jucheonMult:0.30, setId:"tianshan_demon", desc:"주천 충전 +30%" },
+    천산빙정옥패: { type:"equip", slot:"pendant", grade:"legend", reqRealm:10, price:0, atk:2400,  def:1850, maxHp:44000,  maxMp:35000, expBonus:0.30, detonatePct:0.26, setId:"tianshan_demon", desc:"EXP +30%, 기폭 +26%" },
+    혈마무애지환: { type:"equip", slot:"ring",    grade:"legend", reqRealm:10, price:0, atk:3300,  def:1450, maxHp:31000,  maxMp:18000, dropBonus:0.32, critDmg:0.22, setId:"tianshan_demon", desc:"드랍 +32%, 치명 피해 +22%" },
+
+    // R11 절대자 — 태허무극 세트 8슬롯
+    태허무극검:   { type:"equip", slot:"weapon",  grade:"legend", reqRealm:11, price:0, atk:26000, def:3000, maxHp:72000,  maxMp:38000, breakPower:170, detonatePct:0.45, transcendDmg:0.20, setId:"taeheo_supreme", desc:"기폭 +45%, 파쇄 +170, 초월 +20%" },
+    태허천도포:   { type:"equip", slot:"armor",   grade:"legend", reqRealm:11, price:0, atk:4200,  def:11500,maxHp:210000, maxMp:78000, taintResist:0.45, reflectResist:0.35, setId:"taeheo_supreme", desc:"탁기 -45%, 반사 경감 +35%" },
+    구천신관:     { type:"equip", slot:"helm",    grade:"legend", reqRealm:11, price:0, atk:3400,  def:5200, maxHp:92000,  maxMp:52000, counterBonus:0.13, sealResist:0.45, setId:"taeheo_supreme", desc:"간파 +13%p, 봉인 저항 +45%" },
+    무극파천호완: { type:"equip", slot:"bracer",  grade:"legend", reqRealm:11, price:0, atk:9200,  def:3900, maxHp:86000,  maxMp:28000, breakPower:135, lowHpDmg:0.28, setId:"taeheo_supreme", desc:"파쇄 +135, 저체력 +28%" },
+    태허어공화:   { type:"equip", slot:"boots",   grade:"legend", reqRealm:11, price:0, atk:3100,  def:3600, maxHp:72000,  maxMp:32000, dodge:0.22, waveHaste:0.22, counterBonus:0.08, setId:"taeheo_supreme", desc:"회피 +22%, 가속 +22%, 간파 +8%p" },
+    건곤성진요대: { type:"equip", slot:"belt",    grade:"legend", reqRealm:11, price:0, atk:3200,  def:5800, maxHp:120000, maxMp:60000, jucheonMult:0.38, cleanseBonus:0.35, setId:"taeheo_supreme", desc:"주천 +38%, 정화 +35%" },
+    태허혼원옥패: { type:"equip", slot:"pendant", grade:"legend", reqRealm:11, price:0, atk:6000,  def:4600, maxHp:110000, maxMp:90000, expBonus:0.38, transcendDmg:0.18, setId:"taeheo_supreme", desc:"EXP +38%, 초월 +18%" },
+    절대윤회지환: { type:"equip", slot:"ring",    grade:"legend", reqRealm:11, price:0, atk:8200,  def:3600, maxHp:78000,  maxMp:48000, dropBonus:0.40, detonatePct:0.32, jucheonMult:0.25, setId:"taeheo_supreme", desc:"드랍 +40%, 기폭 +32%, 주천 +25%" }
+  });
+
+  // 7) 신규 비급 6종의 역매핑·등급·심득 환원치 자동 갱신
+  for (const [itemName, it] of Object.entries(MURIM.ITEMS)) {
+    if (it.type === "scroll" && it.skillId && !it.shardValue) {
+      MURIM.SKILL_BOOK_MAP[it.skillId] = itemName;
+      const skGrade = (MURIM.SKILLS[it.skillId] && MURIM.SKILLS[it.skillId].grade) || "절기";
+      it.grade = skGrade;
+      it.shardValue = MURIM.GRADE_SHARD_VALUE[skGrade] || 12;
+    }
+  }
+
+  for (const shopAdd of ["보리청정단", "구천혼원약"]) {
+    if (!MURIM.SHOP_LIST.includes(shopAdd)) MURIM.SHOP_LIST.push(shopAdd);
+  }
+})();

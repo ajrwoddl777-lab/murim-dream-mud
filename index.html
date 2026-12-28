@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v10.2 - 일괄착용·무한의 탑 100층·9경지·8슬롯·12성</title>
-  <link rel="stylesheet" href="./style.css?v=10.2" />
+  <title>무림의 꿈 v11.0 - 초인·무극·절대자·94방·무한의 탑 150층·초월 각성</title>
+  <link rel="stylesheet" href="./style.css?v=11.0" />
 </head>
 <body>
 <div class="app">
@@ -18,7 +18,7 @@
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
       <span id="hdr-qg" class="badge-qg" style="display:none">초상비</span>
       <span id="hdr-hunt" class="badge-hunt" style="display:none">자동사냥</span>
-      <span class="badge-ver">v10.2</span>
+      <span class="badge-ver">v11.0</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -53,7 +53,7 @@
     </div>
 
     <div class="game-grid">
-      <!-- 좌측 패널: 캐릭터·장비(8)·소지품·무공(24)·수첩(6) -->
+      <!-- 좌측 패널: 캐릭터·장비(8)·소지품·무공(30)·수첩(6) -->
       <aside id="left-panel" class="side-panel left-panel">
         <div class="panel-close-row">
           <span>📊 캐릭터 · 장비 · 가방 · 무공 · 수첩</span>
@@ -132,7 +132,7 @@
         </div>
 
         <form class="input-bar" id="cmd-form">
-          <input id="cmd-input" type="text" autocomplete="off" placeholder="일괄착용, 탑 [1~100], 자동등반, 돌파, 수첩, 강화/분해, 이동 봉인각 최심부" />
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="일괄착용, 탑 [1~150], 자동등반, 초월 독고구검, 돌파, 이동 포달랍궁 법왕전" />
           <button type="submit">전송</button>
         </form>
       </section>
@@ -166,8 +166,8 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (24종 무공·12성 대성, 76개 지역·봉인각·무덤, 9단계 경지, 기연 30편)" />
-        <button class="on" data-gcat="skills">무공·신법 대사전 (24종)</button>
+        <input id="guide-q" type="search" placeholder="안내서 검색 (30종 무공·초월 각성, 94개 지역·포달랍궁·천산·태허신전, 12단계 경지)" />
+        <button class="on" data-gcat="skills">무공·신법 대사전 (30종)</button>
         <button data-gcat="commands">명령어 사전</button>
         <button data-gcat="npcs">인물·기연 (30편)</button>
         <button data-gcat="events">규칙·이벤트</button>
@@ -182,7 +182,7 @@
 <div id="map-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="강호 전체 지도">
   <div class="map-modal-card">
     <div class="map-modal-head">
-      <b>🗺️ 강호 전체 지도 (76개 지역 · 봉인각 최심부·소림사·북해빙궁·지하 무덤 포함 · 방 클릭 이동)</b>
+      <b>🗺️ 강호 전체 지도 (94개 지역 · 포달랍궁·천산 마교·태허신전·수련비경 8층 포함 · 방 클릭 이동)</b>
       <div class="map-modal-controls">
         <button id="btn-map-out" type="button">−</button>
         <button id="btn-map-reset" type="button">100%</button>
@@ -191,7 +191,7 @@
       </div>
     </div>
     <div class="map-modal-body">
-      <svg id="fullmap" viewBox="-760 -1120 1720 1660"></svg>
+      <svg id="fullmap" viewBox="-960 -1480 2080 2020"></svg>
     </div>
     <div class="map-modal-foot">
       <div class="legend-row">
@@ -205,9 +205,9 @@
   </div>
 </div>
 
-<script src="./data_items.js?v=10.2"></script>
-<script src="./data_world.js?v=10.2"></script>
-<script src="./data_quests.js?v=10.2"></script>
-<script src="./engine.js?v=10.2"></script>
+<script src="./data_items.js?v=11.0"></script>
+<script src="./data_world.js?v=11.0"></script>
+<script src="./data_quests.js?v=11.0"></script>
+<script src="./engine.js?v=11.0"></script>
 </body>
 </html>

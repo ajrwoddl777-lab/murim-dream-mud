@@ -1073,3 +1073,453 @@ MURIM.GUIDE = {
     });
   }
 })();
+// ============================================================================
+// v11.0 월드 확장 패치 (1A·2A·3A):
+//  - 경지 10~12단계 (초인 / 무극 / 절대자, Lv.30,000)
+//  - 신규 지역 3곳(15방) + 수련비경 6~8층(3방) = 18방 추가 (76 → 94방, 좌표 충돌 0)
+//  - 무한의 탑 101~150층 심층 추가 (1~99층 원형 보존, 100층 클리어 → 101층 해금, 150층 무한 생성)
+//  - SAVE_KEY는 기존 세이브 보호를 위해 "murim_dream_v10" 유지 (SCHEMA_VERSION=11)
+// ============================================================================
+(function () {
+  MURIM.APP_VERSION = "v11.0";
+  MURIM.SCHEMA_VERSION = 11;
+
+  // 1) 신규 권역 3곳 (기존 10권역 보존)
+  Object.assign(MURIM.REGIONS, {
+    desert:   { name:"서역·포달랍궁", color:"#f59e0b", labelX:-825, labelY:-72 },
+    tianshan: { name:"천산·마교",     color:"#e879f9", labelX:990,  labelY:-1176 },
+    taeheo:   { name:"태허신전",      color:"#fef08a", labelX:330,  labelY:-1248 }
+  });
+
+  Object.assign(MURIM.REGION_ENV, {
+    desert:   { qiType:"열풍 불기", taintRate:2 },
+    tianshan: { qiType:"빙혈 마기", taintRate:3 },
+    taeheo:   { qiType:"태허 성압", taintRate:4 }
+  });
+
+  // 2) 경지 9~11 순수 추가 (기존 인덱스 0~8 불변)
+  if (!MURIM.REALMS.some((r) => r.id === 9)) {
+    MURIM.REALMS.push(
+      { id:9,  name:"초인(超人)",     reqLv:10001, maxLv:15000, tierBaseExp:6800000,  statMult:58.0,  maxHp:11500000,  maxMp:7600000,  atkBonus:820000,  defBonus:320000,
+        quest:{ title:"대륜법왕 파드마 제압", killMob:"boss_potala_king", silverCost:150000, locHint:"포달랍궁 법왕전" } },
+      { id:10, name:"무극(無極)",     reqLv:15001, maxLv:22000, tierBaseExp:16500000, statMult:95.0,  maxHp:36000000,  maxMp:24000000, atkBonus:2400000, defBonus:960000,
+        quest:{ title:"천산혈마주 제압", killMob:"boss_tianshan_lord", silverCost:500000, locHint:"마교 총단 성전" } },
+      { id:11, name:"절대자(絕對者)", reqLv:22001, maxLv:30000, tierBaseExp:42000000, statMult:160.0, maxHp:115000000, maxMp:78000000, atkBonus:7200000, defBonus:2900000,
+        quest:{ title:"태허무극천존 정면 돌파", killMob:"boss_taeheo_apex", silverCost:1500000, locHint:"태허신전 정점" } }
+    );
+  }
+
+  // 기존 expToNextLevel / getRealmSubStage의 10000 하드코딩 수정
+  MURIM.expToNextLevel = function (lv) {
+    const n = Math.max(1, Math.floor(lv));
+    let idx = 0;
+    for (let i = MURIM.REALMS.length - 1; i >= 0; i--) {
+      if (n >= MURIM.REALMS[i].reqLv) { idx = i; break; }
+    }
+    const r = MURIM.REALMS[idx];
+    const next = MURIM.REALMS[idx + 1];
+    const topLv = next ? next.reqLv : (r.maxLv || 30000);
+    const span = Math.max(1, topLv - r.reqLv);
+    const p = Math.max(0, Math.min(1, (n - r.reqLv) / span));
+    return Math.max(20, Math.round(r.tierBaseExp * MURIM.sawtoothMult(p)));
+  };
+
+  MURIM.getRealmSubStage = function (lv, realmId) {
+    const r = MURIM.REALMS[Math.max(0, Math.min(MURIM.REALMS.length - 1, realmId || 0))];
+    const next = MURIM.REALMS[r.id + 1];
+    const topLv = next ? next.reqLv : (r.maxLv || 30000);
+    const span = Math.max(1, topLv - r.reqLv);
+    const p = Math.max(0, Math.min(1, ((lv || 1) - r.reqLv) / span));
+    if (p < 0.25) return "초기";
+    if (p < 0.55) return "중기";
+    if (p < 0.85) return "후기";
+    return "원만";
+  };
+
+  // 3) 신규 3대 세력 계급 몹 21종 + 지역 보스 3종 (_v10Direct: 이중 배율 차단)
+  const V11_FACTIONS = [
+    {
+      prefix:"potala", realmTier:9, baseHp:3600000, baseAtk:460000, baseExp:900000, baseSil:65000,
+      sound:"palm", ult:"대륜 금강인",
+      titles:["서역 밀교 사미","서역 밀교 수행승","서역 밀교 호법","포달랍궁 금강승","포달랍궁 대륜승","포달랍궁 상좌","포달랍궁 대승정"],
+      drops:[
+        { item:"보리청정단", chance:0.20 }, { item:"초월각성석", chance:0.06 },
+        { item:"대륜반야장비급", chance:0.03 }, { item:"밀교대일진기비급", chance:0.03 }, { item:"금강불괴보비급", chance:0.03 },
+        { item:"연화금관", chance:0.035 }, { item:"사막행법화", chance:0.035 }, { item:"밀교범자호완", chance:0.03 }, { item:"만다라요대", chance:0.03 }
+      ]
+    },
+    {
+      prefix:"tianshan", realmTier:10, baseHp:28000000, baseAtk:2400000, baseExp:3200000, baseSil:220000,
+      sound:"sword", ult:"천산 혈빙참",
+      titles:["천산 빙교도","천산 빙혈무사","천산 혈교정예","천산 호법","마교 빙마당주","마교 천산장로","마교 부교주"],
+      drops:[
+        { item:"보리청정단", chance:0.24 }, { item:"초월각성석", chance:0.10 },
+        { item:"빙혈천산도비급", chance:0.032 }, { item:"만마귀종신법비급", chance:0.028 }, { item:"혈해무애공비급", chance:0.026 },
+        { item:"빙혈마관", chance:0.03 }, { item:"귀종빙영보화", chance:0.03 }, { item:"천마흑혈요대", chance:0.03 }, { item:"혈해파쇄호완", chance:0.025 }
+      ]
+    },
+    {
+      prefix:"taeheo", realmTier:11, baseHp:180000000, baseAtk:11000000, baseExp:11000000, baseSil:850000,
+      sound:"qi", ult:"태허 성진뇌",
+      titles:["태허 수호령","태허 성진병사","태허 천도집법","태허 파계신장","태허 태극화신","태허 구천신존","태허 수문신"],
+      drops:[
+        { item:"구천혼원약", chance:0.22 }, { item:"초월각성석", chance:0.16 },
+        { item:"구천신관", chance:0.025 }, { item:"태허어공화", chance:0.025 }, { item:"건곤성진요대", chance:0.025 }, { item:"무극파천호완", chance:0.02 }
+      ]
+    }
+  ];
+
+  for (const fb of V11_FACTIONS) {
+    MURIM.MOB_RANKS.forEach((rk, idx) => {
+      const id = `${fb.prefix}_${rk.key}`;
+      MURIM.MONSTERS[id] = {
+        name: fb.titles[idx],
+        tier: 8,
+        realmTier: fb.realmTier,
+        hp: Math.round(fb.baseHp * rk.hpM),
+        atk: Math.round(fb.baseAtk * rk.atkM),
+        exp: Math.round(fb.baseExp * rk.expM),
+        silver: Math.round(fb.baseSil * rk.silM),
+        isBoss: false,
+        aggressive: true,
+        _v10Direct: true,
+        _v93Scaled: true,
+        sound: fb.sound,
+        ultName: fb.ult,
+        ultChance: rk.key === "r7" ? 0.28 : 0.18,
+        drops: fb.drops
+      };
+    });
+  }
+
+  Object.assign(MURIM.MONSTERS, {
+    boss_potala_king: {
+      name:"대륜법왕 파드마", tier:8, realmTier:9, hp:240000000, atk:920000,
+      exp:65000000, silver:900000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
+      aggressive:true, sound:"palm", ultName:"만다라 멸겁윤", ultChance:0.0, taintPerTurn:5,
+      shieldTriggers:[0.60, 0.25], shieldRatio:0.10,
+      drops:[
+        { item:"보리청정단", chance:1.0 }, { item:"법왕사리단", chance:0.40 }, { item:"초월각성석", chance:0.70 },
+        { item:"대륜금강장", chance:0.25 }, { item:"법왕가사포", chance:0.25 }, { item:"보리사리옥패", chance:0.20 }, { item:"팔보지환", chance:0.22 },
+        { item:"대륜반야장비급", chance:0.25 }, { item:"밀교대일진기비급", chance:0.25 }, { item:"금강불괴보비급", chance:0.22 }
+      ],
+      telegraphs:[
+        { id:"padma_wheel", name:"만다라 법륜", everyTurns:3, text:"황금 법륜이 공중에 떠 열풍을 끌어모으며 정면을 내리찍으려 한다!",
+          dmgMult:2.8, taintGain:12, breakReq:240, canBreak:true, shieldCutRatio:0.40, weakNote:"법륜의 중앙 축이 빛날 때 강공으로 꺾어라!" },
+        { id:"padma_sand", name:"황사 업화", hpTriggers:[0.65, 0.30], text:"사막의 불길이 사리탑을 타고 번지며 숨통을 죄어 온다!",
+          dmgMult:1.9, taintGain:26, healBlockTurns:2, canBreak:false, weakNote:"파쇄 불가! 신법으로 모래 폭풍을 비껴가라!" },
+        { id:"padma_mantra", name:"밀교 봉인진언", belowHp:0.40, everyTurns:4, text:"묵직한 진언이 전당을 울리며 단전의 내공을 멈추려 한다!",
+          dmgMult:2.5, sealTurns:1, breakReq:280, canBreak:true, stunOnBreak:true, weakNote:"진언의 맥을 끊으면 경직된다!" }
+      ]
+    },
+    boss_tianshan_lord: {
+      name:"천산혈마주", tier:8, realmTier:10, hp:2600000000, atk:5200000,
+      exp:260000000, silver:3800000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
+      aggressive:true, sound:"sword", ultName:"천산 혈빙멸세", ultChance:0.0, taintPerTurn:7,
+      shieldTriggers:[0.65, 0.30], shieldRatio:0.12,
+      drops:[
+        { item:"구천혼원약", chance:0.80 }, { item:"천산혈정단", chance:0.40 }, { item:"초월각성석", chance:0.90 },
+        { item:"천산혈마도", chance:0.22 }, { item:"만마혈린갑", chance:0.22 }, { item:"천산빙정옥패", chance:0.18 }, { item:"혈마무애지환", chance:0.20 },
+        { item:"빙혈천산도비급", chance:0.25 }, { item:"만마귀종신법비급", chance:0.22 }, { item:"혈해무애공비급", chance:0.22 }
+      ],
+      telegraphs:[
+        { id:"ts_slash", name:"혈빙 만참", everyTurns:3, text:"붉은 성에가 감긴 마도가 천산의 설기를 말아 올리며 내려벤다!",
+          dmgMult:3.0, taintGain:16, breakReq:320, canBreak:true, shieldCutRatio:0.45, weakNote:"검끝이 얼어붙는 틈을 강공으로 파쇄하라!" },
+        { id:"ts_storm", name:"만마 혈빙폭", hpTriggers:[0.70, 0.35], text:"수백 가닥 빙혈의 기운이 하늘에서 쏟아져 내려 기혈을 빨아들인다!",
+          dmgMult:2.1, taintGain:30, gaugeLoss:60, canBreak:false, weakNote:"신법으로 흘리면 탁기가 크게 줄어든다!" },
+        { id:"ts_dominion", name:"마교 성전 지배", belowHp:0.40, everyTurns:4, text:"마교 총단의 붉은 진법이 살아 움직이며 주위의 공기를 짓누른다!",
+          dmgMult:2.9, sealTurns:1, breakReq:360, canBreak:true, stunOnBreak:true, defDrop:0.12, weakNote:"중앙의 혈석을 깨면 진법이 무너진다!" }
+      ]
+    },
+    boss_taeheo_apex: {
+      name:"태허무극천존", tier:8, realmTier:11, hp:42000000000, atk:22000000,
+      exp:1200000000, silver:18000000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
+      aggressive:true, sound:"qi", ultName:"태허 멸계신뇌", ultChance:0.0, taintPerTurn:9,
+      shieldTriggers:[0.70, 0.40, 0.15], shieldRatio:0.11,
+      drops:[
+        { item:"구천혼원약", chance:1.0 }, { item:"태허절대단", chance:0.45 }, { item:"초월각성석", chance:1.0 },
+        { item:"태허무극검", chance:0.20 }, { item:"태허천도포", chance:0.20 }, { item:"태허혼원옥패", chance:0.18 }, { item:"절대윤회지환", chance:0.18 }
+      ],
+      telegraphs:[
+        { id:"th_thunder", name:"태허 멸계신뇌", everyTurns:3, text:"허공이 갈라지며 순백의 절대 뇌전이 천도 제단 위로 고인다!",
+          dmgMult:3.2, taintGain:18, breakReq:420, canBreak:true, stopReflectTurns:2, weakNote:"간파·파쇄 시 반사 오라가 2턴간 멎는다!" },
+        { id:"th_void", name:"성진 붕괴", hpTriggers:[0.70, 0.35], text:"별의 궤도가 뒤틀리며 사방의 법칙을 무너뜨리는 파동이 번진다!",
+          dmgMult:2.2, gaugeLoss:90, taintGain:28, canBreak:false, weakNote:"파쇄 불가! 신법으로 허공의 빈틈을 밟아라!" },
+        { id:"th_judgment", name:"절대 천도 심판", belowHp:0.35, everyTurns:4, text:"“경지의 끝을 증명하라.” 하늘 전체가 단 하나의 손바닥으로 응축된다!",
+          dmgMult:3.4, sealTurns:1, breakReq:480, canBreak:true, stunOnBreak:true, defDrop:0.10, weakNote:"정중앙의 태극 매듭을 깨면 결정적 허점이 열린다!" }
+      ]
+    }
+  });
+
+  Object.assign(MURIM.BOSS_PITY_DROPS, {
+    boss_potala_king:   { limit:3, items:["대륜금강장", "법왕가사포", "보리사리옥패"] },
+    boss_tianshan_lord: { limit:4, items:["천산혈마도", "만마혈린갑", "천산빙정옥패"] },
+    boss_taeheo_apex:   { limit:4, items:["태허무극검", "태허천도포", "태허혼원옥패"] }
+  });
+
+  Object.assign(MURIM.REGION_SPAWN_RULES, {
+    desert:   { min:5, max:10, pool:["potala_r1","potala_r2","potala_r3","potala_r4"] },
+    tianshan: { min:6, max:12, pool:["tianshan_r1","tianshan_r2","tianshan_r3","tianshan_r4"] },
+    taeheo:   { min:6, max:14, pool:["taeheo_r1","taeheo_r2","taeheo_r3","taeheo_r4"] }
+  });
+
+  // 4) 기존 인접 방 양방향 출구 연결
+  if (MURIM.ROOMS.sc_manor)  MURIM.ROOMS.sc_manor.exits["서"]  = "ds_gate";
+  if (MURIM.ROOMS.ns_summit) MURIM.ROOMS.ns_summit.exits["동"] = "ts_road";
+  if (MURIM.ROOMS.ab_trib)   MURIM.ROOMS.ab_trib.exits["북"]   = "th_rift";
+  if (MURIM.ROOMS.dg_exp_5)  MURIM.ROOMS.dg_exp_5.exits["동"]  = "dg_exp_6";
+
+  // 5) 신규 18개 방 추가 (76 → 94방, 좌표 충돌 없음)
+  Object.assign(MURIM.ROOMS, {
+    // 수련비경 6~8층 (초인·무극·절대자, 동쪽 확장)
+    dg_exp_6: { region:"dungeon", name:"수련비경 6층(황사심마굴)", mx:660, my:72, safe:false, expDungeon:true, expMult:3.5, respawnMs:4500, exits:{ 서:"dg_exp_5", 동:"dg_exp_7" }, spawns:["potala_r1","potala_r2","potala_r3","potala_r4","potala_r5"], spawnRule:{ min:10, max:18, pool:["potala_r1","potala_r2","potala_r3","potala_r4","potala_r5"] }, desc:"[경험치 던전 · Lv.10,001~15,000 초인] 서역 밀교 무승 대군이 몰려드는 초인 전용 수련굴. (EXP ×3.5 · 리젠 4.5초)" },
+    dg_exp_7: { region:"dungeon", name:"수련비경 7층(천산빙화진)", mx:825, my:72, safe:false, expDungeon:true, expMult:4.5, respawnMs:4000, exits:{ 서:"dg_exp_6", 동:"dg_exp_8" }, spawns:["tianshan_r2","tianshan_r3","tianshan_r4","tianshan_r5","tianshan_r6"], spawnRule:{ min:14, max:24, pool:["tianshan_r2","tianshan_r3","tianshan_r4","tianshan_r5","tianshan_r6"] }, desc:"[경험치 던전 · Lv.15,001~22,000 무극] 천산 빙혈 마교 대군이 몰아치는 무극 전용 수련진. (EXP ×4.5 · 리젠 4초)" },
+    dg_exp_8: { region:"dungeon", name:"수련비경 8층(태허무한경)", mx:990, my:72, safe:false, expDungeon:true, expMult:6.0, respawnMs:3200, exits:{ 서:"dg_exp_7" }, spawns:["taeheo_r3","taeheo_r4","taeheo_r5","taeheo_r6","taeheo_r7"], spawnRule:{ min:18, max:30, pool:["taeheo_r3","taeheo_r4","taeheo_r5","taeheo_r6","taeheo_r7"] }, desc:"[경험치 던전 · Lv.22,001~30,000 절대자] 태허 신장 대군(최대 30체)이 쏟아지는 최종 수련경! (EXP ×6.0 · 리젠 3.2초)" },
+
+    // 서역 사막 · 포달랍궁 (초인, 5방)
+    ds_gate:   { region:"desert", name:"황사 관문",        mx:-825, my:72,   safe:false, exits:{ 동:"sc_manor", 북:"ds_canyon" }, spawns:["potala_r1","potala_r2"], spawnRule:{ min:4, max:8, pool:["potala_r1","potala_r1","potala_r2"] }, desc:"촉중 너머 끝없는 사막이 시작되는 관문. 서역 밀교 사미·수행승들이 순찰한다. (초인 초)" },
+    ds_canyon: { region:"desert", name:"열풍 협곡",        mx:-825, my:0,    safe:false, exits:{ 남:"ds_gate", 북:"ds_tower" }, spawns:["potala_r2","potala_r3","potala_r4"], spawnRule:{ min:5, max:10, pool:["potala_r2","potala_r3","potala_r4"] }, desc:"붉은 모래바람이 깎아낸 협곡. 밀교 호법과 금강승들이 길을 가로막는다. (초인 중)" },
+    ds_tower:  { region:"desert", name:"백탑 회랑",        mx:-825, my:-72,  safe:false, exits:{ 남:"ds_canyon", 북:"ds_plaza" }, spawns:["potala_r4","potala_r5"], spawnRule:{ min:6, max:12, pool:["potala_r4","potala_r4","potala_r5"] }, desc:"수십 기의 백탑이 줄지어 선 회랑. 금강승·대륜승의 범음이 울려 퍼진다. (초인 후)" },
+    ds_plaza:  { region:"desert", name:"만다라 광장",      mx:-825, my:-144, safe:false, exits:{ 남:"ds_tower", 북:"ds_palace" }, spawns:["potala_r5","potala_r6","potala_r7"], spawnRule:{ min:7, max:14, pool:["potala_r5","potala_r6","potala_r7"] }, desc:"거대한 황금 만다라가 새겨진 광장. 포달랍궁 상좌·대승정이 집결해 있다. (초인 원만)" },
+    ds_palace: { region:"desert", name:"포달랍궁 법왕전",  mx:-825, my:-216, safe:false, exits:{ 남:"ds_plaza" }, spawns:["boss_potala_king","potala_r6","potala_r7"], spawnRule:{ min:4, max:8, pool:["potala_r6","potala_r7"] }, desc:"서역 사막의 정점. [대륜법왕 파드마]가 황금 법륜 위에 좌정해 있다. (초인→무극 돌파 보스)" },
+
+    // 천산 · 마교 총단 (무극, 5방)
+    ts_road:    { region:"tianshan", name:"천산 빙설로",    mx:990, my:-1032, safe:false, exits:{ 서:"ns_summit", 북:"ts_gate" }, spawns:["tianshan_r1","tianshan_r2"], spawnRule:{ min:5, max:10, pool:["tianshan_r1","tianshan_r1","tianshan_r2"] }, desc:"북해 극빙절정 동쪽, 피와 눈이 뒤엉킨 천산 등반로다. (무극 초)" },
+    ts_gate:    { region:"tianshan", name:"혈마교문",       mx:990, my:-1104, safe:false, exits:{ 남:"ts_road", 북:"ts_hall" }, spawns:["tianshan_r2","tianshan_r3","tianshan_r4"], spawnRule:{ min:6, max:12, pool:["tianshan_r2","tianshan_r3","tianshan_r4"] }, desc:"붉은 쇠사슬과 해골 깃발이 펄럭이는 천산 마교의 산문이다. (무극 중)" },
+    ts_hall:    { region:"tianshan", name:"만마전 회랑",    mx:990, my:-1176, safe:false, exits:{ 남:"ts_gate", 북:"ts_vault" }, spawns:["tianshan_r4","tianshan_r5"], spawnRule:{ min:8, max:16, pool:["tianshan_r4","tianshan_r5"] }, desc:"피의 향이 진동하는 만마전 외랑. 천산 호법·빙마당주들이 진을 친다. (무극 후)" },
+    ts_vault:   { region:"tianshan", name:"천마 석실",      mx:990, my:-1248, safe:false, exits:{ 남:"ts_hall", 북:"ts_sanctum" }, spawns:["tianshan_r5","tianshan_r6","tianshan_r7"], spawnRule:{ min:8, max:18, pool:["tianshan_r5","tianshan_r6","tianshan_r7"] }, desc:"옛 마교 교주들의 비급과 빙정이 잠든 석실. 장로·부교주가 지킨다. (무극 원만)" },
+    ts_sanctum: { region:"tianshan", name:"마교 총단 성전", mx:990, my:-1320, safe:false, exits:{ 남:"ts_vault" }, spawns:["boss_tianshan_lord","tianshan_r6","tianshan_r7"], spawnRule:{ min:4, max:10, pool:["tianshan_r6","tianshan_r7"] }, desc:"천산 마교의 최종 성전. [천산혈마주]가 핏빛 마좌에 군림한다. (무극→절대자 돌파 보스)" },
+
+    // 태허신전 (절대자, 5방)
+    th_rift:   { region:"taeheo", name:"파계 균열",      mx:330, my:-1104, safe:false, exits:{ 남:"ab_trib", 북:"th_bridge" }, spawns:["taeheo_r1","taeheo_r2"], spawnRule:{ min:6, max:12, pool:["taeheo_r1","taeheo_r2"] }, desc:"천겁대 너머 갈라진 차원의 틈. 태허 수호령과 성진병사가 순찰한다. (절대자 초)" },
+    th_bridge: { region:"taeheo", name:"허공 징검다리",  mx:330, my:-1176, safe:false, exits:{ 남:"th_rift", 북:"th_array" }, spawns:["taeheo_r2","taeheo_r3","taeheo_r4"], spawnRule:{ min:8, max:16, pool:["taeheo_r2","taeheo_r3","taeheo_r4"] }, desc:"허공 위에 떠 있는 돌다리. 천도집법과 파계신장이 길을 끊는다. (절대자 중)" },
+    th_array:  { region:"taeheo", name:"태극성진",       mx:330, my:-1248, safe:false, exits:{ 남:"th_bridge", 북:"th_altar" }, spawns:["taeheo_r4","taeheo_r5"], spawnRule:{ min:10, max:20, pool:["taeheo_r4","taeheo_r5"] }, desc:"별빛과 음양이 교차하는 거대한 성진. 태극화신 대군이 에워싼다. (절대자 후)" },
+    th_altar:  { region:"taeheo", name:"천도 제단",      mx:330, my:-1320, safe:false, exits:{ 남:"th_array", 북:"th_apex" }, spawns:["taeheo_r5","taeheo_r6","taeheo_r7"], spawnRule:{ min:12, max:24, pool:["taeheo_r5","taeheo_r6","taeheo_r7"] }, desc:"하늘의 법칙을 새긴 고대 제단. 구천신존과 태허수문신이 도사린다. (절대자 원만)" },
+    th_apex:   { region:"taeheo", name:"태허신전 정점",  mx:330, my:-1392, safe:false, horde:{ min:14, max:26 }, exits:{ 남:"th_altar" }, spawns:["boss_taeheo_apex","taeheo_r6","taeheo_r7"], desc:"무림과 천도의 끝. [태허무극천존]이 절대자의 시험을 준비하고 있다. (최종 결전지)" }
+  });
+
+  if (MURIM.ROOMS.tw_entry) {
+    MURIM.ROOMS.tw_entry.desc = "하늘 끝까지 솟아오른 백오십 층의 시련탑 앞마당. 1~100층(자연경) · 101~150층(초인·무극·절대자) 심층에 도전하며 해금한 층(10층 단위 체크포인트)으로 이동할 수 있다. (명령: 탑 <층수>)";
+  }
+  if (MURIM.ROOMS.tw_arena) {
+    MURIM.ROOMS.tw_arena.desc = "강호 고수와 태허의 잔영이 끝없이 솟아나는 시련의 탑. 100층 정복 시 101~150층 심층이 열리며, 150층은 0.6초마다 최대 30체 무한 생성!";
+  }
+
+  // 6) 빠른 이동 목록 확장
+  const V11_DESTS = [
+    { id:"dg_exp_6",   region:"dungeon",  label:"수련비경 6층 (초인 · ×3.5)" },
+    { id:"dg_exp_7",   region:"dungeon",  label:"수련비경 7층 (무극 · ×4.5)" },
+    { id:"dg_exp_8",   region:"dungeon",  label:"수련비경 8층 (절대자 · ×6.0)" },
+    { id:"ds_gate",    region:"desert",   label:"황사 관문 (초인 초)" },
+    { id:"ds_tower",   region:"desert",   label:"백탑 회랑 (초인 후)" },
+    { id:"ds_palace",  region:"desert",   label:"포달랍궁 법왕전 (대륜법왕)" },
+    { id:"ts_road",    region:"tianshan", label:"천산 빙설로 (무극 초)" },
+    { id:"ts_hall",    region:"tianshan", label:"만마전 회랑 (무극 후)" },
+    { id:"ts_sanctum", region:"tianshan", label:"마교 총단 성전 (천산혈마주)" },
+    { id:"th_rift",    region:"taeheo",   label:"파계 균열 (절대자 초)" },
+    { id:"th_array",   region:"taeheo",   label:"태극성진 (절대자 후)" },
+    { id:"th_apex",    region:"taeheo",   label:"태허신전 정점 (태허무극천존)" }
+  ];
+  for (const d of V11_DESTS) {
+    if (!MURIM.QUICK_DESTS.some((x) => x.id === d.id)) MURIM.QUICK_DESTS.push(d);
+  }
+  const twEntryDest = MURIM.QUICK_DESTS.find((x) => x.id === "tw_entry");
+  if (twEntryDest) twEntryDest.label = "무한의 탑 입구 (1~150층 안내 · 안전)";
+  const twArenaDest = MURIM.QUICK_DESTS.find((x) => x.id === "tw_arena");
+  if (twArenaDest) twArenaDest.label = "무한의 탑 도전 (1~150층 · 150층 무한)";
+
+  // 7) 무한의 탑 101~150층 심층 확장 (1~99층 기존 수치 원형 보존)
+  const _origGetTower = MURIM.getTowerFloorConfig;
+  const _origFirstClear = MURIM.TOWER_FIRST_CLEAR;
+
+  MURIM.TOWER_CONFIG = Object.assign({}, MURIM.TOWER_CONFIG, {
+    maxFloor: 150,
+    legacyEndlessFloor: 100,
+    fastFloorStart: 135,
+    endlessFloor: 150,
+    checkpointStep: 10,
+    endlessRespawnMs: 600,
+    maxPool: 30,
+    milestones150: [50, 100, 200, 500, 1000]
+  });
+
+  const DEEP_THEMES = [
+    { min:101, max:115, realmTier:9,  label:"포달랍궁 심층",   sound:"palm",  ult:"만다라 멸겁윤",
+      mobs:["밀교 금강승","포달랍궁 대륜승","포달랍궁 상좌","황사 심마영"], boss:"밀교 호법승왕" },
+    { min:116, max:135, realmTier:10, label:"천산 마교 심층",  sound:"sword", ult:"천산 혈빙멸세",
+      mobs:["천산 빙마당주","마교 천산장로","마교 부교주","천마 검혼"],   boss:"천산 혈마대장로" },
+    { min:136, max:149, realmTier:11, label:"태허 성진 회랑",  sound:"qi",    ult:"태허 멸계신뇌",
+      mobs:["태허 파계신장","태허 태극화신","태허 구천신존","태허 수문신"], boss:"구천 겁뢰화신" },
+    { min:150, max:150, realmTier:11, label:"절대자의 옥좌",   sound:"qi",    ult:"절대 무극천벌",
+      mobs:["무극 잔영","태허 수문신","구천 신존","절대 천도화신"],       boss:"태허 절대자" }
+  ];
+
+  MURIM.getTowerFloorConfig = function (floorInput) {
+    const floor = Math.max(1, Math.min(150, Math.floor(Number(floorInput) || 1)));
+    // 1~99층은 기존 v10.2 데이터 그대로 반환
+    if (floor < 100) return _origGetTower(floor);
+    // 100층은 수치 보존 + 보스 1체 처치 시 101층 해금 가능하도록 전환
+    if (floor === 100) {
+      const base100 = _origGetTower(100);
+      base100.isEndless = false;
+      base100.isFast = true;
+      base100.goal = 1;
+      base100.respawnMs = 1400;
+      base100.poolMin = 18;
+      base100.poolMax = 24;
+      base100.dropMult = 1.0;
+      if (base100.mobDef) base100.mobDef.towerUnlockNext = true;
+      return base100;
+    }
+
+    const theme = DEEP_THEMES.find((t) => floor >= t.min && floor <= t.max) || DEEP_THEMES[DEEP_THEMES.length - 1];
+    const isEndless = floor === 150;
+    const isFast = floor >= 135;
+    const isBossFloor = (floor % 10 === 0 || floor === 115 || floor === 135);
+
+    const p = (floor - 100) / 50;
+    // 100F(862.5만) → 115F(8,559만) → 135F(18.2억) → 150F(181억 / 보스 1,304억)
+    const hpBase  = Math.round(8625000 * Math.pow(2100, p));
+    const atkBase = Math.round(224000  * Math.pow(120, p));
+    const expBase = Math.round(1080000 * Math.pow(250, p));
+    const silBase = Math.round(35200   * Math.pow(80, p));
+
+    let respawnMs, poolMin, poolMax;
+    if (isEndless) {
+      respawnMs = 600;
+      poolMin = 30;
+      poolMax = 30;
+    } else if (isFast) {
+      respawnMs = Math.max(1200, 2200 - (floor - 135) * 65);
+      poolMin = 20;
+      poolMax = 28;
+    } else if (floor >= 116) {
+      respawnMs = Math.max(2400, 3800 - (floor - 116) * 70);
+      poolMin = 14;
+      poolMax = 22;
+    } else {
+      respawnMs = Math.max(3800, 4800 - (floor - 101) * 65);
+      poolMin = 10;
+      poolMax = 18;
+    }
+
+    const tierDrops = floor <= 115
+      ? [{ item:"보리청정단", chance:0.18 }, { item:"초월각성석", chance:0.09 }, { item:"대륜금강장", chance:0.028 }, { item:"법왕가사포", chance:0.028 }, { item:"보리사리옥패", chance:0.024 }, { item:"대륜반야장비급", chance:0.03 }]
+      : floor <= 135
+        ? [{ item:"보리청정단", chance:0.20 }, { item:"초월각성석", chance:0.13 }, { item:"천산혈마도", chance:0.025 }, { item:"만마혈린갑", chance:0.025 }, { item:"혈마무애지환", chance:0.022 }, { item:"혈해무애공비급", chance:0.028 }]
+        : [{ item:"구천혼원약", chance:0.18 }, { item:"초월각성석", chance:0.18 }, { item:"태허무극검", chance:0.022 }, { item:"태허천도포", chance:0.022 }, { item:"태허혼원옥패", chance:0.02 }, { item:"절대윤회지환", chance:0.02 }];
+
+    const bossDrops = isBossFloor ? [
+      ...tierDrops.map((d) => ({ item: d.item, chance: Math.min(0.85, d.chance * 2.4) })),
+      { item: floor >= 136 ? "태허절대단" : floor >= 116 ? "천산혈정단" : "법왕사리단", chance: 0.45 }
+    ] : [];
+
+    const bossTelegraphs = isBossFloor ? [
+      { id:`tw_tg1_${floor}`, name:theme.ult, everyTurns:3, text:`[${theme.boss}]의 절대 기운이 전층을 뒤흔든다!`,
+        dmgMult: isEndless ? 3.3 : 2.9, taintGain: floor >= 136 ? 20 : 12,
+        breakReq: 220 + Math.round((floor - 100) * 5.2), canBreak:true, weakNote:"신법 간파 또는 강공 파쇄로 틈을 열어라!" },
+      { id:`tw_tg2_${floor}`, name:"심층 천압", belowHp:0.45, everyTurns:4, text:"층 전체의 성압이 폭발 직전으로 응축된다!",
+        dmgMult: isEndless ? 3.5 : 2.8, gaugeLoss: isEndless ? 75 : 45, canBreak:false, weakNote:"파쇄 불가! 신법으로 흘려내라!" }
+    ] : [];
+
+    return {
+      floor,
+      themeLabel: theme.label,
+      tier: 8,
+      realmTier: theme.realmTier,
+      isBossFloor,
+      isFast,
+      isEndless,
+      goal: isEndless ? 0 : (isBossFloor ? 1 : MURIM.TOWER_CONFIG.regularGoal),
+      respawnMs,
+      poolMin,
+      poolMax,
+      dropMult: isEndless ? MURIM.TOWER_CONFIG.endlessDropMult : 1.0,
+      mobId: `tw_mob_${floor}`,
+      bossId: `tw_boss_${floor}`,
+      mobDef: {
+        name: `${theme.mobs[floor % theme.mobs.length]} (${floor}층)`,
+        tier: 8,
+        realmTier: theme.realmTier,
+        hp: hpBase,
+        atk: atkBase,
+        exp: expBase,
+        silver: silBase,
+        isBoss: false,
+        isTowerMob: true,
+        towerFloor: floor,
+        _v10Direct: true,
+        _v93Scaled: true,
+        aggressive: true,
+        sound: theme.sound,
+        ultName: theme.ult,
+        ultChance: 0.24,
+        drops: tierDrops
+      },
+      bossDef: isBossFloor ? {
+        name: `[수문장] ${theme.boss} (${floor}층)`,
+        tier: 8,
+        realmTier: theme.realmTier,
+        hp: Math.round(hpBase * (isEndless ? 7.2 : 6.0)),
+        atk: Math.round(atkBase * 1.65),
+        exp: Math.round(expBase * 6.5),
+        silver: Math.round(silBase * 7.0),
+        isBoss: true,
+        isTowerMob: true,
+        isTowerBoss: true,
+        towerFloor: floor,
+        _v10Direct: true,
+        _v93Scaled: true,
+        aggressive: true,
+        sound: theme.sound,
+        ultName: theme.ult,
+        ultChance: 0.0,
+        taintPerTurn: floor >= 136 ? 7 : 5,
+        drops: bossDrops,
+        telegraphs: bossTelegraphs
+      } : null
+    };
+  };
+
+  MURIM.TOWER_FIRST_CLEAR = function (floor) {
+    const f = Math.max(1, Math.min(150, Math.floor(Number(floor) || 1)));
+    if (f <= 100) return _origFirstClear(f);
+    const isBoss = (f % 10 === 0 || f === 115 || f === 135);
+    const exp = Math.round(120 * Math.pow(1.135, 100) * Math.pow(1.082, f - 100) * (isBoss ? 2.5 : 1.0));
+    const silver = Math.round(120 * Math.pow(1.075, 100) * Math.pow(1.062, f - 100) * (isBoss ? 2.5 : 1.0));
+    const items = [
+      { name:"정련석", qty: (isBoss ? 30 : 12) + Math.floor((f - 100) / 5) * 2 }
+    ];
+    if (isBoss || f % 5 === 0) items.push({ name:"무학심득", qty: (isBoss ? 40 : 14) + Math.floor((f - 100) / 10) * 8 });
+    if (isBoss) items.push({ name:"초월각성석", qty: 3 + Math.floor((f - 100) / 10) });
+    if (f === 110) items.push({ name:"보리청정단", qty:3 }, { name:"대륜금강장", qty:1 });
+    if (f === 115) items.push({ name:"법왕사리단", qty:1 }, { name:"법왕가사포", qty:1 });
+    if (f === 120) items.push({ name:"대륜반야장비급", qty:1 }, { name:"밀교대일진기비급", qty:1 });
+    if (f === 130) items.push({ name:"천산혈마도", qty:1 }, { name:"천산혈정단", qty:1 });
+    if (f === 135) items.push({ name:"만마혈린갑", qty:1 }, { name:"혈해무애공비급", qty:1 });
+    if (f === 140) items.push({ name:"구천혼원약", qty:4 }, { name:"구천신관", qty:1 });
+    if (f === 145) items.push({ name:"태허절대단", qty:1 }, { name:"무극파천호완", qty:1 });
+    if (f === 150) items.push({ name:"태허무극검", qty:1 }, { name:"태허천도포", qty:1 }, { name:"태허혼원옥패", qty:1 }, { name:"절대윤회지환", qty:1 });
+    return { exp, silver, items };
+  };
+
+  // 8) 강호안내서(GUIDE) 갱신
+  if (MURIM.GUIDE) {
+    MURIM.GUIDE.skills.push(
+      { name:"대륜반야장",   side:"정파·서역", grade:"절기 권법 · 1~12성", desc:"포달랍궁 법왕 절기. 광역 파쇄 특화(최대 30체)." },
+      { name:"밀교대일진기", side:"정파·서역", grade:"절기 기공 · 1~12성", desc:"호신강기와 탁기 정화를 동시에 수행하는 밀교 진기." },
+      { name:"금강불괴보",   side:"공용·서역", grade:"절기 신법 · 1~12성", desc:"회피·간파·반격 특화 서역 신법." },
+      { name:"빙혈천산도",   side:"사파·천산", grade:"절기 검도 · 1~12성", desc:"내상·기폭 특화 천산 마교 도법(최대 30체)." },
+      { name:"만마귀종신법", side:"사파·천산", grade:"신공 신법 · 1~12성", desc:"최상위 회피 45%·간파·기폭 연계 마신보." },
+      { name:"혈해무애공",   side:"사파·천산", grade:"신공 흡혈 · 1~12성", desc:"흡성대법 상위 다수전 흡혈 신공(최대 30체)." }
+    );
+    MURIM.GUIDE.commands.unshift(
+      { name:"초월 각성 (초월 I~III)", usage:"초월 <무공명> (무공 탭 [초월] 버튼)", desc:"12성 대성 무공에 무학심득·초월각성석·은량을 투자해 위력을 최대 ×2.10으로 각성시킵니다." }
+    );
+    MURIM.GUIDE.events.unshift({
+      name:"v11.0 초인·무극·절대자 확장 (Lv.30,000 · 94방 · 무한의 탑 150층)",
+      meta:"포달랍궁 · 천산 마교 · 태허신전 · 수련비경 6~8층 · 무공 30종 · 초월 각성",
+      desc:"자연경 위에 초인(10001~15000)·무극(15001~22000)·절대자(22001~30000) 경지를 추가하고, 서역 사막·포달랍궁, 천산·마교 총단, 태허신전 3대 권역(15방)과 수련비경 6~8층, R9~R11 전용 8슬롯 세트 3종, 신규 무공 6종(총 30종), 초월 I~III 각성, 무한의 탑 101~150층(150층 0.6초 30체 무한 생성)을 확장했습니다."
+    });
+  }
+})();

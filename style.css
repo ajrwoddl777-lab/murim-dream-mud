@@ -680,3 +680,25 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
     font-size: 12px;
   }
 }
+/* =====================================================================
+ * v11.0 모바일/태블릿 줄바꿈 · 150층 체크포인트 · 초월 각성 스타일 보강
+ * ===================================================================== */
+.s-card-head {
+  flex-wrap: wrap;
+}
+.s-card-head > b {
+  min-width: 0;
+  word-break: keep-all;
+}
+.tower-panel .btn-mini[data-twcp] {
+  min-width: 48px;
+}
+.header-meta {
+  flex-wrap: wrap;
+}
+@media (max-width: 899px) {
+  .s-card-btns .btn-mini,
+  .s-card-actions .btn-mini {
+    min-height: 36px;
+  }
+}
