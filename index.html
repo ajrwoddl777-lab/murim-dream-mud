@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v11.0 - 초인·무극·절대자·94방·무한의 탑 150층·초월 각성</title>
-  <link rel="stylesheet" href="./style.css?v=11.0" />
+  <title>무림의 꿈 v11.1 - EXP 완화·만렙 ×5.0 각성·극의 정진·비급개방 선택</title>
+  <link rel="stylesheet" href="./style.css?v=11.1" />
 </head>
 <body>
 <div class="app">
@@ -18,7 +18,7 @@
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
       <span id="hdr-qg" class="badge-qg" style="display:none">초상비</span>
       <span id="hdr-hunt" class="badge-hunt" style="display:none">자동사냥</span>
-      <span class="badge-ver">v11.0</span>
+      <span class="badge-ver">v11.1</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -132,7 +132,7 @@
         </div>
 
         <form class="input-bar" id="cmd-form">
-          <input id="cmd-input" type="text" autocomplete="off" placeholder="일괄착용, 탑 [1~150], 자동등반, 초월 독고구검, 돌파, 이동 포달랍궁 법왕전" />
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="일괄착용, 탑 [1~150], 정진, 초월 독고구검, 비급개방, 이동 포달랍궁 법왕전" />
           <button type="submit">전송</button>
         </form>
       </section>
@@ -205,9 +205,29 @@
   </div>
 </div>
 
-<script src="./data_items.js?v=11.0"></script>
-<script src="./data_world.js?v=11.0"></script>
-<script src="./data_quests.js?v=11.0"></script>
-<script src="./engine.js?v=11.0"></script>
+<!-- 비급개방 구간 선택 모달 (자연경~절대자 만렙) -->
+<div id="unlock-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="비급 개방 구간 선택">
+  <div class="map-modal-card unlock-modal-card">
+    <div class="map-modal-head">
+      <b>🔓 비급 개방 구간 선택 (자연경 이후 테스트·체험)</b>
+      <div class="map-modal-controls">
+        <button id="btn-unlock-close" type="button">닫기</button>
+      </div>
+    </div>
+    <div class="unlock-modal-body">
+      <div class="unlock-warn">원하는 경지를 선택하면 즉시 전환됩니다. 본 캐릭 보존이 필요하면 먼저 <b>JSON저장</b>을 눌러 백업하세요.</div>
+      <div class="unlock-opts">
+        <label><input type="checkbox" id="opt-unlock-equip" checked /> 구간 8슬롯 장비 자동 착용</label>
+        <label><input type="checkbox" id="opt-unlock-reset-apex" /> 만렙 정진 단계 0으로 초기화</label>
+      </div>
+      <div id="unlock-preset-grid" class="unlock-grid"></div>
+    </div>
+  </div>
+</div>
+
+<script src="./data_items.js?v=11.1"></script>
+<script src="./data_world.js?v=11.1"></script>
+<script src="./data_quests.js?v=11.1"></script>
+<script src="./engine.js?v=11.1"></script>
 </body>
 </html>

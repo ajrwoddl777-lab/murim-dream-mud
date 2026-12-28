@@ -702,3 +702,136 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
     min-height: 36px;
   }
 }
+/* =====================================================================
+ * v11.1 만렙 각성(×5.0) · 극의 정진 바 · 비급개방 선택 모달
+ * ===================================================================== */
+.badge-lvl.is-maxlv {
+  background: linear-gradient(90deg, #422006, #713f12);
+  color: #fef08a;
+  border-color: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
+}
+.exp-fill.apex-fill {
+  background: linear-gradient(90deg, #f59e0b, #fde047, #f59e0b);
+}
+.maxlv-mult {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 10px;
+  border-radius: 3px;
+  background: rgba(250, 204, 21, 0.2);
+  color: #fef08a;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  font-weight: 700;
+}
+.bar-val {
+  width: 102px;
+}
+
+.unlock-modal-card {
+  width: min(680px, 94vw);
+  max-height: 86dvh;
+}
+.unlock-modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #0b0f14;
+}
+.unlock-warn {
+  font-size: 11.5px;
+  color: #fde68a;
+  background: rgba(234, 179, 8, 0.10);
+  border: 1px solid rgba(234, 179, 8, 0.38);
+  border-radius: 6px;
+  padding: 7px 10px;
+  line-height: 1.45;
+}
+.unlock-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.unlock-opts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.unlock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.unlock-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  padding: 10px 11px;
+  min-height: 82px;
+  background: #121923;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.unlock-card:hover {
+  border-color: #fbbf24;
+  background: #1c1910;
+}
+.unlock-card.is-max {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, #1f1708, #2d1f06);
+}
+.unlock-card-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #f8fafc;
+}
+.unlock-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #0f293c;
+  color: #7dd3fc;
+  border: 1px solid #0284c7;
+  white-space: nowrap;
+}
+.unlock-badge.is-hi {
+  background: #2b133d;
+  color: #e9d5ff;
+  border-color: #a855f7;
+}
+.unlock-badge.is-max {
+  background: #422006;
+  color: #fef08a;
+  border-color: #facc15;
+}
+.unlock-card-sub {
+  font-size: 11px;
+  color: #fbbf24;
+  font-weight: 700;
+}
+.unlock-card-desc {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+@media (max-width: 640px) {
+  .unlock-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .unlock-card {
+    min-height: 70px;
+  }
+}

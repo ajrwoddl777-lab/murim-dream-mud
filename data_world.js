@@ -1523,3 +1523,92 @@ MURIM.GUIDE = {
     });
   }
 })();
+// ============================================================================
+// v11.1 밸런스·만렙 각성 패치 (A·B·A):
+//  - EXP 곡선 완화: R0~R2 ×2.5, R3~R8 ×6.0, R9~R10 ×3.5, R11 ×5.0
+//    (R9 포달랍궁 EXP ×2.5, R10 천산 EXP ×1.5 보정으로 경지 간 단조 증가)
+//  - 수련비경 배율 정상화: 2.5~6.0× → 1.5~2.5×
+//  - 만렙(Lv.30,000) 보상(B안 ×5.0배) + 극의 정진 20단계(A안 +5%/단) 설정 내장
+// ============================================================================
+(function () {
+  MURIM.APP_VERSION = "v11.1";
+
+  // 1) 경지별 필요 경험치 곡선 완화 (Option A)
+  const CURVE_MULT = {
+    0: 2.5, 1: 2.5, 2: 2.5,
+    3: 6.0, 4: 6.0, 5: 6.0, 6: 6.0, 7: 6.0, 8: 6.0,
+    9: 3.5, 10: 3.5, 11: 5.0
+  };
+  for (const r of MURIM.REALMS) {
+    if (CURVE_MULT[r.id]) {
+      r.tierBaseExp = Math.round(r.tierBaseExp * CURVE_MULT[r.id]);
+    }
+  }
+
+  // 2) R9/R10 몬스터 EXP 단조 보정 (기존 R7 마교/빙궁보다 낮았던 R9 역전 현상 수정)
+  for (const [id, m] of Object.entries(MURIM.MONSTERS)) {
+    if (id.startsWith("potala_") || id === "boss_potala_king") {
+      m.exp = Math.round(m.exp * 2.5);
+    } else if (id.startsWith("tianshan_") || id === "boss_tianshan_lord") {
+      m.exp = Math.round(m.exp * 1.5);
+    }
+  }
+
+  // 3) 수련비경 배율 조정 (2.5~6.0x → 1.5~2.5x) & 방/빠른이동 설명 동기화
+  const DG_PATCH = {
+    dg_exp_1: { mult: 1.5, desc: "[경험치 던전 · Lv.1~99] 저잣거리 건달 무리가 끝없이 몰려오는 초급 수련장. (EXP ×1.5 · 리젠 5초)", label: "수련비경 1층 (Lv.1~99 · ×1.5)" },
+    dg_exp_2: { mult: 1.5, desc: "[경험치 던전 · Lv.100~699] 흑풍채 졸개~총관이 출현하는 중급 수련장. (EXP ×1.5 · 리젠 5초)", label: "수련비경 2층 (Lv.100~699 · ×1.5)" },
+    dg_exp_3: { mult: 1.5, desc: "[경험치 던전 · Lv.700~1999] 독사단 살수·집사~당주·장로·단주가 밀집한 상급 수련장. (EXP ×1.5 · 리젠 5초)", label: "수련비경 3층 (Lv.700~1999 · ×1.5)" },
+    dg_exp_4: { mult: 1.5, desc: "[경험치 던전 · Lv.2000~9999] 종남파 일대제자·검각고수~장로·장문인이 포진한 현경~생사경 수련장. (EXP ×1.5 · 리젠 5초)", label: "수련비경 4층 (Lv.2000~9999 · ×1.5)" },
+    dg_exp_5: { mult: 1.8, desc: "[경험치 던전 · Lv.8501~10000 자연경] 마교 혈마무사~혈마장로 대군이 쏟아지는 자연경 비경. (EXP ×1.8 · 리젠 5초)", label: "수련비경 5층 (자연경 · ×1.8)" },
+    dg_exp_6: { mult: 2.0, desc: "[경험치 던전 · Lv.10,001~15,000 초인] 서역 밀교 무승 대군이 몰려드는 초인 수련굴. (EXP ×2.0 · 리젠 4.5초)", label: "수련비경 6층 (초인 · ×2.0)" },
+    dg_exp_7: { mult: 2.2, desc: "[경험치 던전 · Lv.15,001~22,000 무극] 천산 빙혈 마교 대군이 몰아치는 무극 수련진. (EXP ×2.2 · 리젠 4초)", label: "수련비경 7층 (무극 · ×2.2)" },
+    dg_exp_8: { mult: 2.5, desc: "[경험치 던전 · Lv.22,001~30,000 절대자] 태허 신장 대군(최대 30체)이 쏟아지는 최종 수련경. (EXP ×2.5 · 리젠 3.2초)", label: "수련비경 8층 (절대자 · ×2.5)" }
+  };
+  for (const [rid, patch] of Object.entries(DG_PATCH)) {
+    if (MURIM.ROOMS[rid]) {
+      MURIM.ROOMS[rid].expMult = patch.mult;
+      MURIM.ROOMS[rid].desc = patch.desc;
+    }
+    const qd = MURIM.QUICK_DESTS.find((d) => d.id === rid);
+    if (qd) qd.label = patch.label;
+  }
+
+  // 4) 만렙(Lv.30,000) 보상(B안 ×5.0) & 극의 정진(A안 20단계 +5%/단) 설정
+  MURIM.MAX_LV_REWARD_CONFIG = {
+    reqLevel: 30000,
+    dmgMult: 5.0,
+    dmgTakenMult: 0.85,
+    jucheonAdd: 0.25,
+    title: "만고절대자",
+    firstSilver: 5000000,
+    firstItems: [
+      { name: "초월각성석", qty: 100 },
+      { name: "무학심득",   qty: 500 },
+      { name: "정련석",     qty: 500 },
+      { name: "태허절대단", qty: 5 }
+    ],
+    apex: {
+      maxRank: 20,
+      perRankDmgPct: 0.05,
+      baseExp: 100000000000,
+      stepExp: 25000000000,
+      overflowExp: 250000000000,
+      rankRewards: { stones: 20, shards: 15, awaken: 3 },
+      overflowRewards: { stones: 30, shards: 20, awaken: 5 }
+    }
+  };
+
+  // 5) 강호안내서(GUIDE) 갱신
+  if (MURIM.GUIDE) {
+    MURIM.GUIDE.commands.unshift(
+      { name: "비급개방 구간 선택 창", usage: "/비급 개방 | 버튼 클릭", desc: "자연경 입문~원만·초인·무극·절대자·만렙(Lv.30,000) 6개 구간 중 원하는 단계를 선택해 즉시 테스트/플레이할 수 있습니다." },
+      { name: "만렙 각성 & 극의 정진", usage: "정진 | 만렙", desc: "Lv.30,000 도달 시 최종 피해 ×5.0·받는 피해 -15%·주천 +25% 각성이 개방되며, 초과 경험치는 극의 정진(최대 20단·피해 추가 +100%) 및 재료 환원으로 누적됩니다." }
+    );
+    MURIM.GUIDE.events.unshift({
+      name: "v11.1 레벨 속도 완화 · 만렙(Lv.30,000) ×5.0 각성 · 극의 정진 · 비급개방 선택 창",
+      meta: "EXP 곡선 A안 · 만렙 피해 ×5.0(B안) · 극의 정진 20단(A안) · 6구간 선택 모달",
+      desc: "경지별 EXP 곡선 완화(2.5~6×), 수련비경 배율 정상화(1.5~2.5×), 살기 EXP 완화(+3%/스택), 동시 렙업 20캡, 저계급 감쇠를 적용했습니다. Lv.30,000 달성 시 최종 피해 ×5.0배·받피 -15%·주천 +25%·기념 보상과 극의 정진 20단계가 활성화되며, 비급개방 시 자연경 이후 6개 구간을 선택하는 창이 열립니다."
+    });
+  }
+})();
