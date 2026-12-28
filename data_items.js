@@ -880,3 +880,25 @@ for (const [id, cat] of Object.entries(MURIM.SKILL_CAT_MAP)) {
     if (!MURIM.SHOP_LIST.includes(shopAdd)) MURIM.SHOP_LIST.push(shopAdd);
   }
 })();
+// ============================================================================
+// v11.2 확장 패치: 천외천(윤회 1차+) 전용 신기 세트 & 최상급 회복약
+// ============================================================================
+(function () {
+  if (!MURIM.AUTO_SALVAGE_PROTECT_SETS.includes("cheonwoe")) {
+    MURIM.AUTO_SALVAGE_PROTECT_SETS.push("cheonwoe");
+  }
+  Object.assign(MURIM.ITEM_SETS, {
+    cheonwoe: {
+      name: "천외태상",
+      b2: { atkPct: 0.25, defPct: 0.25, jucheonMult: 0.25 },
+      b4: { transcendDmg: 0.35, detonatePct: 0.40, reflectResist: 0.40, dropBonus: 0.25 }
+    }
+  });
+  Object.assign(MURIM.ITEMS, {
+    태상혼원약:   { type:"medicine", price:50000, hp:0, hpPct:0.90, mp:0, mpPct:0.90, cleanseTaint:150, desc:"천외천·윤회용 극상 영약 (기혈·내공 90%, 탁기 -150)" },
+    혼원태상검:   { type:"equip", slot:"weapon",  grade:"legend", reqRealm:11, price:0, atk:42000, def:4800,  maxHp:120000, maxMp:60000,  breakPower:220, detonatePct:0.55, transcendDmg:0.30, setId:"cheonwoe", desc:"기폭 +55%, 파쇄 +220, 초월 +30%", lore:"천외천의 혼원 기운을 두른 검. 윤회의 경계를 가른다." },
+    천외태상포:   { type:"equip", slot:"armor",   grade:"legend", reqRealm:11, price:0, atk:6800,  def:18500, maxHp:340000, maxMp:120000, taintResist:0.50, reflectResist:0.45, setId:"cheonwoe", desc:"탁기 -50%, 반사 경감 +45%", lore:"별빛과 음양이 직조된 태상 신궁의 법포." },
+    성해옥패:     { type:"equip", slot:"pendant", grade:"legend", reqRealm:11, price:0, atk:9600,  def:7200,  maxHp:180000, maxMp:140000, expBonus:0.50, transcendDmg:0.25, jucheonMult:0.30, setId:"cheonwoe", desc:"EXP +50%, 초월 +25%, 주천 +30%", lore:"혼원 성해 중심에서 건져 올린 투명한 영옥." },
+    윤회태상지환: { type:"equip", slot:"ring",    grade:"legend", reqRealm:11, price:0, atk:13000, def:5800,  maxHp:125000, maxMp:78000,  dropBonus:0.50, detonatePct:0.42, critDmg:0.30, setId:"cheonwoe", desc:"드랍 +50%, 기폭 +42%, 치명 +30%", lore:"끝없이 도는 윤회의 이치가 새겨진 태상 지환." }
+  });
+})();

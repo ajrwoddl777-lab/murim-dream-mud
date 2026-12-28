@@ -1612,3 +1612,238 @@ MURIM.GUIDE = {
     });
   }
 })();
+// ============================================================================
+// v11.2 윤회(World Tier) · 천외천 4방(94→98방) · 무한의 탑 151층~∞ 패치
+//  - B안(1A·2A·3A): 현재 94방 차원 배율 전환 + 천외천 4방 + 탑 151층+ 절차적 무한 확장
+//  - JS 안전 정수 보호: 차원 0~5차 완만 곡선 → 6차+ 선형 증가, 최대 99차 클램프
+// ============================================================================
+(function () {
+  MURIM.APP_VERSION = "v11.2";
+  MURIM.SCHEMA_VERSION = 12;
+
+  const WT_HP_CURVE  = [1.0, 2.8, 6.0, 11.0, 18.0, 28.0];
+  const WT_ATK_CURVE = [1.0, 1.55, 2.2, 3.0, 3.9, 5.0];
+  const WT_NAMES     = ["현계", "선계", "천외", "혼원", "태상", "무한"];
+  MURIM.WORLD_TIER_CONFIG = {
+    maxTierCap: 99,
+    hpMult: (t) => {
+      const n = Math.max(0, Math.min(99, Math.floor(Number(t) || 0)));
+      return n < WT_HP_CURVE.length ? WT_HP_CURVE[n] : +(28.0 + (n - 5) * 12.0).toFixed(2);
+    },
+    atkMult: (t) => {
+      const n = Math.max(0, Math.min(99, Math.floor(Number(t) || 0)));
+      return n < WT_ATK_CURVE.length ? WT_ATK_CURVE[n] : +(5.0 + (n - 5) * 1.1).toFixed(2);
+    },
+    expMult: (t) => {
+      const n = Math.max(0, Math.min(99, Math.floor(Number(t) || 0)));
+      return +(1.0 + n * 0.45).toFixed(2);
+    },
+    silverMult: (t) => {
+      const n = Math.max(0, Math.min(99, Math.floor(Number(t) || 0)));
+      return +(1.0 + n * 0.35).toFixed(2);
+    },
+    dropBoost: (t) => {
+      const n = Math.max(0, Math.min(99, Math.floor(Number(t) || 0)));
+      return +(1.0 + Math.min(2.0, n * 0.12)).toFixed(2);
+    },
+    tierName: (t) => {
+      const n = Math.max(0, Math.floor(Number(t) || 0));
+      return n < WT_NAMES.length - 1 ? `${WT_NAMES[n]}(${n}차)` : `무한(${n}차)`;
+    }
+  };
+
+  MURIM.REBIRTH_CONFIG = {
+    reqLevel: 30000,
+    basePoints: 10,
+    perks: [
+      { id:"atk",  name:"무극 화력", desc:"최종 피해 +15%/Lv",                        maxLv:50, valPerLv:0.15, cost:(lv)=> 2 + Math.floor(lv / 2) },
+      { id:"def",  name:"금강 불멸", desc:"최대 기혈 +10% · 받피 -1%/Lv (최대 -40%)", maxLv:40, valPerLv:0.10, cost:(lv)=> 2 + Math.floor(lv / 2) },
+      { id:"exp",  name:"개안(悟性)", desc:"전 구간 EXP 획득 +25%/Lv",                 maxLv:40, valPerLv:0.25, cost:(lv)=> 2 + Math.floor(lv / 2) },
+      { id:"luck", name:"기연(福緣)", desc:"드랍·환원 재료 획득 +15%/Lv",              maxLv:40, valPerLv:0.15, cost:(lv)=> 2 + Math.floor(lv / 2) }
+    ]
+  };
+
+  Object.assign(MURIM.REGIONS, {
+    cheonwoe: { name:"천외천", color:"#f43f5e", labelX:165, labelY:-1536 }
+  });
+  Object.assign(MURIM.REGION_ENV, {
+    cheonwoe: { qiType:"혼원 윤회기", taintRate:5 }
+  });
+  Object.assign(MURIM.REGION_SPAWN_RULES, {
+    cheonwoe: { min:8, max:16, pool:["cw_r1","cw_r2","cw_r3","cw_r4"] }
+  });
+
+  const CW_TITLES = ["천외 수호병","천외 성해무사","혼원 집법신장","태상 금위사","혼원 성군","태상 대제","천외 도주"];
+  const CW_DROPS = [
+    { item:"태상혼원약", chance:0.22 }, { item:"초월각성석", chance:0.22 },
+    { item:"혼원태상검", chance:0.02 }, { item:"천외태상포", chance:0.02 },
+    { item:"성해옥패",   chance:0.02 }, { item:"윤회태상지환", chance:0.02 }
+  ];
+  MURIM.MOB_RANKS.forEach((rk, idx) => {
+    MURIM.MONSTERS[`cw_${rk.key}`] = {
+      name: CW_TITLES[idx],
+      tier: 8,
+      realmTier: 11,
+      hp: Math.round(500000000 * rk.hpM),
+      atk: Math.round(16000000 * Math.min(2.1, 0.85 + idx * 0.21)),
+      exp: Math.round(45000000 * rk.expM),
+      silver: Math.round(3500000 * rk.silM),
+      isBoss: false,
+      aggressive: true,
+      _v10Direct: true,
+      _v93Scaled: true,
+      sound: idx >= 4 ? "qi" : "sword",
+      ultName: "혼원 파천격",
+      ultChance: 0.25,
+      drops: CW_DROPS
+    };
+  });
+
+  MURIM.MONSTERS.boss_cheonwoe_lord = {
+    name:"태상혼원제존", tier:8, realmTier:11, hp:200000000000, atk:38000000,
+    exp:5000000000, silver:60000000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
+    aggressive:true, sound:"qi", ultName:"윤회 멸세진", ultChance:0.0, taintPerTurn:10,
+    shieldTriggers:[0.70, 0.40, 0.15], shieldRatio:0.12,
+    drops:[
+      { item:"태상혼원약", chance:1.0 }, { item:"태허절대단", chance:0.65 }, { item:"초월각성석", chance:1.0 },
+      { item:"혼원태상검", chance:0.22 }, { item:"천외태상포", chance:0.22 },
+      { item:"성해옥패",   chance:0.20 }, { item:"윤회태상지환", chance:0.20 }
+    ],
+    telegraphs:[
+      { id:"cw_seal", name:"윤회 개벽검", everyTurns:3, text:"천외의 옥좌 뒤에서 수백 개의 차원 고리가 맞물리며 내려꽂힌다!",
+        dmgMult:3.2, taintGain:20, breakReq:520, canBreak:true, stopReflectTurns:2, weakNote:"고리의 교차점을 강공으로 파쇄하라!" },
+      { id:"cw_void", name:"혼원 성해 붕괴", hpTriggers:[0.70, 0.35], text:"별의 바다 전체가 소용돌이치며 숨통과 진기를 함께 앗아간다!",
+        dmgMult:2.3, gaugeLoss:100, taintGain:30, canBreak:false, weakNote:"파쇄 불가! 신법으로 흘려내라!" },
+      { id:"cw_verdict", name:"태상 절대 판결", belowHp:0.35, everyTurns:4, text:"“윤회의 끝을 넘어 설 자격이 있는가.” 모든 빛이 한 점으로 모인다!",
+        dmgMult:3.6, sealTurns:1, breakReq:580, canBreak:true, stunOnBreak:true, defDrop:0.12, weakNote:"정중앙의 광점을 부수면 결정적 허점이 열린다!" }
+    ]
+  };
+
+  MURIM.BOSS_PITY_DROPS.boss_cheonwoe_lord = {
+    limit: 3, items: ["혼원태상검", "천외태상포", "성해옥패", "윤회태상지환"]
+  };
+
+  if (MURIM.ROOMS.th_apex) {
+    MURIM.ROOMS.th_apex.exits["북"] = "cw_gate";
+  }
+
+  Object.assign(MURIM.ROOMS, {
+    cw_gate:   { region:"cheonwoe", name:"천외천 관문", mx:330, my:-1464, safe:false, reqRebirth:1, exits:{ 남:"th_apex", 북:"cw_sea" },   spawns:["cw_r1","cw_r2"], spawnRule:{ min:6, max:12, pool:["cw_r1","cw_r2"] }, desc:"[윤회 1차+ 해금] 태허신전 너머 차원의 틈을 지나 닿은 천외천 입구다. 현재 차원(World Tier) 배율이 그대로 적용된다." },
+    cw_sea:    { region:"cheonwoe", name:"혼원 성해",   mx:330, my:-1536, safe:false, reqRebirth:1, exits:{ 남:"cw_gate", 북:"cw_hall" },  spawns:["cw_r2","cw_r3","cw_r4"], spawnRule:{ min:8, max:16, pool:["cw_r2","cw_r3","cw_r4"] }, desc:"[윤회 1차+] 흩어진 별빛과 혼원의 기류가 교차하는 성해다. 중급~상급 천외 신장들이 몰려든다." },
+    cw_hall:   { region:"cheonwoe", name:"태상 신궁",   mx:330, my:-1608, safe:false, reqRebirth:1, exits:{ 남:"cw_sea",  북:"cw_throne" }, spawns:["cw_r5","cw_r6","cw_r7"], spawnRule:{ min:10, max:18, pool:["cw_r5","cw_r6","cw_r7"] }, desc:"[윤회 1차+] 윤회의 기록이 새겨진 태상 신궁 본전. 천외 도주와 태상 대제가 길을 막는다." },
+    cw_throne: { region:"cheonwoe", name:"천외 옥좌",   mx:330, my:-1680, safe:false, reqRebirth:1, horde:{ min:10, max:18 }, exits:{ 남:"cw_hall" }, spawns:["boss_cheonwoe_lord","cw_r6","cw_r7"], desc:"[윤회 최종 결전지] 천외태상 세트와 대량의 초월각성석을 품은 [태상혼원제존]이 옥좌에 좌정해 있다." }
+  });
+
+  const CW_DESTS = [
+    { id:"cw_gate",   region:"cheonwoe", label:"천외천 관문 (윤회 1차+)" },
+    { id:"cw_hall",   region:"cheonwoe", label:"태상 신궁 (윤회 정예)" },
+    { id:"cw_throne", region:"cheonwoe", label:"천외 옥좌 (태상혼원제존)" }
+  ];
+  for (const d of CW_DESTS) {
+    if (!MURIM.QUICK_DESTS.some((x) => x.id === d.id)) MURIM.QUICK_DESTS.push(d);
+  }
+
+  const _origGetTowerV11 = MURIM.getTowerFloorConfig;
+  const _origFirstClearV11 = MURIM.TOWER_FIRST_CLEAR;
+
+  MURIM.TOWER_CONFIG = Object.assign({}, MURIM.TOWER_CONFIG, {
+    maxFloor: 150,
+    infiniteCap: 9999,
+    endlessFloor: 150,
+    rebirthUnlock151: 1,
+    checkpointStep: 10
+  });
+
+  const INF_MOBS = ["천외 잔영","혼원 신장","윤회 화신","태상 수호령"];
+  MURIM.getTowerFloorConfig = function (floorInput) {
+    const floor = Math.max(1, Math.min(9999, Math.floor(Number(floorInput) || 1)));
+    if (floor <= 150) return _origGetTowerV11(floor);
+
+    const df = floor - 150;
+    const isBossFloor = (floor % 10 === 0);
+    const hpBase  = Math.round(18112500000 * (1 + df * 0.14 + (df / 100) * 1.2));
+    const atkBase = Math.round(26880000 * (1 + df * 0.045));
+    const expBase = Math.round(270000000 * (1 + df * 0.08));
+    const silBase = Math.round(2816000 * (1 + df * 0.06));
+    const respawnMs = Math.max(900, 2000 - Math.min(1100, df * 10));
+
+    const tierDrops = [
+      { item:"태상혼원약", chance:0.20 },
+      { item:"초월각성석", chance:0.22 },
+      { item:"혼원태상검", chance:0.02 },
+      { item:"천외태상포", chance:0.02 },
+      { item:"성해옥패",   chance:0.018 },
+      { item:"윤회태상지환", chance:0.018 }
+    ];
+    const bossDrops = isBossFloor ? [
+      ...tierDrops.map((d) => ({ item:d.item, chance:Math.min(0.85, d.chance * 2.5) })),
+      { item:"태허절대단", chance:0.55 }
+    ] : [];
+
+    const bossTelegraphs = isBossFloor ? [
+      { id:`tw_inf1_${floor}`, name:"혼원 파계뇌", everyTurns:3, text:`[천외 수문장]의 기운이 ${floor}층을 찢어 놓을 듯 몰아친다!`,
+        dmgMult:3.2, taintGain:18, breakReq:500 + Math.min(400, df * 2), canBreak:true, weakNote:"신법 간파 또는 강공 파쇄!" },
+      { id:`tw_inf2_${floor}`, name:"무한 심연압", belowHp:0.45, everyTurns:4, text:"층 전체의 혼원 성압이 한꺼번에 터져 나온다!",
+        dmgMult:3.5, gaugeLoss:80, canBreak:false, weakNote:"파쇄 불가! 신법으로 흘려내라!" }
+    ] : [];
+
+    return {
+      floor,
+      themeLabel: `천외 심연 ${floor}층`,
+      tier: 8,
+      realmTier: 11,
+      isBossFloor,
+      isFast: true,
+      isEndless: false,
+      isInfiniteFloor: true,
+      goal: isBossFloor ? 1 : 10,
+      respawnMs,
+      poolMin: 20,
+      poolMax: 28,
+      dropMult: 1.0,
+      mobId: `tw_mob_${floor}`,
+      bossId: `tw_boss_${floor}`,
+      mobDef: {
+        name: `${INF_MOBS[floor % INF_MOBS.length]} (${floor}층)`,
+        tier: 8, realmTier: 11, hp: hpBase, atk: atkBase, exp: expBase, silver: silBase,
+        isBoss: false, isTowerMob: true, towerFloor: floor, _v10Direct: true, _v93Scaled: true,
+        aggressive: true, sound: "qi", ultName: "혼원 천벌격", ultChance: 0.25, drops: tierDrops
+      },
+      bossDef: isBossFloor ? {
+        name: `[심연 수문장] 태상 화신 (${floor}층)`,
+        tier: 8, realmTier: 11, hp: Math.round(hpBase * 7.2), atk: Math.round(atkBase * 1.45),
+        exp: Math.round(expBase * 6.5), silver: Math.round(silBase * 7.0),
+        isBoss: true, isTowerMob: true, isTowerBoss: true, towerFloor: floor,
+        _v10Direct: true, _v93Scaled: true, aggressive: true, sound: "qi",
+        ultName: "천외 멸계뢰", ultChance: 0.0, taintPerTurn: 8, drops: bossDrops, telegraphs: bossTelegraphs
+      } : null
+    };
+  };
+
+  MURIM.TOWER_FIRST_CLEAR = function (floor) {
+    const f = Math.max(1, Math.min(9999, Math.floor(Number(floor) || 1)));
+    if (f <= 150) return _origFirstClearV11(f);
+    const df = f - 150;
+    const isBoss = (f % 10 === 0);
+    const exp = Math.round(2500000000 * (1 + df * 0.08) * (isBoss ? 2.5 : 1.0));
+    const silver = Math.round(5000000 * (1 + df * 0.06) * (isBoss ? 2.5 : 1.0));
+    const items = [
+      { name:"정련석",     qty: (isBoss ? 40 : 18) + Math.min(120, Math.floor(df / 5) * 2) },
+      { name:"무학심득",   qty: (isBoss ? 50 : 18) + Math.min(120, Math.floor(df / 5) * 2) },
+      { name:"초월각성석", qty: (isBoss ? 12 : 4)  + Math.min(60, Math.floor(df / 10) * 2) }
+    ];
+    if (isBoss) items.push({ name:"태상혼원약", qty:3 });
+    return { exp, silver, items, rebirthPoints: isBoss ? 1 : 0 };
+  };
+
+  if (MURIM.GUIDE) {
+    MURIM.GUIDE.commands.unshift(
+      { name:"윤회(환생) · 영근 투자 · 차원 전환", usage:"윤회 | 영근 | 차원 <숫자>", desc:"Lv.30,000 도달 후 윤회(1A 계승)를 실행해 영근(10+정진단계)을 얻고, 4대 패시브 강화 및 98방 차원 난이도 전환·천외천 4방·탑 151층+ 무한 등반을 해금합니다." }
+    );
+    MURIM.GUIDE.events.unshift({
+      name:"v11.2 B안 확장 — 윤회(World Tier) · 천외천 4방(98방) · 탑 151층~∞",
+      meta:"인스턴스 배율 분리 · 1A 계승 · 2A 윤회1차 해금 · 3A 비급개방 프리셋 2종 추가",
+      desc:"현재 98방 전체에 차원(World Tier) 난이도 배율을 원본 데이터 오염 없이 인스턴스 단위로 적용합니다. 윤회 1차 달성 시 태허신전 북쪽 [천외천 4방]과 [무한의 탑 151층~∞(10층마다 영근 +1)]가 열리며, 상단 [윤회] 창에서 영근 패시브 4종(무극화력·금강불멸·개안·기연)을 영구 강화할 수 있습니다."
+    });
+  }
+})();

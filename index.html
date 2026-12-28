@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>무림의 꿈 v11.1 - EXP 완화·만렙 ×5.0 각성·극의 정진·비급개방 선택</title>
-  <link rel="stylesheet" href="./style.css?v=11.1" />
+  <title>무림의 꿈 v11.2 - 윤회(World Tier)·천외천 98방·무한의 탑 151층~∞</title>
+  <link rel="stylesheet" href="./style.css?v=11.2" />
 </head>
 <body>
 <div class="app">
@@ -17,8 +17,9 @@
       <span id="hdr-silver">은량 180냥</span>
       <span id="hdr-fsm" class="badge-fsm fsm-IDLE">평상</span>
       <span id="hdr-qg" class="badge-qg" style="display:none">초상비</span>
+      <span id="hdr-rebirth" class="badge-rebirth" style="display:none">♻선계(1차)</span>
       <span id="hdr-hunt" class="badge-hunt" style="display:none">자동사냥</span>
-      <span class="badge-ver">v11.1</span>
+      <span class="badge-ver">v11.2</span>
     </div>
     <div class="tab-row">
       <button id="tab-game" class="on">강호</button>
@@ -31,6 +32,7 @@
       <button id="btn-bag">소지품</button>
       <button id="btn-quest">임무</button>
       <button id="btn-notes">수첩</button>
+      <button id="btn-rebirth" class="btn-rebirth">윤회</button>
       <button id="btn-share">공유</button>
       <button id="btn-export">JSON저장</button>
       <button id="btn-import">JSON불러오기</button>
@@ -85,6 +87,7 @@
               <option value="50">기혈 50% 이하</option>
               <option value="60">기혈 60% 이하</option>
             </select></label>
+            <label><span>차원 난이도</span><select id="world-tier-select"></select></label>
             <label><span>빠른이동</span><select id="quick-dest-select"></select></label>
             <button id="btn-autohunt" type="button" class="btn-autohunt">🤖 자동사냥: OFF</button>
           </div>
@@ -132,7 +135,7 @@
         </div>
 
         <form class="input-bar" id="cmd-form">
-          <input id="cmd-input" type="text" autocomplete="off" placeholder="일괄착용, 탑 [1~150], 정진, 초월 독고구검, 비급개방, 이동 포달랍궁 법왕전" />
+          <input id="cmd-input" type="text" autocomplete="off" placeholder="윤회, 차원 1, 탑 151, 일괄착용, 정진, 비급개방, 이동 천외 옥좌" />
           <button type="submit">전송</button>
         </form>
       </section>
@@ -166,7 +169,7 @@
   <section id="view-guide" class="view">
     <div class="guide-wrap">
       <div class="guide-toolbar">
-        <input id="guide-q" type="search" placeholder="안내서 검색 (30종 무공·초월 각성, 94개 지역·포달랍궁·천산·태허신전, 12단계 경지)" />
+        <input id="guide-q" type="search" placeholder="안내서 검색 (30종 무공·초월, 98개 지역·천외천, 윤회·차원 전환, 탑 151층~∞)" />
         <button class="on" data-gcat="skills">무공·신법 대사전 (30종)</button>
         <button data-gcat="commands">명령어 사전</button>
         <button data-gcat="npcs">인물·기연 (30편)</button>
@@ -182,7 +185,7 @@
 <div id="map-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="강호 전체 지도">
   <div class="map-modal-card">
     <div class="map-modal-head">
-      <b>🗺️ 강호 전체 지도 (94개 지역 · 포달랍궁·천산 마교·태허신전·수련비경 8층 포함 · 방 클릭 이동)</b>
+      <b>🗺️ 강호 전체 지도 (98개 지역 · 천외천 4방·포달랍궁·천산 마교·태허신전 포함 · 방 클릭 이동)</b>
       <div class="map-modal-controls">
         <button id="btn-map-out" type="button">−</button>
         <button id="btn-map-reset" type="button">100%</button>
@@ -191,7 +194,7 @@
       </div>
     </div>
     <div class="map-modal-body">
-      <svg id="fullmap" viewBox="-960 -1480 2080 2020"></svg>
+      <svg id="fullmap" viewBox="-960 -1770 2080 2310"></svg>
     </div>
     <div class="map-modal-foot">
       <div class="legend-row">
@@ -225,9 +228,30 @@
   </div>
 </div>
 
-<script src="./data_items.js?v=11.1"></script>
-<script src="./data_world.js?v=11.1"></script>
-<script src="./data_quests.js?v=11.1"></script>
-<script src="./engine.js?v=11.1"></script>
+<!-- 윤회(환생) · 영근 투자 모달 -->
+<div id="rebirth-modal" class="map-modal" role="dialog" aria-modal="true" aria-label="윤회 및 영근 투자">
+  <div class="map-modal-card unlock-modal-card">
+    <div class="map-modal-head">
+      <b>♻ 윤회(환생) · 영근 패시브 & 차원 개방</b>
+      <div class="map-modal-controls">
+        <button id="btn-rb-close" type="button">닫기</button>
+      </div>
+    </div>
+    <div class="unlock-modal-body">
+      <div id="rb-status-box" class="s-card"></div>
+      <div class="unlock-warn"><b>1A 계승:</b> 레벨(Lv.1)·경지(삼류)·은량·정진·처치기록만 초기화됩니다. <b>무공(12성·초월)·8슬롯 장비(경지 제한 해제)·6단서/4엔딩·영구 내기·재료</b>는 모두 유지됩니다.</div>
+      <div id="rb-perk-grid" class="unlock-grid"></div>
+      <div class="rb-exec-box">
+        <label class="rb-confirm-lbl"><input type="checkbox" id="opt-rb-confirm" /> 초기화 내용을 확인했으며 윤회를 실행합니다.</label>
+        <button type="button" id="btn-rb-exec" class="btn-rb-exec">만렙(Lv.30,000) 필요</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="./data_items.js?v=11.2"></script>
+<script src="./data_world.js?v=11.2"></script>
+<script src="./data_quests.js?v=11.2"></script>
+<script src="./engine.js?v=11.2"></script>
 </body>
 </html>

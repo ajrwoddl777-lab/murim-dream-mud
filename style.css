@@ -835,3 +835,63 @@ button.btn-mini-purple { border-color:#7e22ce; background:#241133; color:#e9d5ff
     min-height: 70px;
   }
 }
+/* =====================================================================
+ * v11.2 윤회(World Tier) · 영근 패시브 · 천외천 스타일
+ * ===================================================================== */
+.badge-rebirth {
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #3b1025;
+  color: #fda4af;
+  border: 1px solid #f43f5e;
+}
+.btn-rebirth {
+  border-color: #f43f5e !important;
+  color: #fda4af !important;
+  font-weight: 700;
+}
+.btn-rebirth:hover {
+  background: #3b1025 !important;
+  color: #ffe4e6 !important;
+}
+#world-tier-select {
+  color: #fda4af;
+  border-color: #be123c;
+}
+.rb-perk-card {
+  border-color: #5b2140;
+  background: #140f18;
+}
+.rb-exec-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #334155;
+}
+.rb-confirm-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+.btn-rb-exec {
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid #f43f5e;
+  background: linear-gradient(90deg, #4c0519, #881337);
+  color: #ffe4e6;
+}
+.btn-rb-exec:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: #1e293b;
+  border-color: #475569;
+  color: #94a3b8;
+}
