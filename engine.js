@@ -5,7 +5,7 @@
     MONSTERS, REGION_SPAWN_RULES, ROOMS, QUICK_DESTS, GUIDE, SKILLS,
     ITEMS, SHOP_LIST, SLOT_NAMES, expToNextLevel
   } = M;
-  const APP_VERSION = "v11.3";
+  const APP_VERSION = "v11.4";
   const SCHEMA_VERSION = M.SCHEMA_VERSION || 10;
   const LEGACY_SAVE_KEYS = M.LEGACY_SAVE_KEYS || [LEGACY_SAVE_KEY].filter(Boolean);
   const SLOT_ORDER = M.SLOT_ORDER || ["weapon", "armor", "helm", "bracer", "boots", "belt", "pendant", "ring"];
@@ -1355,6 +1355,42 @@
     return cfg;
   }
 
+  const BOSS_RESPAWN_MS = 60000; // 3A: 필드/스토리 보스 사망 후 60초 대기
+
+  function isUniqueBossId(mId) {
+    const m = MONSTERS[mId];
+    return !!(m && (m.isStoryBoss || mId === "boss" || mId === "jiangshi_king"));
+  }
+
+  function isRank7LeaderId(mId) {
+    return typeof mId === "string" && /_r7$/.test(mId);
+  }
+
+  function isLimitedBossId(mId) {
+    return isUniqueBossId(mId) || isRank7LeaderId(mId) || !!MONSTERS[mId]?.isBoss;
+  }
+
+  function hasValidTowerPoolForFloor(floor) {
+    const list = roomEnemies.tw_arena;
+    if (!Array.isArray(list) || !list.length) return false;
+    return list.every((e) => MONSTERS[e.mId]?.isTowerMob && MONSTERS[e.mId]?.towerFloor === floor);
+  }
+
+  function pickRespawnCandidate(room, list, rule, selfEnemy, now) {
+    const basePool = (rule?.pool || room.spawns || []).filter((id) => MONSTERS[id] && !isUniqueBossId(id));
+    if (!basePool.length) return null;
+    // 1A: 생존 중이거나 리젠 대기 중인 보스/r7 수장은 다른 슬롯에서 중복 생성 금지
+    const reservedLimited = new Set(
+      list
+        .filter((x) => x !== selfEnemy && isLimitedBossId(x.mId) && (x.hp > 0 || (x.respawnAt && now < x.respawnAt)))
+        .map((x) => x.mId)
+    );
+    const filtered = basePool.filter((id) => !(isLimitedBossId(id) && reservedLimited.has(id)));
+    if (filtered.length) return pick(filtered);
+    const nonLimited = basePool.filter((id) => !isLimitedBossId(id));
+    return nonLimited.length ? pick(nonLimited) : null;
+  }
+
   function rollRoomEnemies(roomId) {
     const r = ROOMS[roomId];
     if (r?.isTower) {
@@ -1381,15 +1417,18 @@
     const cap = Math.min(30, rule.max);
     const count = rule.min + Math.floor(Math.random() * (cap - rule.min + 1));
     const list = [];
-    const storyBossIds = r.spawns.filter((id) => MONSTERS[id]?.isStoryBoss || id === "boss");
+    // 1A: 고유/스토리 보스(고대 강시왕 포함)는 방당 정확히 1체만 고정 배치
+    const storyBossIds = [...new Set(r.spawns.filter((id) => isUniqueBossId(id) && MONSTERS[id]))];
+    const usedLimited = new Set(storyBossIds);
     for (const bid of storyBossIds) {
-      if (MONSTERS[bid]) {
-        list.push(makeEnemyInst(list.length + 1, bid, state.worldTier || 0));
-      }
+      list.push(makeEnemyInst(list.length + 1, bid, state.worldTier || 0));
     }
-    const nonBossPool = rule.pool.filter((id) => !storyBossIds.includes(id));
+    const rawPool = (rule.pool || r.spawns).filter((id) => MONSTERS[id] && !isUniqueBossId(id));
     while (list.length < count) {
-      const mId = pick(nonBossPool.length ? nonBossPool : r.spawns);
+      const avail = rawPool.filter((id) => !(isLimitedBossId(id) && usedLimited.has(id)));
+      if (!avail.length) break;
+      const mId = pick(avail);
+      if (isLimitedBossId(mId)) usedLimited.add(mId);
       list.push(makeEnemyInst(list.length + 1, mId, state.worldTier || 0));
     }
     roomEnemies[roomId] = list;
@@ -1402,31 +1441,48 @@
   function tickRespawns() {
     const now = Date.now();
     let curRespawnedNames = [];
+    let curBossNames = [];
     let curFullReset = false;
     for (const [id, list] of Object.entries(roomEnemies)) {
       const r = ROOMS[id];
       if (!r || r.safe || r.isTower || !list.length) continue;
-      const allDead = list.every((e) => e.hp <= 0);
-      const ready = list.some((e) => e.hp <= 0 && e.respawnAt && now >= e.respawnAt);
-      if (allDead && ready) {
+      const allDeadAndReady = list.every((e) => e.hp <= 0 && (!e.respawnAt || now >= e.respawnAt));
+      const anyReady = list.some((e) => e.hp <= 0 && e.respawnAt && now >= e.respawnAt);
+      if (allDeadAndReady && anyReady) {
         rollRoomEnemies(id);
         if (id === state.roomId) {
           curFullReset = true;
           curRespawnedNames = (roomEnemies[id] || []).map((e) => MONSTERS[e.mId].name);
+          curBossNames = (roomEnemies[id] || []).filter((e) => isUniqueBossId(e.mId)).map((e) => MONSTERS[e.mId].name);
         }
-      } else if (ready) {
+      } else if (anyReady) {
         const rule = r.horde ? { pool: r.spawns } : (r.spawnRule || REGION_SPAWN_RULES[r.region]);
-        const nonBossPool = (rule?.pool || r.spawns).filter((m) => m !== "boss");
         for (const e of list) {
           if (e.hp <= 0 && e.respawnAt && now >= e.respawnAt) {
-            const nextId = e.mId === "boss" ? "boss" : pick(nonBossPool);
+            let nextId = null;
+            if (isUniqueBossId(e.mId)) {
+              // 1A: 같은 고유 보스가 생존 중이면 중복 리젠 차단
+              if (list.some((x) => x !== e && x.hp > 0 && x.mId === e.mId)) {
+                e.respawnAt = 0;
+                continue;
+              }
+              nextId = e.mId;
+            } else if (isLimitedBossId(e.mId) && !list.some((x) => x !== e && x.hp > 0 && x.mId === e.mId)) {
+              nextId = e.mId;
+            } else {
+              nextId = pickRespawnCandidate(r, list, rule, e, now);
+            }
+            if (!nextId || !MONSTERS[nextId]) { e.respawnAt = 0; continue; }
             Object.assign(e, makeEnemyInst(e.slot, nextId, state.worldTier || 0));
-            if (id === state.roomId) curRespawnedNames.push(MONSTERS[nextId].name);
+            if (id === state.roomId) {
+              curRespawnedNames.push(MONSTERS[nextId].name);
+              if (isUniqueBossId(nextId)) curBossNames.push(MONSTERS[nextId].name);
+            }
           }
         }
       }
     }
-    return { respawned: curRespawnedNames.length > 0, fullReset: curFullReset, names: curRespawnedNames };
+    return { respawned: curRespawnedNames.length > 0, fullReset: curFullReset, names: curRespawnedNames, bossNames: curBossNames };
   }
 
   function isOverlayBlockingAggro() {
@@ -1536,6 +1592,10 @@
       if (!res.respawned) return;
       if (res.fullReset) {
         log(`↺ [재출현] 사라졌던 적들이 다시 모습을 드러냈습니다! (총 ${res.names.length}명)`, "line-combat");
+      } else if (res.bossNames && res.bossNames.length) {
+        const regNames = res.names.filter((nm) => !res.bossNames.includes(nm));
+        log(`👑 [보스 재출현] ${res.bossNames.join(", ")}이(가) 다시 모습을 드러냈습니다!`, "line-purple");
+        if (regNames.length) log(`↺ [재출현] ${regNames.join(", ")}이(가) 다시 나타났습니다!`, "line-combat");
       } else {
         log(`↺ [재출현] ${res.names.join(", ")}이(가) 다시 나타났습니다!`, "line-combat");
       }
@@ -1614,6 +1674,10 @@
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (e.hp <= 0 && e.respawnAt && now >= e.respawnAt) {
+        if (MONSTERS[e.mId]?.isTowerBoss && list.some((x) => x !== e && x.hp > 0 && MONSTERS[x.mId]?.isTowerBoss)) {
+          e.respawnAt = 0;
+          continue;
+        }
         const nextId = (cfg.isBossFloor && MONSTERS[e.mId]?.isTowerBoss) ? cfg.bossId : cfg.mobId;
         Object.assign(e, makeEnemyInst(e.slot, nextId, state.worldTier || 0));
         refilled += 1;
@@ -2876,8 +2940,9 @@
     }
     state.roomId = targetId;
     if (targetId === "tw_arena") {
-      ensureTowerMonsters(state.tower?.floor || 1);
-      rollRoomEnemies("tw_arena");
+      const curFl = state.tower?.floor || 1;
+      ensureTowerMonsters(curFl);
+      if (!hasValidTowerPoolForFloor(curFl)) rollRoomEnemies("tw_arena");
       startTowerSpawner();
     }
     const routeTxt = `${startName} → ` + steps.map((s) => `(${s.dir}) ${ROOMS[s.to].name}`).join(" → ");
@@ -4906,10 +4971,12 @@
 
   function processMobDeath(e, m, silent = false) {
     const room = ROOMS[state.roomId];
+    const isTrainingDungeon = (room?.expMult || 1) > 1;
     const twCfg = room?.isTower && getTowerFloorConfig ? getTowerFloorConfig(state.tower?.floor || 1) : null;
+    const isFieldBoss = !twCfg && (isUniqueBossId(e.mId) || (!isTrainingDungeon && (isRank7LeaderId(e.mId) || !!m.isBoss)));
     const baseRespawnMs = twCfg
       ? (m.isTowerBoss ? (twCfg.isEndless ? 5000 : 12000) : twCfg.respawnMs)
-      : (room?.respawnMs || 14000);
+      : (isFieldBoss ? BOSS_RESPAWN_MS : (room?.respawnMs || 14000));
     e.respawnAt = Date.now() + baseRespawnMs;
     e.charging = false;
     state.kills[e.mId] = (state.kills[e.mId] || 0) + 1;
@@ -4920,11 +4987,11 @@
     const sGain = calcRealisticSilver(e, m, room, twCfg, false);
     state.silver += sGain;
     if (!silent) {
-      log(`  └ ${e.slot}.${eName(e, m)} 쓰러짐! (경험치 +${fmtNum(exp)}${note}, 은량 +${fmtNum(sGain)}냥)`, "line-gold");
+      const rbNote = isFieldBoss ? ` · ${Math.round(baseRespawnMs / 1000)}초 후 재출현` : "";
+      log(`  └ ${e.slot}.${eName(e, m)} 쓰러짐! (경험치 +${fmtNum(exp)}${note}, 은량 +${fmtNum(sGain)}냥${rbNote})`, "line-gold");
     }
     gainExp(exp, silent);
     const looted = [];
-    const isTrainingDungeon = (room?.expMult || 1) > 1;
     const ps = calcStats(state);
     const blCap = state.realmId >= 4 ? 15 : 10;
     if (!m.isInnerDemon) state.bloodlust = Math.min(blCap, (state.bloodlust || 0) + 1);
@@ -5729,8 +5796,9 @@
       state.roomId = nextId;
       if (!state.visitedRooms.includes(nextId)) state.visitedRooms.push(nextId);
       if (nextId === "tw_arena") {
-        ensureTowerMonsters(state.tower?.floor || 1);
-        rollRoomEnemies("tw_arena");
+        const curFl = state.tower?.floor || 1;
+        ensureTowerMonsters(curFl);
+        if (!hasValidTowerPoolForFloor(curFl)) rollRoomEnemies("tw_arena");
         startTowerSpawner();
       }
       describeRoom(true);
@@ -6509,7 +6577,7 @@
   resetAllEnemies();
   startRespawnWatcher();
   if (state.roomId === "tw_arena") startTowerSpawner();
-  log(`무림의 꿈 ${APP_VERSION} (백그라운드 유지 · 오프라인 정산 · 은자 리밸런싱 · 윤회/천외천) 입장!`, "line-gold");
+  log(`무림의 꿈 ${APP_VERSION} (보스 중복 차단 · 보스 강화 · 60초 리젠 · 백그라운드 유지 · 은자 리밸런싱) 입장!`, "line-gold");
   if (migratedNotice) { log(migratedNotice, "line-bt"); migratedNotice = ""; }
   if (pendingSilverNotice) { log(pendingSilverNotice, "line-bt"); pendingSilverNotice = ""; }
   if (state.level >= MAX_LEVEL && !state.maxLvRewarded) checkAndGrantMaxLvReward(false);

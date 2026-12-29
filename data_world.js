@@ -210,7 +210,7 @@ MURIM.MONSTERS = {
     ]
   },
   boss: {
-    name:"천겁 마존", tier:8, hp:8800, atk:420, exp:3800, silver:1800, isBoss:true, aggressive:true, sound:"palm",
+    name:"천겁 마존", tier:8, hp:13200, atk:546, exp:3800, silver:1800, isBoss:true, isStoryBoss:true, aggressive:true, sound:"palm",
     ultName:"천겁 멸세뢰", ultChance:0.32,
     drops:[
       { item:"천겁신검", chance:0.20 }, { item:"현천보갑", chance:0.18 },
@@ -282,7 +282,7 @@ MURIM.MONSTERS = {
     ]
   },
   jiangshi_king: {
-    name:"고대 강시왕", tier:8, hp:9200, atk:440, exp:4200, silver:2200, isBoss:true, aggressive:true, sound:"palm",
+    name:"고대 강시왕", tier:8, hp:13800, atk:572, exp:4200, silver:2200, isBoss:true, isStoryBoss:true, aggressive:true, sound:"palm",
     ultName:"황릉 멸세진", ultChance:0.32,
     drops:[
       { item:"천겁신검", chance:0.24 }, { item:"현천보갑", chance:0.22 }, { item:"태극옥패", chance:0.20 },
@@ -630,7 +630,7 @@ MURIM.GUIDE = {
   //    (엔진 기본 데미지 공식 기준 절정/초절정/화경 체급에 정확히 맞춤)
   Object.assign(MURIM.MONSTERS, {
     boss_ingangsi_chief: {
-      name:"인강시 우두머리", tier:2, hp:34000, atk:360, exp:24000, silver:1800,
+      name:"인강시 우두머리", tier:2, hp:51000, atk:2060, exp:24000, silver:1800,
       isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"palm",
       ultName:"관 뚜껑 쇄도", ultChance:0.0, taintPerTurn:4, weakClue:"clue_pawnshop_herb",
       drops:[
@@ -650,7 +650,7 @@ MURIM.GUIDE = {
       ]
     },
     boss_cheongangsi: {
-      name:"혈부 천강시", tier:3, hp:260000, atk:1450, exp:160000, silver:9500,
+      name:"혈부 천강시", tier:3, hp:390000, atk:8120, exp:160000, silver:9500,
       isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"qi",
       ultName:"붉은 살기", ultChance:0.0, taintPerTurn:6, weakClue:"clue_tomb_stele", auxClue:"clue_tomb_talisman",
       shieldTriggers:[0.70, 0.35], shieldRatio:0.12,
@@ -671,7 +671,7 @@ MURIM.GUIDE = {
       ]
     },
     boss_inner_demon_evil: {
-      name:"혈영 심마", tier:4, hp:340000, atk:3100, exp:320000, silver:16000,
+      name:"혈영 심마", tier:4, hp:510000, atk:4030, exp:320000, silver:16000,
       isBoss:true, isStoryBoss:true, isInnerDemon:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"qi",
       ultName:"혈독 폭주", ultChance:0.0, taintPerTurn:8, weakClue:"clue_sect_seal", drops:[],
       telegraphs:[
@@ -684,7 +684,7 @@ MURIM.GUIDE = {
       ]
     },
     boss_inner_demon_ortho: {
-      name:"백의 집행자", tier:4, hp:380000, atk:2700, exp:320000, silver:16000,
+      name:"백의 집행자", tier:4, hp:570000, atk:3510, exp:320000, silver:16000,
       isBoss:true, isStoryBoss:true, isInnerDemon:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"sword",
       ultName:"입막음의 일격", ultChance:0.0, taintPerTurn:2, weakClue:"clue_sect_seal", drops:[],
       telegraphs:[
@@ -697,7 +697,7 @@ MURIM.GUIDE = {
       ]
     },
     boss_hwagyeong_gatekeeper: {
-      name:"청운 대장로", tier:5, hp:2400000, atk:14500, exp:1800000, silver:65000,
+      name:"청운 대장로", tier:5, hp:3600000, atk:18850, exp:1800000, silver:65000,
       isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true, aggressive:true, sound:"sword",
       ultName:"청운 봉인검", ultChance:0.0, taintPerTurn:4, weakClue:"clue_sect_seal", auxClue:"clue_pawnshop_herb",
       shieldTriggers:[0.60, 0.30], shieldRatio:0.11,
@@ -1194,7 +1194,7 @@ MURIM.GUIDE = {
 
   Object.assign(MURIM.MONSTERS, {
     boss_potala_king: {
-      name:"대륜법왕 파드마", tier:8, realmTier:9, hp:240000000, atk:920000,
+      name:"대륜법왕 파드마", tier:8, realmTier:9, hp:360000000, atk:2512000,
       exp:65000000, silver:900000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
       aggressive:true, sound:"palm", ultName:"만다라 멸겁윤", ultChance:0.0, taintPerTurn:5,
       shieldTriggers:[0.60, 0.25], shieldRatio:0.10,
@@ -1213,7 +1213,7 @@ MURIM.GUIDE = {
       ]
     },
     boss_tianshan_lord: {
-      name:"천산혈마주", tier:8, realmTier:10, hp:2600000000, atk:5200000,
+      name:"천산혈마주", tier:8, realmTier:10, hp:3900000000, atk:13104000,
       exp:260000000, silver:3800000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
       aggressive:true, sound:"sword", ultName:"천산 혈빙멸세", ultChance:0.0, taintPerTurn:7,
       shieldTriggers:[0.65, 0.30], shieldRatio:0.12,
@@ -1232,7 +1232,7 @@ MURIM.GUIDE = {
       ]
     },
     boss_taeheo_apex: {
-      name:"태허무극천존", tier:8, realmTier:11, hp:42000000000, atk:22000000,
+      name:"태허무극천존", tier:8, realmTier:11, hp:63000000000, atk:60060000,
       exp:1200000000, silver:18000000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
       aggressive:true, sound:"qi", ultName:"태허 멸계신뇌", ultChance:0.0, taintPerTurn:9,
       shieldTriggers:[0.70, 0.40, 0.15], shieldRatio:0.11,
@@ -1700,7 +1700,7 @@ MURIM.GUIDE = {
   });
 
   MURIM.MONSTERS.boss_cheonwoe_lord = {
-    name:"태상혼원제존", tier:8, realmTier:11, hp:200000000000, atk:38000000,
+    name:"태상혼원제존", tier:8, realmTier:11, hp:300000000000, atk:49400000,
     exp:5000000000, silver:60000000, isBoss:true, isStoryBoss:true, _v10Direct:true, _v93Scaled:true,
     aggressive:true, sound:"qi", ultName:"윤회 멸세진", ultChance:0.0, taintPerTurn:10,
     shieldTriggers:[0.70, 0.40, 0.15], shieldRatio:0.12,
